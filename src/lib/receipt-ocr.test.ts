@@ -41,3 +41,26 @@ it('preserves printed thousands separators and currency precision', () => {
   )
   expect([...result.prices.values()]).toEqual([1234560, 1234560, 2015])
 })
+
+it('labels negative discount rows separately while keeping deposits and charges', () => {
+  const result = layoutReceiptText(
+    [
+      word('Sconto', 20, 10),
+      word('0,35-', 230, 10),
+      word('Popust', 20, 32),
+      word('-0,35', 230, 32),
+      word('Pfand', 20, 54),
+      word('-1,00', 230, 54),
+      word('Rabatt', 20, 76),
+      word('0,15', 230, 76),
+    ].join('\n'),
+  )
+
+  expect([...result.discounts]).toEqual([
+    [1, { name: 'Sconto', amount: -0.35 }],
+    [2, { name: 'Popust', amount: -0.35 }],
+  ])
+  expect(result.text).toContain('Sconto 0,35- [discount:1]')
+  expect(result.text).toContain('Pfand -1,00 [price:3]')
+  expect(result.text).toContain('Rabatt 0,15 [price:4]')
+})

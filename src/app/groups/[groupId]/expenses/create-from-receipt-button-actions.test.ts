@@ -18,6 +18,7 @@ jest.mock('../../../../lib/api', () => ({
   getCategories: async () => [{ id: 4, grouping: 'Food', name: 'Groceries' }],
 }))
 jest.mock('../../../../lib/receipt-ocr', () => ({
+  ...jest.requireActual('../../../../lib/receipt-ocr'),
   readReceiptText: jest.fn(),
 }))
 jest.mock('../../../../lib/expense-document-storage', () => ({
@@ -87,12 +88,13 @@ describe('extractExpenseInformationFromImage', () => {
     beforeEach(() => {
       env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'deu+eng'
       jest.mocked(readReceiptText).mockResolvedValue({
-        text: 'Sandwich 3,00 [price:1]\nDiscount -0,25 [price:3]\nTotal 4,25 [price:4]',
+        text: 'Sandwich 3,00 [price:1]\nDiscount -0,25 [discount:3]\nTotal 4,25 [price:4]',
         prices: new Map([
           [1, 3000],
           [3, -250],
           [4, 4250],
         ]),
+        discounts: new Map([[3, { name: 'Discount', amount: -0.25 }]]),
       })
     })
 
@@ -125,7 +127,7 @@ describe('extractExpenseInformationFromImage', () => {
       const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body))
       expect(body).toHaveProperty(
         'messages.0.content',
-        expect.stringContaining('Discount -0,25 [price:3]'),
+        expect.stringContaining('Discount -0,25 [discount:3]'),
       )
       expect(body).toHaveProperty('messages.0.images', [
         Buffer.from('image').toString('base64'),
@@ -158,6 +160,46 @@ describe('extractExpenseInformationFromImage', () => {
       },
     )
 
+    it.each([3, null])(
+      'keeps discounts separate from product prices with price reference %s',
+      async (priceId) => {
+        mockFetch.mockResolvedValue(
+          Response.json({
+            message: {
+              content: JSON.stringify({
+                ...RECEIPT,
+                items: [
+                  { name: 'Sandwich', priceId, amount: -0.25 },
+                  { name: 'Coffee', amount: 1.5 },
+                ],
+              }),
+            },
+          }),
+        )
+        await expect(
+          extractExpenseInformationFromImage(GROUP, IMAGE),
+        ).resolves.toMatchObject({
+          items: [
+            { name: 'Sandwich', amount: null },
+            { name: 'Coffee', amount: 1.5 },
+            { name: 'Discount', amount: -0.25 },
+          ],
+        })
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it('counts an image-only discount once when OCR already found it', async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({
+          message: { content: JSON.stringify(RECEIPT) },
+        }),
+      )
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        RECEIPT,
+      )
+    })
+
     it('keeps readable items when an unresolved reference has no image amount', async () => {
       mockFetch.mockResolvedValue(
         Response.json({
@@ -177,7 +219,10 @@ describe('extractExpenseInformationFromImage', () => {
         extractExpenseInformationFromImage(GROUP, IMAGE),
       ).resolves.toEqual({
         ...RECEIPT,
-        items: [{ name: 'Sandwich', amount: 3 }],
+        items: [
+          { name: 'Sandwich', amount: 3 },
+          { name: 'Discount', amount: -0.25 },
+        ],
       })
     })
   })

@@ -4,6 +4,13 @@ import sharp from 'sharp'
 
 type Word = { x: number; center: number; height: number; text: string }
 
+// Printed labels used for standalone discounts, independent of store layout.
+export function isReceiptDiscountLabel(text: string) {
+  return /^(?:Rabatt|Nachlass|Discount|Sconto|Sleva|Popust)(?=$|[\s:])/iu.test(
+    text,
+  )
+}
+
 export async function readReceiptText(image: Buffer, languages: string) {
   const input = await sharp(image).greyscale().normalize().png().toBuffer()
   const tsv = await new Promise<string>((resolve, reject) => {
@@ -51,9 +58,11 @@ export function layoutReceiptText(tsv: string) {
   }
 
   const prices = new Map<number, number>()
+  const discounts = new Map<number, { name: string; amount: number }>()
   const rows = lines.map((line) => {
     const sorted = line.sort((a, b) => a.x - b.x)
-    return sorted
+    const priceHits: { id: number; index: number; price: number }[] = []
+    const row = sorted
       .map(({ text }, index) => {
         const previous = sorted[index - 1]?.text
         const signed =
@@ -65,25 +74,37 @@ export function layoutReceiptText(tsv: string) {
 
         const id = prices.size + 1
         prices.set(id, price)
+        priceHits.push({ id, index, price })
         return `${text} [price:${id}]`
       })
       .join(' ')
+
+    const hit = priceHits[0]
+    if (priceHits.length !== 1 || hit.price >= 0) return row
+    const name = sorted
+      .slice(0, hit.index)
+      .map(({ text }) => text)
+      .join(' ')
+      .replace(/\s*[-−]$/, '')
+    if (!isReceiptDiscountLabel(name) || name.length > 200) return row
+    discounts.set(hit.id, { name, amount: hit.price / 1000 })
+    return row.replace(`[price:${hit.id}]`, `[discount:${hit.id}]`)
   })
 
-  return { text: rows.join('\n'), prices }
+  return { text: rows.join('\n'), prices, discounts }
 }
 
 // Require a printed decimal separator to help distinguish money from quantities
 // and product codes. Keep thousandths as integers for exact total validation.
 function parsePrintedPrice(token: string) {
-  const match = /^([-−]?)(\d+(?:[.,]\d{3})*)([.,])(\d{2,3})$/.exec(token)
+  const match = /^([-−]?)(\d+(?:[.,]\d{3})*)([.,])(\d{2,3})([-−]?)$/.exec(token)
   if (!match) return null
 
-  const [, sign, whole, separator, fraction] = match
-  if (whole.includes(separator)) return null
+  const [, sign, whole, separator, fraction, trailingSign] = match
+  if (whole.includes(separator) || (sign && trailingSign)) return null
 
   const value =
     Number(whole.replace(/[.,]/g, '')) * 1000 + Number(fraction.padEnd(3, '0'))
   if (value > MAX_RECEIPT_AMOUNT * 1000) return null
-  return sign ? -value : value
+  return sign || trailingSign ? -value : value
 }

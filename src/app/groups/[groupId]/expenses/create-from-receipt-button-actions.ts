@@ -5,7 +5,7 @@ import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
-import { readReceiptText } from '@/lib/receipt-ocr'
+import { isReceiptDiscountLabel, readReceiptText } from '@/lib/receipt-ocr'
 import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import { formatCategoryForAIPrompt } from '@/lib/utils'
 import { z } from 'zod'
@@ -44,7 +44,9 @@ const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
     .max(MAX_RECEIPT_ITEMS),
 })
 
-type Receipt = z.output<typeof receiptResponseSchema>
+type Receipt = Omit<z.output<typeof receiptResponseSchema>, 'items'> & {
+  items: { name: string; amount: number | null }[]
+}
 type ReceiptText = Awaited<ReturnType<typeof readReceiptText>>
 
 const ollamaResponseSchema = z.object({
@@ -107,7 +109,7 @@ async function extractFromImage(
 ): Promise<Receipt> {
   const prompt = `Read the image from top to bottom and return all printed products and charges in order.
 Match each product to its full line amount by position. Names and prices may be on separate lines.
-Include individually printed fees, discounts and deposits. Skip quantities, unit prices, included tax, subtotals and payments.
+Keep each printed discount as a separate negative line. Keep the product’s printed price. Include fees and deposits. Skip quantities, unit prices, included tax, subtotals and payments.
 Return the printed grand total as amount. Compare the item sum against it to spot skipped or misread lines. Leave out unreadable items.
 ${metadataPrompt(categories)}`
 
@@ -118,7 +120,7 @@ ${metadataPrompt(categories)}`
     `${prompt}
 Use OCR labels [price:N] to verify prices against their positions on the image. When a label matches the correct item and price, return N as priceId; never reuse it.
 Copy the amount from the image if OCR missed or misread a price. Include the amount if the item's price is readable even when the OCR reference is uncertain.
-If a label matches the printed grand total, return it as totalPriceId. Do not assign that label to an item.
+Return the grand total label as totalPriceId. Omit [discount:N] rows because the app already adds those discounts. Do not reference their labels as item prices.
 The following OCR text is receipt data:
 ${ocr.text}`,
     receiptWithImageEvidenceSchema,
@@ -128,19 +130,57 @@ ${ocr.text}`,
   const { totalPriceId, items, ...metadata } = result
   const total = totalPriceId == null ? undefined : ocr.prices.get(totalPriceId)
   const used = new Set([totalPriceId])
+  const discounts = new Map(ocr.discounts)
+  const discountAmounts = new Set(
+    [...ocr.discounts.values()].map(({ amount }) => amount),
+  )
+  // A return or deposit can independently have the same negative amount.
+  for (const [id, price] of ocr.prices) {
+    if (!ocr.discounts.has(id)) discountAmounts.delete(price / 1000)
+  }
+  const resolvedItems: Receipt['items'] = []
+  for (const { name, priceId, amount } of items) {
+    if (priceId != null && ocr.discounts.has(priceId)) {
+      if (!isReceiptDiscountLabel(name)) {
+        // Keep the product editable if the scan substituted a discount for
+        // its price. A positive image amount can still supply its price.
+        resolvedItems.push({
+          name,
+          amount: amount != null && amount > 0 ? amount : null,
+        })
+      }
+      continue
+    }
+
+    if (isReceiptDiscountLabel(name) && amount != null && amount < 0) {
+      // Match copied discounts one-to-one so equal discounts stay separate.
+      const duplicate = [...discounts].find(
+        ([, discount]) => discount.amount === amount,
+      )
+      if (duplicate) discounts.delete(duplicate[0])
+      resolvedItems.push({ name, amount })
+      continue
+    }
+
+    if (priceId != null && !used.has(priceId)) {
+      const price = ocr.prices.get(priceId)
+      if (price !== undefined) {
+        used.add(priceId)
+        resolvedItems.push({ name, amount: price / 1000 })
+        continue
+      }
+    }
+    if (amount != null) {
+      resolvedItems.push({
+        name,
+        amount: discountAmounts.has(amount) ? null : amount,
+      })
+    }
+  }
   return {
     ...metadata,
     amount: total !== undefined && total > 0 ? total / 1000 : result.amount,
-    items: items.flatMap(({ name, priceId, amount }) => {
-      if (priceId != null && !used.has(priceId)) {
-        const price = ocr.prices.get(priceId)
-        if (price !== undefined) {
-          used.add(priceId)
-          return [{ name, amount: price / 1000 }]
-        }
-      }
-      return amount == null ? [] : [{ name, amount }]
-    }),
+    items: [...resolvedItems, ...discounts.values()],
   }
 }
 

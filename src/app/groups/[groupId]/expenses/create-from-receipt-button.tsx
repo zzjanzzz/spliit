@@ -149,7 +149,7 @@ function ReceiptDialogContent() {
       setReceiptTotal(extracted.amount?.toString() ?? '')
       setItems(
         extracted.items.map(({ name, amount }) =>
-          newReceiptItem(name, amount.toString()),
+          newReceiptItem(name, amount?.toString()),
         ),
       )
     } catch (error) {
