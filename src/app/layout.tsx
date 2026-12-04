@@ -97,7 +97,7 @@ function Content({ children }: { children: React.ReactNode }) {
                 asChild
                 className="-my-3 text-primary"
               >
-                <Link href="/groups">{t('Header.groups')}</Link>
+                <Link href="/">{t('Header.groups')}</Link>
               </Button>
             </li>
             <li>
