@@ -14,6 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const group = await cached.getGroup(groupId)
 
   return {
+    robots: { index: false, follow: false },
     title: {
       default: group?.name ?? '',
       template: `%s · ${group?.name} · Spliit`,

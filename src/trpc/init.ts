@@ -28,6 +28,18 @@ const t = initTRPC.create({
    * @see https://trpc.io/docs/server/data-transformers
    */
   transformer: superjson,
+  errorFormatter({ shape, error }) {
+    if (
+      error.code !== 'INTERNAL_SERVER_ERROR' ||
+      process.env.NODE_ENV !== 'production'
+    )
+      return shape
+    return {
+      ...shape,
+      message: 'Unexpected server error.',
+      data: { ...shape.data, stack: undefined },
+    }
+  },
 })
 
 // Base router and procedure helpers

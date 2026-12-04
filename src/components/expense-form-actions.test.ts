@@ -23,6 +23,7 @@ jest.mock('../lib/featureFlags', () => ({
   getRuntimeFeatureFlags: async () => ({ enableCategoryExtract: true }),
 }))
 jest.mock('../lib/api', () => ({
+  getGroup: async () => ({ deleteAt: null }),
   getCategories: async () => [
     { id: 0, grouping: 'General', name: 'General' },
     { id: 4, grouping: 'Transport', name: 'Taxi' },
@@ -38,14 +39,16 @@ describe('extractCategoryFromTitle', () => {
 
   it('returns the category the model picked', async () => {
     respondWith(JSON.stringify({ categoryId: 4 }))
-    expect(await extractCategoryFromTitle('Taxi to the airport')).toEqual({
+    expect(
+      await extractCategoryFromTitle('Taxi to the airport', 'group-1'),
+    ).toEqual({
       categoryId: 4,
     })
   })
 
   it('asks for a strict JSON schema, and for the configured model', async () => {
     respondWith(JSON.stringify({ categoryId: 4 }))
-    await extractCategoryFromTitle('Taxi to the airport')
+    await extractCategoryFromTitle('Taxi to the airport', 'group-1')
 
     const request = mockCreate.mock.calls[0][0]
     expect(request.model).toBe('test-model')
@@ -59,7 +62,7 @@ describe('extractCategoryFromTitle', () => {
 
   it('truncates the title before sending it', async () => {
     respondWith(JSON.stringify({ categoryId: 4 }))
-    await extractCategoryFromTitle('T'.repeat(100))
+    await extractCategoryFromTitle('T'.repeat(100), 'group-1')
 
     const userMessage = mockCreate.mock.calls[0][0].messages.at(-1)
     expect(userMessage.content).toHaveLength(40)
@@ -75,14 +78,18 @@ describe('extractCategoryFromTitle', () => {
     ['an empty response', ''],
   ])('falls back to the first category for %s', async (_name, content) => {
     respondWith(content)
-    expect(await extractCategoryFromTitle('Taxi to the airport')).toEqual({
+    expect(
+      await extractCategoryFromTitle('Taxi to the airport', 'group-1'),
+    ).toEqual({
       categoryId: 0,
     })
   })
 
   it('falls back to the first category when there is no content at all', async () => {
     respondWith(null)
-    expect(await extractCategoryFromTitle('Taxi to the airport')).toEqual({
+    expect(
+      await extractCategoryFromTitle('Taxi to the airport', 'group-1'),
+    ).toEqual({
       categoryId: 0,
     })
   })

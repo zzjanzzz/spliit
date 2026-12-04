@@ -1,4 +1,9 @@
-import { getGroupExpenses, updateExpense } from './api'
+import {
+  deleteExpense,
+  getExpense,
+  getGroupExpenses,
+  updateExpense,
+} from './api'
 import { prisma } from './prisma'
 import { ExpenseFormValues } from './schemas'
 
@@ -16,6 +21,27 @@ let mockIdCount = 0
 jest.mock('./random', () => ({
   randomId: () => `random-id-${++mockIdCount}`,
 }))
+
+describe('expense group boundary', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('scopes an expense lookup to the group', async () => {
+    jest.mocked(prisma.expense.findUnique).mockResolvedValue(null)
+    await expect(getExpense('group-1', 'expense-1')).resolves.toBeNull()
+    expect(prisma.expense.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'expense-1', groupId: 'group-1' },
+      }),
+    )
+  })
+
+  it('skips deletion and activity when the expense is absent from the group', async () => {
+    jest.mocked(prisma.expense.findUnique).mockResolvedValue(null)
+    await expect(deleteExpense('group-1', 'expense-1')).resolves.toBe(false)
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.activity.create).not.toHaveBeenCalled()
+  })
+})
 
 describe('getGroupExpenses', () => {
   it('copies the documents of a recurring expense to the next occurrence instead of moving them', async () => {
@@ -72,6 +98,11 @@ describe('getGroupExpenses', () => {
 
     await getGroupExpenses('group-1')
 
+    expect(prisma.recurringExpenseLink.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ groupId: 'group-1' }),
+      }),
+    )
     expect(createExpense).toHaveBeenCalledTimes(1)
     const { documents } = createExpense.mock.calls[0][0].data
     expect(documents).toEqual({

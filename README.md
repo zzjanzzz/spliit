@@ -208,6 +208,16 @@ BASE_URL=https://spliit.example.com
 
 Defaults to `http://localhost:3000`.
 
+### Access to a self-hosted instance
+
+Spliit uses private group links for access. Anyone with a group link can read
+and edit that group. The active participant selection is a display preference.
+For an instance restricted to specific people, put it behind an authenticated
+reverse proxy or a private network such as a VPN. If you use a reverse proxy,
+set `BASE_URL` to the browser-facing HTTPS origin and restrict direct access to
+the Node port. Keep PostgreSQL and Ollama on private interfaces. Limit the
+attachment volume and apply request limits at the proxy for public ingress.
+
 ### Default currency
 
 Set `DEFAULT_CURRENCY_CODE` to pre-select a currency on the new-group form.
@@ -259,9 +269,9 @@ The repository's Docker Compose configuration mounts the default directory at
 your persistent storage at the matching path. Attachments are available to
 anyone with their image link, like the expenses in a shared group.
 
-Existing S3 attachment links still load from their original URLs while those
-objects remain accessible. New uploads use the local directory. Old objects
-are managed in the original bucket.
+New uploads use the local directory. Existing S3 attachments can be opened
+explicitly from the attachment dialog while their original URLs remain
+accessible. Old objects are managed in the original bucket.
 
 ### Group deletion
 
@@ -323,6 +333,11 @@ Spliit stores the receipt locally. With OCR enabled, it sends the photo and
 the recognized text together in one Ollama request. Spliit uses valid OCR
 price references from the response and can use amounts read from the image
 for lines OCR missed. When OCR is unavailable, Ollama scans the image alone.
+
+Receipt photos and OCR text are untrusted model input. The scanner can return a
+bounded set of suggested expense fields. Spliit validates these fields and
+requires saving the expense separately. Set `OLLAMA_BASE_URL` to a trusted server
+because that server receives the receipt photo and any OCR text.
 
 Review the extracted products and prices, correct the lines or add missing
 charges, then select who should cover each line. If you select more than one

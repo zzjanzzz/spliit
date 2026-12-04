@@ -42,6 +42,7 @@ import {
   convertToGroupCurrency,
   convertToOriginalCurrency,
 } from '@/lib/currency-conversion'
+import { MAX_DOCUMENT_SIDE, parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { useActiveUser, useCurrencyRate } from '@/lib/hooks'
 import { randomId } from '@/lib/random'
@@ -215,8 +216,20 @@ export function ExpenseForm({
   const defaultSplittingOptions = getDefaultSplittingOptions(group)
   const groupCurrency = getCurrencyFromGroup(group)
   const prefilledAmount = Number(searchParams.get('amount')) || 0
+  const imageUrl = searchParams.get('imageUrl')
+  const imageWidth = Number(searchParams.get('imageWidth'))
+  const imageHeight = Number(searchParams.get('imageHeight'))
+  const receiptImage =
+    imageUrl &&
+    parseDocumentUrl(imageUrl)?.groupId === group.id &&
+    [imageWidth, imageHeight].every(
+      (value) =>
+        Number.isInteger(value) && value >= 1 && value <= MAX_DOCUMENT_SIDE,
+    )
+      ? { url: imageUrl, width: imageWidth, height: imageHeight }
+      : null
   const receiptShares =
-    isCreate && !isRepayment && searchParams.has('imageUrl')
+    isCreate && !isRepayment && receiptImage
       ? parseReceiptShares(
           searchParams.getAll('receiptShare'),
           group.participants.map(({ id }) => id),
@@ -313,13 +326,11 @@ export function ExpenseForm({
               ? 'BY_AMOUNT'
               : defaultSplittingOptions.splitMode,
             saveDefaultSplittingOptions: false,
-            documents: searchParams.get('imageUrl')
+            documents: receiptImage
               ? [
                   {
                     id: randomId(),
-                    url: searchParams.get('imageUrl') as string,
-                    width: Number(searchParams.get('imageWidth')),
-                    height: Number(searchParams.get('imageHeight')),
+                    ...receiptImage,
                   },
                 ]
               : [],
@@ -671,11 +682,19 @@ export function ExpenseForm({
                           field.value.trim()
                         ) {
                           setCategoryLoading(true)
-                          const { categoryId } = await extractCategoryFromTitle(
-                            field.value,
-                          )
-                          form.setValue('category', categoryId)
-                          setCategoryLoading(false)
+                          try {
+                            const { categoryId } =
+                              await extractCategoryFromTitle(
+                                field.value,
+                                group.id,
+                              )
+                            if (form.getValues('title') === field.value)
+                              form.setValue('category', categoryId)
+                          } catch {
+                            // Manual selection is still available if the request fails.
+                          } finally {
+                            setCategoryLoading(false)
+                          }
                         }
                       }}
                     />

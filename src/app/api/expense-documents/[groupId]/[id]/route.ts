@@ -17,6 +17,7 @@ export async function GET(
         'Content-Type': 'image/jpeg',
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
       },
     })
   } catch (error) {

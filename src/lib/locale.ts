@@ -24,20 +24,20 @@ function getAcceptLanguageLocale(requestHeaders: Headers, locales: Locales) {
 }
 
 export async function getUserLocale() {
-  let locale
-
   // Prio 1: use existing cookie
-  locale = (await cookies()).get(COOKIE_NAME)?.value
+  const locale = (await cookies()).get(COOKIE_NAME)?.value
+  const supported = locales.find((value) => value === locale)
+  if (supported) return supported
 
   // Prio 2: use `accept-language` header
   // Prio 3: use default locale
-  if (!locale) {
-    locale = getAcceptLanguageLocale(await headers(), locales)
-  }
-
-  return locale
+  return getAcceptLanguageLocale(await headers(), locales)
 }
 
 export async function setUserLocale(locale: Locale) {
-  ;(await cookies()).set(COOKIE_NAME, locale)
+  if (!locales.includes(locale)) return
+  ;(await cookies()).set(COOKIE_NAME, locale, {
+    httpOnly: true,
+    sameSite: 'lax',
+  })
 }

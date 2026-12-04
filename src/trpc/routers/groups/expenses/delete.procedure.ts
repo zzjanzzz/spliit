@@ -1,5 +1,6 @@
 import { deleteExpense } from '@/lib/api'
 import { baseProcedure } from '@/trpc/init'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 export const deleteGroupExpenseProcedure = baseProcedure
@@ -11,6 +12,8 @@ export const deleteGroupExpenseProcedure = baseProcedure
     }),
   )
   .mutation(async ({ input: { expenseId, groupId, participantId } }) => {
-    await deleteExpense(groupId, expenseId, participantId)
+    if (!(await deleteExpense(groupId, expenseId, participantId))) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Expense not found' })
+    }
     return {}
   })

@@ -17,6 +17,7 @@ jest.mock('../../../../lib/featureFlags', () => ({
 }))
 jest.mock('../../../../lib/api', () => ({
   getCategories: async () => [{ id: 4, grouping: 'Food', name: 'Groceries' }],
+  getGroup: async () => ({ deleteAt: null }),
 }))
 jest.mock('../../../../lib/receipt-ocr', () => ({
   ...jest.requireActual('../../../../lib/receipt-ocr'),
@@ -82,7 +83,10 @@ describe('extractExpenseInformationFromImage', () => {
           items: { type: 'array' },
         },
       },
-      messages: [{ images: [Buffer.from('image').toString('base64')] }],
+      messages: [
+        { role: 'system', content: expect.stringContaining('untrusted') },
+        { role: 'user', images: [Buffer.from('image').toString('base64')] },
+      ],
     })
   })
 
@@ -128,10 +132,10 @@ describe('extractExpenseInformationFromImage', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1)
       const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body))
       expect(body).toHaveProperty(
-        'messages.0.content',
+        'messages.1.content',
         expect.stringContaining('Discount -0,25 [discount:3]'),
       )
-      expect(body).toHaveProperty('messages.0.images', [
+      expect(body).toHaveProperty('messages.1.images', [
         Buffer.from('image').toString('base64'),
       ])
     })
@@ -156,7 +160,7 @@ describe('extractExpenseInformationFromImage', () => {
       const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as {
         messages: { images: string[] }[]
       }
-      const vision = Buffer.from(body.messages[0].images[0], 'base64')
+      const vision = Buffer.from(body.messages[1].images[0], 'base64')
       await expect(sharp(vision).metadata()).resolves.toMatchObject({
         width: 128,
         height: 64,
@@ -326,6 +330,17 @@ describe('extractExpenseInformationFromImage', () => {
     await expect(
       extractExpenseInformationFromImage(GROUP, IMAGE),
     ).rejects.toThrow()
+  })
+
+  it('rejects tool calls even when the response contains valid receipt fields', async () => {
+    mockFetch.mockResolvedValue(
+      Response.json({
+        message: { content: JSON.stringify(RECEIPT), tool_calls: [{}] },
+      }),
+    )
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE),
+    ).rejects.toThrow('Receipt scan failed.')
   })
 
   it.each([

@@ -312,6 +312,8 @@
   },
   "ExpenseDocumentsInput": {
     "preview": "View attachment",
+    "openExternal": "Open external attachment",
+    "attachmentUnavailable": "Attachment unavailable",
     "changesSavedWithExpense": "Save the expense to apply attachment changes.",
     "deleteDocument": "Delete document",
     "closePreview": "Close",

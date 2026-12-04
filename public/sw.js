@@ -9,15 +9,15 @@
  *  - Immutable, content-hashed assets (/_next/static, /logo, icons, fonts):
  *    cache-first — fetched from the network once, then served from cache.
  *  - Optimized images (/_next/image): stale-while-revalidate.
- *  - Page navigations: network-first with a cached fallback, then the offline
- *    page when both network and cache miss.
+ *  - Public page navigations: network-first with a cached fallback.
+ *  - Group pages: network only with the generic offline page for navigations.
  *  - API / tRPC requests and any non-GET request: never cached (always network),
  *    so expense data is never stale.
  *
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v1'
+const CACHE_VERSION = 'v2'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 const IMAGE_CACHE = `spliit-images-${CACHE_VERSION}`
@@ -39,7 +39,9 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(PRECACHE)
       // Use `addAll` per-URL so a single missing asset does not abort install.
       await Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
+        PRECACHE_URLS.map((url) =>
+          cache.add(new Request(url, { cache: 'reload' })),
+        ),
       )
       // Note: we intentionally do NOT call skipWaiting() here. A new worker
       // stays in the "waiting" state until the page explicitly tells it to
@@ -55,7 +57,11 @@ self.addEventListener('activate', (event) => {
       const keep = new Set([PRECACHE, RUNTIME, IMAGE_CACHE])
       const keys = await caches.keys()
       await Promise.all(
-        keys.map((key) => (keep.has(key) ? undefined : caches.delete(key))),
+        keys.map((key) =>
+          key.startsWith('spliit-') && !keep.has(key)
+            ? caches.delete(key)
+            : undefined,
+        ),
       )
       await self.clients.claim()
     })(),
@@ -122,6 +128,17 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache dynamic data — always go to the network.
   if (url.pathname.startsWith('/api/')) return
+
+  if (url.pathname === '/groups' || url.pathname.startsWith('/groups/')) {
+    if (request.mode === 'navigate') {
+      event.respondWith(
+        fetch(request, { cache: 'no-store' }).catch(
+          async () => (await caches.match(OFFLINE_URL)) || Response.error(),
+        ),
+      )
+    }
+    return
+  }
 
   // Page navigations: network-first with offline fallback.
   if (request.mode === 'navigate') {

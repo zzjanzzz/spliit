@@ -40,8 +40,8 @@ function validateDocumentGroups(
 ) {
   for (const { url } of documents) {
     const localDocument = parseDocumentUrl(url)
-    if (localDocument && localDocument.groupId !== groupId) {
-      throw new Error('Document belongs to another group')
+    if (localDocument?.groupId !== groupId) {
+      throw new Error('New attachments must be uploaded to this group')
     }
   }
 }
@@ -133,16 +133,25 @@ export async function deleteExpense(
   participantId?: string,
 ) {
   const existingExpense = await getExpense(groupId, expenseId)
-  await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: existingExpense?.title,
-  })
+  if (!existingExpense) return false
 
-  await prisma.expense.delete({
-    where: { id: expenseId },
-    include: { paidFor: true, paidBy: true },
+  await prisma.$transaction(async (transaction) => {
+    await transaction.expenseDocument.deleteMany({
+      where: { expenseId, Expense: { groupId } },
+    })
+    await transaction.expense.delete({ where: { id: expenseId, groupId } })
+    await transaction.activity.create({
+      data: {
+        id: randomId(),
+        groupId,
+        participantId,
+        expenseId,
+        activityType: ActivityType.DELETE_EXPENSE,
+        data: existingExpense.title,
+      },
+    })
   })
+  return true
 }
 
 // Instead of deleting a group and all its data right away, it is scheduled for
@@ -243,7 +252,13 @@ export async function updateExpense(
       throw new Error(`Invalid participant ID: ${participant}`)
   }
 
-  validateDocumentGroups(expenseFormValues.documents, groupId)
+  const existingDocumentIds = new Set(
+    existingExpense.documents.map(({ id }) => id),
+  )
+  const newDocuments = expenseFormValues.documents.filter(
+    ({ id }) => !existingDocumentIds.has(id),
+  )
+  validateDocumentGroups(newDocuments, groupId)
 
   await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
     participantId,
@@ -291,7 +306,7 @@ export async function updateExpense(
   )
 
   return prisma.expense.update({
-    where: { id: expenseId },
+    where: { id: expenseId, groupId },
     data: {
       expenseDate: expenseFormValues.expenseDate,
       amount: expenseFormValues.amount,
@@ -351,10 +366,14 @@ export async function updateExpense(
       },
       isReimbursement: expenseFormValues.isReimbursement,
       documents: {
-        connectOrCreate: expenseFormValues.documents.map((doc) => ({
-          create: doc,
-          where: { id: doc.id, expenseId },
-        })),
+        createMany: {
+          data: newDocuments.map(({ url, width, height }) => ({
+            id: randomId(),
+            url,
+            width,
+            height,
+          })),
+        },
         deleteMany: existingExpense.documents
           .filter(
             (existingDoc) =>
@@ -428,7 +447,7 @@ export async function getGroupExpenses(
   groupId: string,
   options?: { offset?: number; length?: number; filter?: string },
 ) {
-  await createRecurringExpenses()
+  await createRecurringExpenses(groupId)
 
   return prisma.expense.findMany({
     select: {
@@ -482,7 +501,7 @@ export async function getGroupExpenseCount(groupId: string) {
  * stats (#508).
  */
 export async function getActiveRecurringExpenses(groupId: string) {
-  await createRecurringExpenses()
+  await createRecurringExpenses(groupId)
 
   return prisma.expense.findMany({
     select: {
@@ -505,7 +524,7 @@ export async function getActiveRecurringExpenses(groupId: string) {
 
 export async function getExpense(groupId: string, expenseId: string) {
   return prisma.expense.findUnique({
-    where: { id: expenseId },
+    where: { id: expenseId, groupId },
     include: {
       paidBy: true,
       paidFor: true,
@@ -561,7 +580,9 @@ export async function logActivity(
   })
 }
 
-async function createRecurringExpenses() {
+const MAX_RECURRING_WRITES_PER_GROUP_READ = 100
+
+async function createRecurringExpenses(groupId: string) {
   const localDate = new Date() // Current local date
   const utcDateFromLocal = new Date(
     Date.UTC(
@@ -577,11 +598,14 @@ async function createRecurringExpenses() {
   const recurringExpenseLinksWithExpensesToCreate =
     await prisma.recurringExpenseLink.findMany({
       where: {
+        groupId,
         nextExpenseCreatedAt: null,
         nextExpenseDate: {
           lte: utcDateFromLocal,
         },
       },
+      orderBy: { nextExpenseDate: 'asc' },
+      take: MAX_RECURRING_WRITES_PER_GROUP_READ,
       include: {
         currentFrameExpense: {
           include: {
@@ -594,6 +618,7 @@ async function createRecurringExpenses() {
       },
     })
 
+  let remaining = MAX_RECURRING_WRITES_PER_GROUP_READ
   for (const recurringExpenseLink of recurringExpenseLinksWithExpensesToCreate) {
     let newExpenseDate = recurringExpenseLink.nextExpenseDate
 
@@ -606,6 +631,7 @@ async function createRecurringExpenses() {
         : null)
 
     while (newExpenseDate < utcDateFromLocal) {
+      if (remaining-- === 0) return
       const recurrenceRule = currentExpenseRecord.recurrenceRule
 
       if (recurrenceRule === null || recurrenceRule === RecurrenceRule.NONE)

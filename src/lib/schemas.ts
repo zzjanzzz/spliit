@@ -42,7 +42,7 @@ const inputCoercedToNumber = z.union([
   z.number(),
   z.string().transform((value, ctx) => {
     const valueAsNumber = Number(value)
-    if (Number.isNaN(valueAsNumber))
+    if (!Number.isFinite(valueAsNumber))
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'invalidNumber',
@@ -68,7 +68,7 @@ export const expenseFormSchema = z
           z.number(),
           z.string().transform((value, ctx) => {
             const valueAsNumber = Number(value)
-            if (Number.isNaN(valueAsNumber))
+            if (!Number.isFinite(valueAsNumber))
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 message: 'invalidNumber',
@@ -82,13 +82,19 @@ export const expenseFormSchema = z
         },
       )
       .refine((amount) => amount != 0, 'amountNotZero')
-      .refine((amount) => amount <= 10_000_000_00, 'amountTenMillion'),
+      .refine(
+        (amount) => Math.abs(amount) <= 10_000_000_00,
+        'amountTenMillion',
+      ),
     originalAmount: z
       .union([
         z.literal('').transform(() => undefined),
         inputCoercedToNumber
           .refine((amount) => amount != 0, 'amountNotZero')
-          .refine((amount) => amount <= 10_000_000_00, 'amountTenMillion'),
+          .refine(
+            (amount) => Math.abs(amount) <= 10_000_000_00,
+            'amountTenMillion',
+          ),
       ])
       .optional(),
     originalCurrency: z.union([z.string().length(3).nullish(), z.literal('')]),
@@ -112,7 +118,7 @@ export const expenseFormSchema = z
             z.string().transform((value, ctx) => {
               const normalizedValue = value.replace(/,/g, '.')
               const valueAsNumber = Number(normalizedValue)
-              if (Number.isNaN(valueAsNumber))
+              if (!Number.isFinite(valueAsNumber))
                 ctx.addIssue({
                   code: z.ZodIssueCode.custom,
                   message: 'invalidNumber',
@@ -125,8 +131,12 @@ export const expenseFormSchema = z
       .min(1, 'paidForMin1')
       .max(100)
       .superRefine((paidFor, ctx) => {
-        for (const { shares } of paidFor) {
-          const shareNumber = Number(shares)
+        const participants = new Set<string>()
+        for (const { shares, participant } of paidFor) {
+          if (participants.has(participant))
+            ctx.addIssue({ code: 'custom', message: 'invalidNumber' })
+          participants.add(participant)
+          const shareNumber = Number(String(shares).replace(/,/g, '.'))
           if (shareNumber <= 0) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
@@ -171,7 +181,7 @@ export const expenseFormSchema = z
           // half-typed input is reported as an invalid share on its own; it
           // must not make the sum of the others throw.
           const value = String(shares).replace(/,/g, '.').trim()
-          return value === '' || Number.isNaN(Number(value))
+          return value === '' || !Number.isFinite(Number(value))
             ? sum
             : sum.add(value)
         }, new Decimal(0))
@@ -192,7 +202,7 @@ export const expenseFormSchema = z
           (sum, { shares }) =>
             sum +
             (typeof shares === 'string'
-              ? Math.round(Number(shares) * 100)
+              ? Math.round(Number(shares.replace(/,/g, '.')) * 100)
               : Number(shares)),
           0,
         )
@@ -212,7 +222,10 @@ export const expenseFormSchema = z
     return {
       ...expense,
       paidFor: expense.paidFor.map((paidFor) => {
-        const shares = paidFor.shares
+        const shares =
+          typeof paidFor.shares === 'string'
+            ? paidFor.shares.replace(/,/g, '.')
+            : paidFor.shares
         if (typeof shares === 'string' && expense.splitMode !== 'BY_AMOUNT') {
           // For splitting not by amount, preserve the previous behaviour of multiplying the share by 100
           return {

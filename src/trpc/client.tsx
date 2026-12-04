@@ -61,6 +61,7 @@ export function TRPCProvider(
     trpc.createClient({
       links: [
         httpBatchLink({
+          maxItems: 20,
           transformer: superjson,
           url: getUrl(),
         }),

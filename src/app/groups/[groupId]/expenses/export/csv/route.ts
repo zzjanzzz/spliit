@@ -25,7 +25,10 @@ const splitModeLabel = {
  * quote to neutralize them.
  */
 function escapeCsvFormula(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  return /^[\t\r\n]/.test(value) ||
+    /^[\p{Z}\p{Cc}\p{Cf}]*[=+\-@＝＋－＠]/u.test(value)
+    ? `'${value}`
+    : value
 }
 
 /**
@@ -118,7 +121,7 @@ export async function GET(
     { label: 'Split mode', value: 'splitMode' },
     ...group.participants.map((participant) => ({
       label: escapeCsvFormula(participant.name),
-      value: participant.name,
+      value: `participant_${participant.id}`,
     })),
   ]
 
@@ -131,7 +134,7 @@ export async function GET(
       date: formatDate(expense.expenseDate),
       title: escapeCsvFormula(expense.title),
       categoryName: escapeCsvFormula(expense.category?.name || ''),
-      currency: group.currencyCode ?? group.currency,
+      currency: escapeCsvFormula(group.currencyCode || group.currency),
       amount: formatAmountAsDecimal(expense.amount, currency),
       originalAmount: expense.originalAmount
         ? formatAmountAsDecimal(
@@ -139,7 +142,8 @@ export async function GET(
             getCurrency(expense.originalCurrency),
           )
         : null,
-      originalCurrency: expense.originalCurrency,
+      originalCurrency:
+        expense.originalCurrency && escapeCsvFormula(expense.originalCurrency),
       conversionRate: expense.conversionRate
         ? expense.conversionRate.toString()
         : null,
@@ -157,7 +161,7 @@ export async function GET(
           )
 
           return [
-            participant.name,
+            `participant_${participant.id}`,
             participantAmountShare * (isPaidByParticipant ? 1 : -1),
           ]
         }),

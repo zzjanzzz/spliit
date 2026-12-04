@@ -18,10 +18,11 @@ import {
 } from '@/components/ui/dialog'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
+import { legacyDocumentUrl, parseDocumentUrl } from '@/lib/expense-document-url'
 import { randomId } from '@/lib/random'
 import { ExpenseFormValues } from '@/lib/schemas'
 import { uploadExpenseDocument } from '@/lib/upload-expense-document'
-import { Loader2, Plus, Trash, X } from 'lucide-react'
+import { FileImage, Loader2, Plus, Trash, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 import { useRef, useState } from 'react'
@@ -186,14 +187,18 @@ export function DocumentThumbnail({
           aria-label={t('preview')}
           className="w-full h-full border overflow-hidden rounded shadow-inner"
         >
-          <Image
-            width={300}
-            height={300}
-            className="object-contain"
-            src={document.url}
-            unoptimized
-            alt=""
-          />
+          {parseDocumentUrl(document.url) ? (
+            <Image
+              width={300}
+              height={300}
+              className="object-contain"
+              src={document.url}
+              unoptimized
+              alt=""
+            />
+          ) : (
+            <FileImage aria-hidden className="size-6" />
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent className="p-4 w-[100vw] max-w-[100vw] h-[100dvh] max-h-[100dvh] sm:max-w-[calc(100vw-32px)] sm:max-h-[calc(100dvh-32px)] [&>:last-child]:hidden">
@@ -234,18 +239,38 @@ export function DocumentThumbnail({
             setApi={setApi}
           >
             <CarouselContent>
-              {documents.map((document, index) => (
-                <CarouselItem key={index}>
-                  <Image
-                    className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
-                    src={document.url}
-                    unoptimized
-                    width={document.width}
-                    height={document.height}
-                    alt=""
-                  />
-                </CarouselItem>
-              ))}
+              {documents.map((document) => {
+                const external = legacyDocumentUrl(document.url)
+                return (
+                  <CarouselItem key={document.id}>
+                    {parseDocumentUrl(document.url) ? (
+                      <Image
+                        className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
+                        src={document.url}
+                        unoptimized
+                        width={document.width}
+                        height={document.height}
+                        alt=""
+                      />
+                    ) : (
+                      <div className="grid min-h-48 place-items-center text-center">
+                        {external ? (
+                          <a
+                            href={external}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline"
+                          >
+                            {t('openExternal')}
+                          </a>
+                        ) : (
+                          <p>{t('unavailable')}</p>
+                        )}
+                      </div>
+                    )}
+                  </CarouselItem>
+                )
+              })}
             </CarouselContent>
             {documents.length > 1 && (
               <>

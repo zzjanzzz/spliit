@@ -5,14 +5,12 @@ export interface HealthCheckStatus {
   services?: {
     database?: {
       status: 'healthy' | 'unhealthy'
-      error?: string
     }
   }
 }
 
 async function checkDatabase(): Promise<{
   status: 'healthy' | 'unhealthy'
-  error?: string
 }> {
   try {
     // Simple query to test database connectivity
@@ -20,11 +18,9 @@ async function checkDatabase(): Promise<{
     return {
       status: 'healthy',
     }
-  } catch (error) {
+  } catch {
     return {
       status: 'unhealthy',
-      error:
-        error instanceof Error ? error.message : 'Database connection failed',
     }
   }
 }
@@ -59,14 +55,12 @@ export async function checkReadiness(): Promise<Response> {
     }
 
     return createHealthResponse(healthStatus, isHealthy)
-  } catch (error) {
+  } catch {
     const errorStatus: HealthCheckStatus = {
       status: 'unhealthy',
       services: {
         database: {
           status: 'unhealthy',
-          error:
-            error instanceof Error ? error.message : 'Readiness check failed',
         },
       },
     }

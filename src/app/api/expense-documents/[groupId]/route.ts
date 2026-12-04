@@ -8,11 +8,16 @@ import {
   MAX_DOCUMENT_BYTES,
 } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
+import { readLimitedBody } from '@/lib/request-body'
+import { isSameOriginWrite } from '@/lib/request-origin'
+
+let activeImageUploads = 0
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ groupId: string }> },
 ) {
+  if (!isSameOriginWrite(request)) return new Response(null, { status: 403 })
   const flags = await getRuntimeFeatureFlags()
   const { groupId } = await params
   if (!flags.enableExpenseDocuments || !isDocumentGroupId(groupId)) {
@@ -30,30 +35,23 @@ export async function POST(
     return new Response(null, { status: 415 })
   }
 
-  if (Number(request.headers.get('content-length')) > MAX_DOCUMENT_BYTES) {
-    return new Response(null, { status: 413 })
+  if (!request.body) return new Response(null, { status: 400 })
+  if (activeImageUploads >= 4) {
+    return new Response(null, { status: 429, headers: { 'Retry-After': '5' } })
   }
+  activeImageUploads++
+  try {
+    const data = await readLimitedBody(request, MAX_DOCUMENT_BYTES)
+    if (!data) return new Response(null, { status: 413 })
 
-  const reader = request.body?.getReader()
-  if (!reader) return new Response(null, { status: 400 })
+    const image = await prepareDocumentImage(data)
+    if (!image) return new Response(null, { status: 415 })
 
-  let size = 0
-  const chunks: Uint8Array[] = []
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > MAX_DOCUMENT_BYTES) {
-      await reader.cancel()
-      return new Response(null, { status: 413 })
-    }
-    chunks.push(value)
+    return Response.json(await storeDocumentImage(groupId, image), {
+      status: 201,
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
+  } finally {
+    activeImageUploads--
   }
-
-  const image = await prepareDocumentImage(Buffer.concat(chunks, size))
-  if (!image) return new Response(null, { status: 415 })
-
-  return Response.json(await storeDocumentImage(groupId, image), {
-    status: 201,
-  })
 }

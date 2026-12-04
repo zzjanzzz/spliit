@@ -309,6 +309,8 @@
   },
   "ExpenseDocumentsInput": {
     "preview": "Anhang ansehen",
+    "openExternal": "Externen Anhang öffnen",
+    "attachmentUnavailable": "Anhang nicht verfügbar",
     "changesSavedWithExpense": "Speichere die Ausgabe, um die Änderungen am Anhang zu übernehmen.",
     "deleteDocument": "Anhang löschen",
     "closePreview": "Schließen",

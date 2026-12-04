@@ -3,6 +3,8 @@ import {
   withPerfCounters,
   type PerfCounters,
 } from '@/lib/perf-instrumentation'
+import { readLimitedBody } from '@/lib/request-body'
+import { isSameOriginWrite } from '@/lib/request-origin'
 import { createTRPCContext } from '@/trpc/init'
 import { appRouter } from '@/trpc/routers/_app'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
@@ -12,6 +14,8 @@ const handleRequest = (req: Request) =>
     endpoint: '/api/trpc',
     req,
     router: appRouter,
+    maxBatchSize: 20,
+    responseMeta: () => ({ headers: { 'Cache-Control': 'private, no-store' } }),
     createContext: createTRPCContext,
   })
 
@@ -20,6 +24,17 @@ const handleRequest = (req: Request) =>
  * Off unless PERF_INSTRUMENTATION=1, which only compose.perf.yaml sets.
  */
 const handler = async (req: Request) => {
+  if (req.method === 'POST') {
+    if (!isSameOriginWrite(req)) return new Response(null, { status: 403 })
+    const body = await readLimitedBody(req, 256 * 1024)
+    if (!body) return new Response(null, { status: 413 })
+    req = new Request(req.url, {
+      method: req.method,
+      headers: req.headers,
+      signal: req.signal,
+      body: new Uint8Array(body),
+    })
+  }
   if (!PERF_INSTRUMENTATION_ENABLED) return handleRequest(req)
 
   const counters: PerfCounters = { queries: 0, dbMs: 0 }
