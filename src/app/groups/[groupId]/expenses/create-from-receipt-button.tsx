@@ -47,6 +47,7 @@ import {
 } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import {
+  Check,
   ChevronRight,
   FileQuestion,
   Loader2,
@@ -148,6 +149,7 @@ function ReceiptDialogContent({
   const [items, setItems] = useState<ReceiptItem[]>([])
   const [receiptTotal, setReceiptTotal] = useState('')
   const [lastScanUsedOcr, setLastScanUsedOcr] = useState(enableReceiptOcr)
+  const [showUnassigned, setShowUnassigned] = useState(false)
   const [rescanChoice, setRescanChoice] = useState<boolean | null>(null)
 
   const scan = async (upload: ReceiptDocument, useOcr = enableReceiptOcr) => {
@@ -160,6 +162,7 @@ function ReceiptDialogContent({
         upload.url,
         useOcr,
       )
+      setShowUnassigned(false)
       setReceiptInfo(extracted)
       setReceiptTotal(extracted.amount?.toString() ?? '')
       setItems(
@@ -271,9 +274,13 @@ function ReceiptDialogContent({
     )
   }
 
+  const participantIds = group.participants.map(({ id }) => id)
   const pendingAssignments = items.filter(
     ({ participants }) => !participants.length,
   ).length
+  const participantsWithTotals = group.participants.filter(({ id }) =>
+    Boolean(totals.get(id)),
+  )
   const draftEdited =
     receiptTotal !== (receiptInfo?.amount?.toString() ?? '') ||
     items.length !== (receiptInfo?.items.length ?? 0) ||
@@ -517,109 +524,164 @@ function ReceiptDialogContent({
                   })}
                 </p>
               )}
-            {pendingAssignments > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  setItems((previous) =>
-                    previous.map((item) =>
-                      item.participants.length
-                        ? item
-                        : {
-                            ...item,
-                            participants: group.participants.map(
-                              ({ id }) => id,
-                            ),
-                          },
-                    ),
-                  )
-                }
-              >
-                {t('Items.shareUnassigned', { count: pendingAssignments })}
-              </Button>
-            )}
-            {items.map((item, index) => (
-              <div key={item.id} className="space-y-2 rounded-md border p-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
-                  <label className="min-w-0">
-                    {t('Items.product', { number: index + 1 })}
-                    <Input
-                      value={item.name}
-                      maxLength={200}
-                      onChange={(event) => {
-                        const name = event.target.value
-                        updateItem(item.id, (line) => ({ ...line, name }))
-                      }}
-                    />
-                  </label>
-                  <label>
-                    {t('Items.price')}
-                    <Input
-                      inputMode="decimal"
-                      aria-invalid={pricedItems[index].amount === null}
-                      className="aria-invalid:border-destructive"
-                      value={item.price}
-                      onChange={(event) => {
-                        const price = event.target.value
-                        updateItem(item.id, (line) => ({ ...line, price }))
-                      }}
-                    />
-                  </label>
+            {items.length > 0 && (
+              <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+                <p className="font-medium tabular-nums" aria-live="polite">
+                  {t('Items.assignmentProgress', {
+                    assigned: items.length - pendingAssignments,
+                    total: items.length,
+                  })}
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="self-end"
-                    aria-label={t('Items.remove', { number: index + 1 })}
-                    onClick={() =>
-                      setItems((previous) =>
-                        previous.filter(({ id }) => id !== item.id),
-                      )
-                    }
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={showUnassigned}
+                    onClick={() => setShowUnassigned(!showUnassigned)}
                   >
-                    <Trash2 className="size-4" />
+                    {t('Items.onlyUnassigned')}
                   </Button>
+                  {pendingAssignments > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setItems((previous) =>
+                          previous.map((item) =>
+                            item.participants.length
+                              ? item
+                              : { ...item, participants: participantIds },
+                          ),
+                        )
+                      }
+                    >
+                      {t('Items.shareUnassigned', {
+                        count: pendingAssignments,
+                      })}
+                    </Button>
+                  )}
                 </div>
-                <details className="text-sm">
-                  <summary className="cursor-pointer break-words">
-                    {item.participants.length
-                      ? group.participants
-                          .filter(({ id }) => item.participants.includes(id))
-                          .map(({ name }) => name)
-                          .join(', ')
-                      : t('Items.assign')}
-                  </summary>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {group.participants.map(({ id, name }) => (
-                      <label
-                        className="flex items-start gap-2 break-all"
-                        key={id}
-                      >
-                        <input
-                          className="mt-1"
-                          type="checkbox"
-                          checked={item.participants.includes(id)}
-                          onChange={(event) => {
-                            const checked = event.target.checked
+              </div>
+            )}
+            {showUnassigned && !pendingAssignments && (
+              <p className="text-muted-foreground">{t('Items.allAssigned')}</p>
+            )}
+            {items.map((item, index) => {
+              if (showUnassigned && item.participants.length) return null
+              const allSelected =
+                item.participants.length === participantIds.length
+              return (
+                <div key={item.id} className="space-y-2 rounded-md border p-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
+                    <label className="min-w-0">
+                      {t('Items.product', { number: index + 1 })}
+                      <Input
+                        value={item.name}
+                        maxLength={200}
+                        onChange={(event) => {
+                          const name = event.target.value
+                          updateItem(item.id, (line) => ({ ...line, name }))
+                        }}
+                      />
+                    </label>
+                    <label>
+                      {t('Items.price')}
+                      <Input
+                        inputMode="decimal"
+                        aria-invalid={pricedItems[index].amount === null}
+                        className="aria-invalid:border-destructive"
+                        value={item.price}
+                        onChange={(event) => {
+                          const price = event.target.value
+                          updateItem(item.id, (line) => ({ ...line, price }))
+                        }}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="self-end"
+                      aria-label={t('Items.remove', { number: index + 1 })}
+                      onClick={() =>
+                        setItems((previous) =>
+                          previous.filter(({ id }) => id !== item.id),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('Items.assignFor', {
+                      name:
+                        item.name || t('Items.product', { number: index + 1 }),
+                    })}
+                    className="space-y-2 border-t pt-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium">
+                        {t('Items.assignmentCount', {
+                          count: item.participants.length,
+                        })}
+                      </span>
+                      {participantIds.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
                             updateItem(item.id, (line) => ({
                               ...line,
-                              participants: checked
-                                ? [...line.participants, id]
-                                : line.participants.filter(
-                                    (participant) => participant !== id,
-                                  ),
+                              participants: allSelected ? [] : participantIds,
                             }))
-                          }}
-                        />
-                        {name}
-                      </label>
-                    ))}
+                          }
+                        >
+                          {t(
+                            allSelected
+                              ? 'Items.clearSelection'
+                              : 'Items.selectAll',
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                    <div className="flex max-h-36 flex-wrap gap-2 overflow-auto p-0.5">
+                      {group.participants.map(({ id, name }) => {
+                        const selected = item.participants.includes(id)
+                        return (
+                          <Button
+                            key={id}
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'default' : 'outline'}
+                            aria-pressed={selected}
+                            className="h-auto min-h-10 max-w-full justify-start whitespace-normal wrap-anywhere rounded-full"
+                            onClick={() =>
+                              updateItem(item.id, (line) => ({
+                                ...line,
+                                participants: selected
+                                  ? line.participants.filter(
+                                      (participant) => participant !== id,
+                                    )
+                                  : [...line.participants, id],
+                              }))
+                            }
+                          >
+                            {selected && (
+                              <Check aria-hidden className="size-4 shrink-0" />
+                            )}
+                            {name}
+                          </Button>
+                        )
+                      })}
+                    </div>
                   </div>
-                </details>
-              </div>
-            ))}
+                </div>
+              )
+            })}
             <Button
               type="button"
               size="sm"
@@ -645,14 +707,14 @@ function ReceiptDialogContent({
                 {negativeShare && (
                   <p className="text-destructive">{t('Items.negativeShare')}</p>
                 )}
-                {!invalidSplit && (
-                  <ul className="space-y-1">
-                    {group.participants
-                      .filter(({ id }) => (totals.get(id) ?? 0) > 0)
-                      .map(({ id, name }) => (
+                {participantsWithTotals.length > 0 && (
+                  <section className="space-y-1 rounded-lg border p-3">
+                    <h3 className="font-medium">{t('Items.assignedTotals')}</h3>
+                    <ul className="space-y-1">
+                      {participantsWithTotals.map(({ id, name }) => (
                         <li key={id} className="flex justify-between gap-2">
-                          <span>{name}</span>
-                          <span>
+                          <span className="wrap-anywhere">{name}</span>
+                          <span className="shrink-0 tabular-nums">
                             {formatCurrency(
                               currency,
                               totals.get(id) ?? 0,
@@ -661,7 +723,8 @@ function ReceiptDialogContent({
                           </span>
                         </li>
                       ))}
-                  </ul>
+                    </ul>
+                  </section>
                 )}
               </div>
             )}
