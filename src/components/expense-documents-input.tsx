@@ -24,7 +24,7 @@ import { uploadExpenseDocument } from '@/lib/upload-expense-document'
 import { Loader2, Plus, Trash, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 type Documents = ExpenseFormValues['documents']
 
@@ -169,26 +169,21 @@ export function DocumentThumbnail({
   documents: ExpenseFormValues['documents']
   deleteDocument: (document: ExpenseFormValues['documents'][number]) => void
 }) {
+  const t = useTranslations('ExpenseDocumentsInput')
   const [open, setOpen] = useState(false)
   const [api, setApi] = useState<CarouselApi>()
-  const [currentDocument, setCurrentDocument] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!api) return
-
-    api.on('slidesInView', () => {
-      const index = api.slidesInView()[0]
-      if (index !== undefined) {
-        setCurrentDocument(index)
-      }
-    })
-  }, [api])
+  const openDocument = (isOpen: boolean) => {
+    if (!isOpen) setApi(undefined)
+    setOpen(isOpen)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openDocument}>
       <DialogTrigger asChild>
         <Button
           variant="secondary"
+          type="button"
+          aria-label={t('preview')}
           className="w-full h-full border overflow-hidden rounded shadow-inner"
         >
           <Image
@@ -202,26 +197,30 @@ export function DocumentThumbnail({
         </Button>
       </DialogTrigger>
       <DialogContent className="p-4 w-[100vw] max-w-[100vw] h-[100dvh] max-h-[100dvh] sm:max-w-[calc(100vw-32px)] sm:max-h-[calc(100dvh-32px)] [&>:last-child]:hidden">
-        <DialogTitle className="sr-only">Document</DialogTitle>
-        <DialogDescription className="sr-only"></DialogDescription>
+        <DialogTitle className="sr-only">{t('preview')}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {t('changesSavedWithExpense')}
+        </DialogDescription>
         <div className="flex flex-col gap-4">
           <div className="flex justify-end">
             <Button
               variant="ghost"
+              type="button"
               className="text-destructive"
               onClick={() => {
-                if (currentDocument !== null) {
-                  deleteDocument(documents[currentDocument])
-                }
-                setOpen(false)
+                const shownDocument = api
+                  ? documents[api.selectedScrollSnap()]
+                  : document
+                if (shownDocument) deleteDocument(shownDocument)
+                openDocument(false)
               }}
             >
               <Trash className="w-4 h-4 mr-2" />
-              Delete document
+              {t('deleteDocument')}
             </Button>
             <DialogClose asChild>
-              <Button variant="ghost">
-                <X className="w-4 h-4 mr-2" /> Close
+              <Button type="button" variant="ghost">
+                <X className="w-4 h-4 mr-2" /> {t('closePreview')}
               </Button>
             </DialogClose>
           </div>
@@ -248,8 +247,12 @@ export function DocumentThumbnail({
                 </CarouselItem>
               ))}
             </CarouselContent>
-            <CarouselPrevious className="left-0 top-auto -bottom-16" />
-            <CarouselNext className="right-0 top-auto -bottom-16" />
+            {documents.length > 1 && (
+              <>
+                <CarouselPrevious type="button" className="left-2" />
+                <CarouselNext type="button" className="right-2" />
+              </>
+            )}
           </Carousel>
         </div>
       </DialogContent>

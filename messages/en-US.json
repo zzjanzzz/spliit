@@ -311,6 +311,10 @@
     "reimbursement": "Reimbursement"
   },
   "ExpenseDocumentsInput": {
+    "preview": "View attachment",
+    "changesSavedWithExpense": "Save the expense to apply attachment changes.",
+    "deleteDocument": "Delete document",
+    "closePreview": "Close",
     "TooBigToast": {
       "title": "The file is too big",
       "description": "The maximum file size you can upload is {maxSize}. Yours is {size}."
@@ -338,6 +342,10 @@
   },
   "CreateFromReceipt": {
     "Dialog": {
+      "viewImage": "View full receipt",
+      "receiptImage": "Receipt photo",
+      "openImage": "Open image in new tab",
+      "scanning": "Reading the receipt…",
       "triggerTitle": "Create expense from receipt",
       "title": "Create from receipt",
       "description": "Scan a receipt photo and split its items.",
@@ -352,6 +360,13 @@
       "continue": "Continue"
     },
     "Items": {
+      "scanWithoutOcr": "Rescan without OCR",
+      "scanWithOcr": "Rescan with OCR",
+      "rescanEdits": "A new scan replaces any edits and participant assignments.",
+      "replaceAndScan": "Replace with new scan",
+      "keepEdits": "Keep edits",
+      "difference": "Difference to receipt total {amount}",
+      "shareUnassigned": "Share {count, plural, one {# unassigned item} other {# unassigned items}} with everyone",
       "title": "Receipt items",
       "description": "Review prices in {currency}. Select everyone who should share each item.",
       "currencyMismatch": "The receipt shows {receiptCurrency}. The split uses your group currency ({groupCurrency}) without converting prices.",

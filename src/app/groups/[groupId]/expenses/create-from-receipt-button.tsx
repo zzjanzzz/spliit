@@ -75,6 +75,8 @@ function newReceiptItem(name = '', price = ''): ReceiptItem {
 function readPrice(price: string, currency: Currency) {
   const value = price.trim().replace(',', '.')
   if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null
+  const decimalPlaces = value.split('.')[1]?.replace(/0+$/, '').length ?? 0
+  if (decimalPlaces > currency.decimal_digits) return null
   const amount = Number(value)
   const units = amountAsMinorUnits(amount, currency)
   return Math.abs(amount) <= MAX_RECEIPT_AMOUNT &&
@@ -83,7 +85,11 @@ function readPrice(price: string, currency: Currency) {
     : null
 }
 
-export function CreateFromReceiptButton() {
+export function CreateFromReceiptButton({
+  enableReceiptOcr,
+}: {
+  enableReceiptOcr: boolean
+}) {
   const t = useTranslations('CreateFromReceipt')
   const isDesktop = useMediaQuery('(min-width: 640px)')
 
@@ -112,12 +118,16 @@ export function CreateFromReceiptButton() {
       }
       description={<>{t('Dialog.description')}</>}
     >
-      <ReceiptDialogContent />
+      <ReceiptDialogContent enableReceiptOcr={enableReceiptOcr} />
     </DialogOrDrawer>
   )
 }
 
-function ReceiptDialogContent() {
+function ReceiptDialogContent({
+  enableReceiptOcr,
+}: {
+  enableReceiptOcr: boolean
+}) {
   const { groupId, group } = useCurrentGroup()
   const sendEvent = useAnalytics()
   const { data: categoriesData } = trpc.categories.list.useQuery()
@@ -137,13 +147,18 @@ function ReceiptDialogContent() {
   )
   const [items, setItems] = useState<ReceiptItem[]>([])
   const [receiptTotal, setReceiptTotal] = useState('')
+  const [lastScanUsedOcr, setLastScanUsedOcr] = useState(enableReceiptOcr)
+  const [rescanChoice, setRescanChoice] = useState<boolean | null>(null)
 
-  const scan = async (upload: ReceiptDocument) => {
+  const scan = async (upload: ReceiptDocument, useOcr = enableReceiptOcr) => {
     try {
+      setRescanChoice(null)
       setPending(true)
+      setLastScanUsedOcr(useOcr)
       const extracted = await extractExpenseInformationFromImage(
         groupId,
         upload.url,
+        useOcr,
       )
       setReceiptInfo(extracted)
       setReceiptTotal(extracted.amount?.toString() ?? '')
@@ -256,6 +271,26 @@ function ReceiptDialogContent() {
     )
   }
 
+  const pendingAssignments = items.filter(
+    ({ participants }) => !participants.length,
+  ).length
+  const draftEdited =
+    receiptTotal !== (receiptInfo?.amount?.toString() ?? '') ||
+    items.length !== (receiptInfo?.items.length ?? 0) ||
+    items.some(({ name, price, participants }, index) => {
+      const original = receiptInfo?.items[index]
+      return (
+        participants.length > 0 ||
+        name !== original?.name ||
+        price !== (original?.amount?.toString() ?? '')
+      )
+    })
+
+  const requestRescan = (upload: ReceiptDocument, useOcr: boolean) => {
+    if (draftEdited) setRescanChoice(useOcr)
+    else void scan(upload, useOcr)
+  }
+
   const receiptInfoCategory =
     (receiptInfo?.categoryId &&
       categories?.find((c) => String(c.id) === receiptInfo.categoryId)) ||
@@ -274,255 +309,388 @@ function ReceiptDialogContent() {
           if (file) setEditFile(file)
         }}
       />
-      <div className="grid gap-x-4 gap-y-2 grid-cols-3">
-        <Button
-          variant="secondary"
-          className="row-span-3 w-full h-full min-h-28 relative"
-          ref={selectImageButton}
-          aria-label={t('Dialog.selectImage')}
-          onClick={() => fileInput.current?.click()}
-          disabled={pending}
+      <div
+        className={
+          document
+            ? 'grid items-start gap-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]'
+            : ''
+        }
+      >
+        <section
+          className={
+            document
+              ? 'min-w-0 space-y-3 sm:sticky sm:top-0 sm:rounded-lg sm:border sm:bg-background sm:p-3'
+              : ''
+          }
         >
-          {pending ? (
-            <Loader2 className="w-8 h-8 animate-spin" />
-          ) : document ? (
-            <Image
-              src={document.url}
-              width={document.width}
-              height={document.height}
-              unoptimized
-              className="absolute inset-2 w-[calc(100%-1rem)] h-[calc(100%-1rem)] object-contain"
-              alt=""
-            />
-          ) : (
-            <span className="whitespace-normal text-xs sm:text-sm text-muted-foreground">
-              {t('Dialog.selectImage')}
-            </span>
-          )}
-        </Button>
-        <div className="col-span-2">
-          <strong>{t('Dialog.titleLabel')}</strong>
-          <div>{receiptInfo ? (receiptInfo.title ?? <Unknown />) : '…'}</div>
-        </div>
-        <div className="col-span-2">
-          <strong>{t('Dialog.categoryLabel')}</strong>
-          <div>
-            {receiptInfo ? (
-              receiptInfoCategory ? (
-                <div className="flex items-center">
-                  <CategoryIcon
-                    category={receiptInfoCategory}
-                    className="inline w-4 h-4 mr-2"
-                  />
-                  <span className="mr-1">{receiptInfoCategory.grouping}</span>
-                  <ChevronRight className="inline w-3 h-3 mr-1" />
-                  <span>{receiptInfoCategory.name}</span>
-                </div>
+          <div className="grid gap-x-4 gap-y-2 grid-cols-3">
+            <Button
+              variant="secondary"
+              className="row-span-3 w-full h-full min-h-28 relative"
+              ref={selectImageButton}
+              aria-label={t('Dialog.selectImage')}
+              onClick={() => fileInput.current?.click()}
+              disabled={pending}
+            >
+              {pending ? (
+                <Loader2 className="w-8 h-8 animate-spin" />
+              ) : document ? (
+                <Image
+                  src={document.url}
+                  width={document.width}
+                  height={document.height}
+                  unoptimized
+                  className="absolute inset-2 w-[calc(100%-1rem)] h-[calc(100%-1rem)] object-contain"
+                  alt=""
+                />
               ) : (
-                <Unknown />
-              )
-            ) : (
-              ''
-            )}
-          </div>
-        </div>
-        <label>
-          <strong>{t('Dialog.amountLabel')}</strong>
-          <Input
-            inputMode="decimal"
-            value={receiptTotal}
-            placeholder={currency.symbol}
-            disabled={!document || pending}
-            onChange={(event) => setReceiptTotal(event.target.value)}
-          />
-          {receiptTotal.trim() !== '' && invalidTotal && (
-            <small className="text-destructive">
-              {t('Items.invalidTotal')}
-            </small>
-          )}
-        </label>
-        <div>
-          <strong>{t('Dialog.dateLabel')}</strong>
-          <div>
-            {receiptInfo ? (
-              receiptInfo.date ? (
-                formatDate(
-                  new Date(`${receiptInfo?.date}T12:00:00.000Z`),
-                  locale,
-                  { dateStyle: 'medium' },
-                )
-              ) : (
-                <Unknown />
-              )
-            ) : (
-              '…'
-            )}
-          </div>
-        </div>
-      </div>
-      {document && !receiptInfo && !pending && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => scan(document)}
-        >
-          {t('Items.retryScan')}
-        </Button>
-      )}
-      {document && (
-        <fieldset disabled={pending} className="space-y-3">
-          <legend className="font-semibold">{t('Items.title')}</legend>
-          <p className="text-muted-foreground">
-            {t('Items.description', {
-              currency: currency.code || currency.symbol,
-            })}
-          </p>
-          {receiptInfo?.currencyCode &&
-            currency.code &&
-            receiptInfo.currencyCode !== currency.code && (
-              <p role="status" className="text-sm text-destructive">
-                {t('Items.currencyMismatch', {
-                  receiptCurrency: receiptInfo.currencyCode,
-                  groupCurrency: currency.code,
-                })}
-              </p>
-            )}
-          {items.map((item, index) => (
-            <div key={item.id} className="space-y-2 rounded-md border p-3">
-              <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
-                <label className="min-w-0">
-                  {t('Items.product', { number: index + 1 })}
-                  <Input
-                    value={item.name}
-                    maxLength={200}
-                    onChange={(event) => {
-                      const name = event.target.value
-                      updateItem(item.id, (line) => ({ ...line, name }))
-                    }}
-                  />
-                </label>
-                <label>
-                  {t('Items.price')}
-                  <Input
-                    inputMode="decimal"
-                    value={item.price}
-                    onChange={(event) => {
-                      const price = event.target.value
-                      updateItem(item.id, (line) => ({ ...line, price }))
-                    }}
-                  />
-                </label>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="self-end"
-                  aria-label={t('Items.remove', { number: index + 1 })}
-                  onClick={() =>
-                    setItems((previous) =>
-                      previous.filter(({ id }) => id !== item.id),
-                    )
-                  }
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                <span className="whitespace-normal text-xs sm:text-sm text-muted-foreground">
+                  {t('Dialog.selectImage')}
+                </span>
+              )}
+            </Button>
+            <div className="col-span-2">
+              <strong>{t('Dialog.titleLabel')}</strong>
+              <div>
+                {receiptInfo ? (receiptInfo.title ?? <Unknown />) : '…'}
               </div>
-              <details className="text-sm">
-                <summary className="cursor-pointer break-words">
-                  {item.participants.length
-                    ? group.participants
-                        .filter(({ id }) => item.participants.includes(id))
-                        .map(({ name }) => name)
-                        .join(', ')
-                    : t('Items.assign')}
-                </summary>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {group.participants.map(({ id, name }) => (
-                    <label
-                      className="flex items-start gap-2 break-all"
-                      key={id}
-                    >
-                      <input
-                        className="mt-1"
-                        type="checkbox"
-                        checked={item.participants.includes(id)}
-                        onChange={(event) => {
-                          const checked = event.target.checked
-                          updateItem(item.id, (line) => ({
-                            ...line,
-                            participants: checked
-                              ? [...line.participants, id]
-                              : line.participants.filter(
-                                  (participant) => participant !== id,
-                                ),
-                          }))
-                        }}
-                      />
-                      {name}
-                    </label>
-                  ))}
-                </div>
-              </details>
             </div>
-          ))}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending || items.length >= MAX_RECEIPT_ITEMS}
-            onClick={() =>
-              setItems((previous) => [...previous, newReceiptItem()])
-            }
-          >
-            <Plus className="mr-2 size-4" />
-            {t('Items.add')}
-          </Button>
-          {items.length > 0 && (
-            <div aria-live="polite" className="space-y-1">
-              {validPrices && (
-                <p>
-                  {t('Items.total', {
-                    amount: formatCurrency(currency, itemTotal, locale),
+            <div className="col-span-2">
+              <strong>{t('Dialog.categoryLabel')}</strong>
+              <div>
+                {receiptInfo ? (
+                  receiptInfoCategory ? (
+                    <div className="flex items-center">
+                      <CategoryIcon
+                        category={receiptInfoCategory}
+                        className="inline w-4 h-4 mr-2"
+                      />
+                      <span className="mr-1">
+                        {receiptInfoCategory.grouping}
+                      </span>
+                      <ChevronRight className="inline w-3 h-3 mr-1" />
+                      <span>{receiptInfoCategory.name}</span>
+                    </div>
+                  ) : (
+                    <Unknown />
+                  )
+                ) : (
+                  ''
+                )}
+              </div>
+            </div>
+            <label>
+              <strong>{t('Dialog.amountLabel')}</strong>
+              <Input
+                inputMode="decimal"
+                value={receiptTotal}
+                placeholder={currency.symbol}
+                disabled={!document || pending}
+                onChange={(event) => setReceiptTotal(event.target.value)}
+              />
+              {receiptTotal.trim() !== '' && invalidTotal && (
+                <small className="text-destructive">
+                  {t('Items.invalidTotal')}
+                </small>
+              )}
+            </label>
+            <div>
+              <strong>{t('Dialog.dateLabel')}</strong>
+              <div>
+                {receiptInfo ? (
+                  receiptInfo.date ? (
+                    formatDate(
+                      new Date(`${receiptInfo?.date}T12:00:00.000Z`),
+                      locale,
+                      { dateStyle: 'medium' },
+                    )
+                  ) : (
+                    <Unknown />
+                  )
+                ) : (
+                  '…'
+                )}
+              </div>
+            </div>
+          </div>
+          {document && (
+            <>
+              <details className="rounded-md border p-2">
+                <summary className="cursor-pointer font-medium">
+                  {t('Dialog.viewImage')}
+                </summary>
+                <Image
+                  src={document.url}
+                  width={document.width}
+                  height={document.height}
+                  unoptimized
+                  className="mt-2 h-auto max-h-[45dvh] w-full object-contain"
+                  alt={t('Dialog.receiptImage')}
+                />
+                <a
+                  href={document.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block underline underline-offset-4"
+                >
+                  {t('Dialog.openImage')}
+                </a>
+              </details>
+              {pending && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t('Dialog.scanning')}
+                </p>
+              )}
+              {!pending && rescanChoice !== null && (
+                <div
+                  className="space-y-2"
+                  role="group"
+                  aria-label={t('Items.rescanEdits')}
+                >
+                  <p>{t('Items.rescanEdits')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => scan(document, rescanChoice)}
+                    >
+                      {t('Items.replaceAndScan')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setRescanChoice(null)}
+                    >
+                      {t('Items.keepEdits')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {!pending && rescanChoice === null && (
+                <div className="flex flex-wrap gap-2">
+                  {!receiptInfo && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => requestRescan(document, lastScanUsedOcr)}
+                    >
+                      {t('Items.retryScan')}
+                    </Button>
+                  )}
+                  {enableReceiptOcr && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => requestRescan(document, !lastScanUsedOcr)}
+                    >
+                      {t(
+                        lastScanUsedOcr
+                          ? 'Items.scanWithoutOcr'
+                          : 'Items.scanWithOcr',
+                      )}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+        {document && (
+          <fieldset disabled={pending} className="space-y-3">
+            <legend className="font-semibold">{t('Items.title')}</legend>
+            <p className="text-muted-foreground">
+              {t('Items.description', {
+                currency: currency.code || currency.symbol,
+              })}
+            </p>
+            {receiptInfo?.currencyCode &&
+              currency.code &&
+              receiptInfo.currencyCode !== currency.code && (
+                <p role="status" className="text-sm text-destructive">
+                  {t('Items.currencyMismatch', {
+                    receiptCurrency: receiptInfo.currencyCode,
+                    groupCurrency: currency.code,
                   })}
                 </p>
               )}
-              {validPrices && totalMismatch && (
-                <p className="text-destructive">{t('Items.mismatch')}</p>
-              )}
-              {incompleteItems && (
-                <p className="text-muted-foreground">{t('Items.incomplete')}</p>
-              )}
-              {receiptTotal.trim() === '' && invalidTotal && (
-                <p className="text-destructive">{t('Items.invalidTotal')}</p>
-              )}
-              {negativeShare && (
-                <p className="text-destructive">{t('Items.negativeShare')}</p>
-              )}
-              {!invalidSplit && (
-                <ul className="space-y-1">
-                  {group.participants
-                    .filter(({ id }) => (totals.get(id) ?? 0) > 0)
-                    .map(({ id, name }) => (
-                      <li key={id} className="flex justify-between gap-2">
-                        <span>{name}</span>
-                        <span>
-                          {formatCurrency(
-                            currency,
-                            totals.get(id) ?? 0,
-                            locale,
-                          )}
-                        </span>
-                      </li>
+            {pendingAssignments > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setItems((previous) =>
+                    previous.map((item) =>
+                      item.participants.length
+                        ? item
+                        : {
+                            ...item,
+                            participants: group.participants.map(
+                              ({ id }) => id,
+                            ),
+                          },
+                    ),
+                  )
+                }
+              >
+                {t('Items.shareUnassigned', { count: pendingAssignments })}
+              </Button>
+            )}
+            {items.map((item, index) => (
+              <div key={item.id} className="space-y-2 rounded-md border p-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
+                  <label className="min-w-0">
+                    {t('Items.product', { number: index + 1 })}
+                    <Input
+                      value={item.name}
+                      maxLength={200}
+                      onChange={(event) => {
+                        const name = event.target.value
+                        updateItem(item.id, (line) => ({ ...line, name }))
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t('Items.price')}
+                    <Input
+                      inputMode="decimal"
+                      aria-invalid={pricedItems[index].amount === null}
+                      className="aria-invalid:border-destructive"
+                      value={item.price}
+                      onChange={(event) => {
+                        const price = event.target.value
+                        updateItem(item.id, (line) => ({ ...line, price }))
+                      }}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="self-end"
+                    aria-label={t('Items.remove', { number: index + 1 })}
+                    onClick={() =>
+                      setItems((previous) =>
+                        previous.filter(({ id }) => id !== item.id),
+                      )
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+                <details className="text-sm">
+                  <summary className="cursor-pointer break-words">
+                    {item.participants.length
+                      ? group.participants
+                          .filter(({ id }) => item.participants.includes(id))
+                          .map(({ name }) => name)
+                          .join(', ')
+                      : t('Items.assign')}
+                  </summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {group.participants.map(({ id, name }) => (
+                      <label
+                        className="flex items-start gap-2 break-all"
+                        key={id}
+                      >
+                        <input
+                          className="mt-1"
+                          type="checkbox"
+                          checked={item.participants.includes(id)}
+                          onChange={(event) => {
+                            const checked = event.target.checked
+                            updateItem(item.id, (line) => ({
+                              ...line,
+                              participants: checked
+                                ? [...line.participants, id]
+                                : line.participants.filter(
+                                    (participant) => participant !== id,
+                                  ),
+                            }))
+                          }}
+                        />
+                        {name}
+                      </label>
                     ))}
-                </ul>
+                  </div>
+                </details>
+              </div>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending || items.length >= MAX_RECEIPT_ITEMS}
+              onClick={() =>
+                setItems((previous) => [...previous, newReceiptItem()])
+              }
+            >
+              <Plus className="mr-2 size-4" />
+              {t('Items.add')}
+            </Button>
+            {items.length > 0 && (
+              <div aria-live="polite" className="space-y-1">
+                {incompleteItems && (
+                  <p className="text-muted-foreground">
+                    {t('Items.incomplete')}
+                  </p>
+                )}
+                {receiptTotal.trim() === '' && invalidTotal && (
+                  <p className="text-destructive">{t('Items.invalidTotal')}</p>
+                )}
+                {negativeShare && (
+                  <p className="text-destructive">{t('Items.negativeShare')}</p>
+                )}
+                {!invalidSplit && (
+                  <ul className="space-y-1">
+                    {group.participants
+                      .filter(({ id }) => (totals.get(id) ?? 0) > 0)
+                      .map(({ id, name }) => (
+                        <li key={id} className="flex justify-between gap-2">
+                          <span>{name}</span>
+                          <span>
+                            {formatCurrency(
+                              currency,
+                              totals.get(id) ?? 0,
+                              locale,
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </fieldset>
+        )}
+      </div>
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3">
+        <div aria-live="polite">
+          {document && items.length > 0 && validPrices && (
+            <>
+              <p className="font-medium tabular-nums">
+                {t('Items.total', {
+                  amount: formatCurrency(currency, itemTotal, locale),
+                })}
+              </p>
+              {totalMismatch && enteredTotal !== null && (
+                <p className="text-destructive tabular-nums">
+                  {t('Items.difference', {
+                    amount: formatCurrency(
+                      currency,
+                      enteredTotal - itemTotal,
+                      locale,
+                    ),
+                  })}
+                </p>
               )}
-            </div>
+            </>
           )}
-        </fieldset>
-      )}
-      <p className="text-muted-foreground">{t('Dialog.editNext')}</p>
-      <div className="text-center">
+        </div>
         <Button
           disabled={
             pending ||
@@ -588,7 +756,7 @@ function CreateFromReceiptDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">{title}</DialogTitle>
           <DialogDescription className="text-left">

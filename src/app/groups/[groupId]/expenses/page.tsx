@@ -17,6 +17,7 @@ export async function generateMetadata() {
 export default async function GroupExpensesPage() {
   return (
     <GroupExpensesPageClient
+      enableReceiptOcr={!!env.OLLAMA_RECEIPT_OCR_LANGUAGES}
       enableReceiptExtract={
         env.ENABLE_RECEIPT_EXTRACT || env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT
       }

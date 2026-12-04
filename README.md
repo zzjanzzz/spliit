@@ -330,6 +330,53 @@ participant on a line, its cost is split evenly between them. The resulting
 amounts prefill the expense's **By amount** split. Choose who actually paid the
 receipt on the expense form. Prices are interpreted in the group's currency.
 
+#### Measure receipt accuracy and scan time
+
+When OCR is configured, the receipt dialog can rescan the same attachment
+with or without OCR. Saving the expense applies changes to its attachments.
+
+The Spliit server log reports local OCR time, Ollama request time, model-load
+time, input and output token counts, prompt processing time, and generation
+time when the Ollama server supplies those figures. Receipts and extracted
+text are excluded from these timing logs.
+
+Optionally set `OLLAMA_RECEIPT_IMAGE_MAX_EDGE=1920` and restart Spliit to test
+smaller images for Ollama. Stored receipts and OCR keep the original upload
+resolution (up to 2560 px). Compare both resolutions before reducing the
+limit. Fine print on long receipts can need all available pixels.
+
+To compare models and OCR modes at a fixed resolution, create a local JSON
+corpus with image paths relative to the manifest and manually verified prices:
+
+```json
+[
+  {
+    "image": "receipt.jpg",
+    "total": 4.25,
+    "currency": "EUR",
+    "items": [
+      { "name": "Sandwich", "amount": 3 },
+      { "name": "Coffee", "amount": 1.5 },
+      { "name": "Discount", "amount": -0.25 }
+    ]
+  }
+]
+```
+
+From the repository, with Spliit's usual `.env` and PostgreSQL running:
+
+```sh
+npm exec -- tsx --env-file=.env scripts/benchmark-receipts.ts corpus.json spliit-gemma3 qwen3-vl:8b-instruct
+```
+
+Use the model tags from your Ollama server. With OCR configured, the benchmark
+runs both modes for every receipt and reports exact matches and median
+successful scan time per model and mode. Product names must match after
+normalizing case and whitespace. It checks each name and price, preserving
+duplicates, so swapped prices count as errors even if the total agrees. The
+benchmark reads categories from PostgreSQL and sends the supplied images to
+the configured Ollama server. It writes no expenses or attachments.
+
 ### Deduce category from title
 
 You can offer users to automatically deduce the expense category from the title. Provide an OpenAI API key and configure the following environment variables:

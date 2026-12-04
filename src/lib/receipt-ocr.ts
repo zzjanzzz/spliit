@@ -2,7 +2,13 @@ import { execFile } from 'node:child_process'
 import { MAX_RECEIPT_AMOUNT } from '@/lib/receipt-split'
 import sharp from 'sharp'
 
-type Word = { x: number; center: number; height: number; text: string }
+type Word = {
+  x: number
+  width: number
+  center: number
+  height: number
+  text: string
+}
 
 // Printed labels used for standalone discounts, independent of store layout.
 export function isReceiptDiscountLabel(text: string) {
@@ -37,9 +43,14 @@ export function layoutReceiptText(tsv: string) {
     const text = fields[11]?.trim()
     if (fields[0] !== '5' || !text) continue
 
-    const [x, y, , height] = fields.slice(6, 10).map(Number)
-    if (![x, y, height].every(Number.isFinite) || height <= 0) continue
-    words.push({ x, center: y + height / 2, height, text })
+    const [x, y, width, height] = fields.slice(6, 10).map(Number)
+    if (
+      ![x, y, width, height].every(Number.isFinite) ||
+      width <= 0 ||
+      height <= 0
+    )
+      continue
+    words.push({ x, width, center: y + height / 2, height, text })
   }
 
   // Group by vertical position because OCR may put the price column in a
@@ -63,21 +74,26 @@ export function layoutReceiptText(tsv: string) {
     const sorted = line.sort((a, b) => a.x - b.x)
     const priceHits: { id: number; index: number; price: number }[] = []
     const row = sorted
-      .map(({ text }, index) => {
-        const previous = sorted[index - 1]?.text
-        const signed =
-          previous === '-' || previous === '−'
-            ? '-' + text.replace(/^[-−]/, '')
-            : text
+      .map(({ text, x, height }, index) => {
+        const previous = sorted[index - 1]
+        const precededBySign = previous?.text === '-' || previous?.text === '−'
+        const signed = precededBySign ? '-' + text.replace(/^[-−]/, '') : text
+        const separator = !previous
+          ? ''
+          : !precededBySign &&
+              x - (previous.x + previous.width) >
+                1.5 * Math.max(height, previous.height)
+            ? ' | '
+            : ' '
         const price = parsePrintedPrice(signed)
-        if (price === null) return text
+        if (price === null) return separator + text
 
         const id = prices.size + 1
         prices.set(id, price)
         priceHits.push({ id, index, price })
-        return `${text} [price:${id}]`
+        return `${separator}${text} [price:${id}]`
       })
-      .join(' ')
+      .join('')
 
     const hit = priceHits[0]
     if (priceHits.length !== 1 || hit.price >= 0) return row

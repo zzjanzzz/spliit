@@ -2,6 +2,7 @@
 import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { readReceiptText } from '@/lib/receipt-ocr'
+import sharp from 'sharp'
 import { extractExpenseInformationFromImage } from './create-from-receipt-button-actions'
 
 jest.mock('../../../../lib/env', () => ({
@@ -51,6 +52,7 @@ describe('extractExpenseInformationFromImage', () => {
     mockFetch.mockReset()
     jest.mocked(readReceiptText).mockReset()
     env.OLLAMA_RECEIPT_OCR_LANGUAGES = undefined
+    env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
     jest.spyOn(globalThis, 'fetch').mockImplementation(mockFetch)
     jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
   })
@@ -134,6 +136,34 @@ describe('extractExpenseInformationFromImage', () => {
       ])
     })
 
+    it('sends a smaller image to Ollama while OCR reads the stored original', async () => {
+      const original = await sharp({
+        create: { width: 480, height: 240, channels: 3, background: 'white' },
+      })
+        .jpeg()
+        .toBuffer()
+      env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = 128
+      jest.mocked(readDocumentImage).mockResolvedValue(original)
+      mockFetch.mockResolvedValue(
+        Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+      )
+
+      await expect(
+        extractExpenseInformationFromImage(GROUP, IMAGE),
+      ).resolves.toEqual(RECEIPT)
+      expect(readReceiptText).toHaveBeenCalledWith(original, 'deu+eng')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as {
+        messages: { images: string[] }[]
+      }
+      const vision = Buffer.from(body.messages[0].images[0], 'base64')
+      await expect(sharp(vision).metadata()).resolves.toMatchObject({
+        width: 128,
+        height: 64,
+        format: 'jpeg',
+      })
+    })
+
     it.each([1, 4, 99])(
       'keeps the image amount for reused, total or unknown price reference %s',
       async (priceId) => {
@@ -200,7 +230,41 @@ describe('extractExpenseInformationFromImage', () => {
       )
     })
 
-    it('keeps readable items when an unresolved reference has no image amount', async () => {
+    it('places a recovered discount between its neighboring OCR rows', async () => {
+      jest.mocked(readReceiptText).mockResolvedValue({
+        text: 'Sandwich 3,00 [price:1]\nDiscount -0,25 [discount:2]\nCoffee 1,50 [price:3]\nTotal 4,25 [price:4]',
+        prices: new Map([
+          [1, 3000],
+          [2, -250],
+          [3, 1500],
+          [4, 4250],
+        ]),
+        discounts: new Map([[2, { name: 'Discount', amount: -0.25 }]]),
+      })
+      mockFetch.mockResolvedValue(
+        Response.json({
+          message: {
+            content: JSON.stringify({
+              ...RECEIPT,
+              totalPriceId: 4,
+              items: [
+                { name: 'Sandwich', priceId: 1 },
+                { name: 'Coffee', priceId: 3 },
+              ],
+            }),
+          },
+        }),
+      )
+
+      await expect(
+        extractExpenseInformationFromImage(GROUP, IMAGE),
+      ).resolves.toEqual({
+        ...RECEIPT,
+        items: [RECEIPT.items[0], RECEIPT.items[2], RECEIPT.items[1]],
+      })
+    })
+
+    it('keeps an item editable when an unresolved reference has no image amount', async () => {
       mockFetch.mockResolvedValue(
         Response.json({
           message: {
@@ -221,15 +285,39 @@ describe('extractExpenseInformationFromImage', () => {
         ...RECEIPT,
         items: [
           { name: 'Sandwich', amount: 3 },
+          { name: 'Unresolved item', amount: null },
           { name: 'Discount', amount: -0.25 },
         ],
       })
     })
   })
 
+  it('retains a readable product with an unreadable price without OCR', async () => {
+    const receipt = { ...RECEIPT, items: [{ name: 'Coffee', amount: null }] }
+    mockFetch.mockResolvedValue(
+      Response.json({ message: { content: JSON.stringify(receipt) } }),
+    )
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE),
+    ).resolves.toEqual(receipt)
+  })
+
+  it('keeps the prices if the calendar date is invalid', async () => {
+    mockFetch.mockResolvedValue(
+      Response.json({
+        message: {
+          content: JSON.stringify({ ...RECEIPT, date: '2026-02-31' }),
+        },
+      }),
+    )
+    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+      ...RECEIPT,
+      date: null,
+    })
+  })
+
   it.each([
     { ...RECEIPT, items: [{ name: 'Coffee', amount: '1.50' }] },
-    { ...RECEIPT, date: '2026-02-31' },
     { ...RECEIPT, items: null },
   ])('rejects invalid structured output', async (receipt) => {
     mockFetch.mockResolvedValue(

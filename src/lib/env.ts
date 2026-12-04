@@ -1,3 +1,4 @@
+import { MAX_DOCUMENT_SIDE } from '@/lib/expense-document-url'
 import { z, ZodIssueCode } from 'zod'
 import { ANALYTICS_PROVIDER_IDS } from './analytics/provider-ids'
 
@@ -138,6 +139,10 @@ const envSchema = z
         .trim()
         .regex(/^[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*$/)
         .optional(),
+    ),
+    OLLAMA_RECEIPT_IMAGE_MAX_EDGE: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.coerce.number().int().positive().max(MAX_DOCUMENT_SIDE).optional(),
     ),
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: z.preprocess(
       interpretBlankEnvVarAsUndefined,

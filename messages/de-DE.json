@@ -308,6 +308,10 @@
     }
   },
   "ExpenseDocumentsInput": {
+    "preview": "Anhang ansehen",
+    "changesSavedWithExpense": "Speichere die Ausgabe, um die Änderungen am Anhang zu übernehmen.",
+    "deleteDocument": "Anhang löschen",
+    "closePreview": "Schließen",
     "TooBigToast": {
       "title": "Die Datei ist zu groß",
       "description": "Die maximale Dateigröße ist {maxSize}. Deine ist {size}."
@@ -335,6 +339,10 @@
   },
   "CreateFromReceipt": {
     "Dialog": {
+      "viewImage": "Ganzer Beleg",
+      "receiptImage": "Foto des Belegs",
+      "openImage": "Bild in neuem Tab öffnen",
+      "scanning": "Beleg wird gelesen…",
       "triggerTitle": "Ausgabe aus Rechnungsbeleg erstellen",
       "title": "Aus Rechnungsbeleg erstellen",
       "description": "Ausgabeninformationen aus einem Foto einer Rechnung auslesen.",
@@ -349,6 +357,13 @@
       "continue": "Weiter"
     },
     "Items": {
+      "scanWithoutOcr": "Ohne OCR erneut scannen",
+      "scanWithOcr": "Mit OCR erneut scannen",
+      "rescanEdits": "Ein neuer Scan ersetzt die Änderungen und Zuordnungen.",
+      "replaceAndScan": "Durch neuen Scan ersetzen",
+      "keepEdits": "Änderungen behalten",
+      "difference": "Differenz zur Belegsumme {amount}",
+      "shareUnassigned": "{count, plural, one {# offene Position} other {# offene Positionen}} mit allen teilen",
       "currencyMismatch": "Auf dem Beleg steht {receiptCurrency}. Die Aufteilung verwendet deine Gruppenwährung ({groupCurrency}) ohne Umrechnung."
     },
     "unknown": "Unbekannt",
