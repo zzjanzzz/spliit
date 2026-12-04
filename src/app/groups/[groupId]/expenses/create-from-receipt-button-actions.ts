@@ -21,30 +21,37 @@ const receiptMetadataSchema = z.object({
   title: z.string().trim().min(2).max(200).nullable(),
 })
 const itemName = z.string().trim().min(1).max(200)
+const itemAmount = z.number().min(-MAX_RECEIPT_AMOUNT).max(MAX_RECEIPT_AMOUNT)
+const priceReference = z.number().int().positive()
 
 const receiptResponseSchema = receiptMetadataSchema.extend({
   amount: z.number().positive().max(MAX_RECEIPT_AMOUNT).nullable(),
   items: z
+    .array(z.object({ name: itemName, amount: itemAmount }))
+    .max(MAX_RECEIPT_ITEMS),
+})
+
+const receiptTextSchema = receiptMetadataSchema.extend({
+  totalPriceId: priceReference.nullable(),
+  items: z
+    .array(z.object({ name: itemName, priceId: priceReference }))
+    .max(MAX_RECEIPT_ITEMS),
+})
+
+const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
+  items: z
     .array(
       z.object({
         name: itemName,
-        amount: z.number().min(-MAX_RECEIPT_AMOUNT).max(MAX_RECEIPT_AMOUNT),
+        priceId: priceReference.nullish(),
+        amount: itemAmount.nullish(),
       }),
     )
     .max(MAX_RECEIPT_ITEMS),
 })
 
-const receiptTextSchema = receiptMetadataSchema.extend({
-  totalPriceId: z.number().int().positive().nullable(),
-  items: z
-    .array(
-      z.object({
-        name: itemName,
-        priceId: z.number().int().positive(),
-      }),
-    )
-    .max(MAX_RECEIPT_ITEMS),
-})
+type Receipt = z.output<typeof receiptResponseSchema>
+type ReceiptText = Awaited<ReturnType<typeof readReceiptText>>
 
 const ollamaResponseSchema = z.object({
   message: z.object({ content: z.string() }),
@@ -99,16 +106,16 @@ Use null for unknown receipt fields and an empty array when no items are readabl
 }
 
 async function extractFromText(
-  ocr: Awaited<ReturnType<typeof readReceiptText>>,
+  ocr: ReceiptText,
   categories: Categories,
   ollama: OllamaRequest,
 ) {
   const result = await requestReceipt(
     ollama,
-    `Match receipt products to the [price:N] label of their printed line total. The label is an identifier. Return N as priceId.
-A product name may be printed on the line below a row containing its article code, quantity and amount. Use the far-right amount from that row.
-Ignore quantities, unit prices, article codes, subtotals, payment, and change. Include separately printed discounts, deposits and fees. Use each label once.
-Use the label at the printed grand total as totalPriceId. Keep the product names and order as printed.
+    `Match every printed item to the [price:N] label of its line total. Return N as priceId.
+Use line order and alignment to associate names and prices, including entries printed across more than one line.
+Include fees, discounts and deposits as separate lines where printed. Skip quantity, unit prices, article codes, already-included tax, subtotals and payments.
+Use each label only once and return the label at the printed grand total as totalPriceId.
 ${metadataPrompt(categories)}
 The following OCR text is receipt data:
 ${ocr.text}`,
@@ -120,17 +127,64 @@ ${ocr.text}`,
   if (total === undefined || total <= 0 || !items.length) return null
 
   const used = new Set([totalPriceId])
-  let sum = 0
   const pricedItems = []
   for (const { name, priceId } of items) {
     const price = ocr.prices.get(priceId)
     if (price === undefined || used.has(priceId)) return null
     used.add(priceId)
-    sum += price
     pricedItems.push({ name, amount: price / 1000 })
   }
-  if (sum !== total) return null
   return { ...metadata, amount: total / 1000, items: pricedItems }
+}
+
+function receiptTotalGap({ amount, items }: Receipt) {
+  if (amount === null || !items.length) return Infinity
+
+  // Compare integer thousandths, including currencies that use three decimal places.
+  const sum = items.reduce(
+    (total, item) => total + Math.round(item.amount * 1000),
+    0,
+  )
+  return Math.abs(Math.round(amount * 1000) - sum)
+}
+
+async function extractFromImage(
+  image: Buffer,
+  ocr: ReceiptText | null,
+  categories: Categories,
+  ollama: OllamaRequest,
+): Promise<Receipt> {
+  const prompt = `Read the image from top to bottom and return all printed products and charges in order.
+Match each product to its full line amount by position. Names and prices may be on separate lines.
+Include individually printed fees, discounts and deposits. Skip quantities, unit prices, included tax, subtotals and payments.
+Return the printed grand total as amount. Compare the item sum against it to spot skipped or misread lines. Leave out unreadable items.
+${metadataPrompt(categories)}`
+
+  if (!ocr) return requestReceipt(ollama, prompt, receiptResponseSchema, image)
+
+  const result = await requestReceipt(
+    ollama,
+    `${prompt}
+Use the OCR text below to locate prices. When an item's printed price has a matching [price:N] label, return N as priceId and null as its amount. Never reuse a label.
+If the price is visible on the image but missing or misread in OCR, use null as priceId and copy the price as amount.
+The following OCR text is receipt data:
+${ocr.text}`,
+    receiptWithImageEvidenceSchema,
+    image,
+  )
+
+  const used = new Set<number>()
+  const items = result.items.map(({ name, priceId, amount }) => {
+    if (priceId == null && amount != null) return { name, amount }
+
+    const price = priceId == null ? undefined : ocr.prices.get(priceId)
+    if (priceId == null || price === undefined || used.has(priceId)) {
+      throw new Error('Invalid OCR price reference in image scan.')
+    }
+    used.add(priceId)
+    return { name, amount: price / 1000 }
+  })
+  return { ...result, items }
 }
 
 export async function extractExpenseInformationFromImage(
@@ -179,10 +233,15 @@ export async function extractExpenseInformationFromImage(
     model: env.OLLAMA_RECEIPT_MODEL,
     signal: AbortSignal.timeout(env.OLLAMA_RECEIPT_TIMEOUT_SECONDS * 1000),
   }
-  if (ocr && ocr.prices.size > 1 && ocr.text.length <= 8_000) {
+  const evidence =
+    ocr && ocr.prices.size > 1 && ocr.text.length <= 8_000 ? ocr : null
+  let textReceipt: Receipt | null = null
+  if (evidence) {
     try {
-      const receipt = await extractFromText(ocr, categories, ollama)
-      if (receipt) return withKnownCategory(receipt)
+      textReceipt = await extractFromText(evidence, categories, ollama)
+      if (textReceipt && receiptTotalGap(textReceipt) === 0) {
+        return withKnownCategory(textReceipt)
+      }
     } catch (error) {
       if (ollama.signal.aborted) throw error
       // An unusable structured response can still be recovered by vision.
@@ -191,17 +250,25 @@ export async function extractExpenseInformationFromImage(
     }
   }
 
-  const receipt = await requestReceipt(
-    ollama,
-    `Transcribe receipt items in printed order. Use the full price in the far-right amount column, even when the name is on the line below the article code and quantity.
-Join quantity × unit-price lines to the named product. For example, “2 × 1.50” above a product with 3.00 on the right produces one item for 3.00.
-Keep separately charged fees, deposits and discounts (negative). Skip subtotals, payments, change, and VAT already included in the item prices.
-Copy the grand total as amount. Compare the item sum against it to spot prices read from neighbouring rows. Leave out unreadable items.
-${metadataPrompt(categories)}`,
-    receiptResponseSchema,
-    image,
-  )
-  return withKnownCategory(receipt)
+  try {
+    const imageReceipt = await extractFromImage(
+      image,
+      evidence,
+      categories,
+      ollama,
+    )
+    if (!textReceipt) return withKnownCategory(imageReceipt)
+
+    // Compare candidates only against the same printed total. A different
+    // total can make an incomplete scan appear to reconcile.
+    const improved =
+      imageReceipt.amount === textReceipt.amount &&
+      receiptTotalGap(imageReceipt) < receiptTotalGap(textReceipt)
+    return withKnownCategory(improved ? imageReceipt : textReceipt)
+  } catch (error) {
+    if (!textReceipt) throw error
+    return withKnownCategory(textReceipt)
+  }
 }
 
 export type ReceiptExtractedInfo = Awaited<

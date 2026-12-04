@@ -320,15 +320,18 @@ OLLAMA_RECEIPT_OCR_LANGUAGES=deu+eng
 ```
 
 Spliit stores the receipt locally. With OCR enabled, it sends the recognized
-text and price references to Ollama and accepts the OCR split when the
-selected prices add up to the selected printed total. If OCR is unavailable
-or the result cannot be reconciled, Spliit can send the image to the same
-vision model instead. Review the extracted products and prices, correct the
-lines or add missing charges, then select who should cover each line. If you select more
-than one participant on a line, its cost is split evenly between them. The
-resulting amounts prefill the expense's **By amount** split. Choose who
-actually paid the receipt on the expense form. Prices are interpreted in the
-group's currency.
+text and price references to Ollama and accepts the OCR extraction when the
+selected prices add up to the selected printed total. If the total differs,
+Spliit sends the image together with the OCR price references. It keeps the
+partial OCR result available for review if the image scan fails or does not
+improve the match to the same printed total. When local OCR is unavailable,
+Ollama scans the image alone.
+
+Review the extracted products and prices, correct the lines or add missing
+charges, then select who should cover each line. If you select more than one
+participant on a line, its cost is split evenly between them. The resulting
+amounts prefill the expense's **By amount** split. Choose who actually paid the
+receipt on the expense form. Prices are interpreted in the group's currency.
 
 ### Deduce category from title
 

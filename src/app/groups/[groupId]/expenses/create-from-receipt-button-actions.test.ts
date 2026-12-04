@@ -156,25 +156,80 @@ describe('extractExpenseInformationFromImage', () => {
       },
     )
 
-    it('falls back when the candidate prices omit a printed discount', async () => {
+    function partialOcrResponse() {
+      return Response.json({
+        message: {
+          content: JSON.stringify({
+            ...textReceipt,
+            items: textReceipt.items.slice(0, 1),
+          }),
+        },
+      })
+    }
+
+    it('repairs an incomplete text scan using OCR references and image-only prices', async () => {
       mockFetch
+        .mockResolvedValueOnce(partialOcrResponse())
         .mockResolvedValueOnce(
           Response.json({
             message: {
               content: JSON.stringify({
-                ...textReceipt,
-                items: textReceipt.items.slice(0, 2),
+                ...RECEIPT,
+                items: [
+                  { name: items[0].name, priceId: 1, amount: 99 },
+                  { name: items[1].name, priceId: null, amount: 1.5 },
+                  { name: items[2].name, priceId: 3, amount: null },
+                ],
               }),
             },
           }),
         )
-        .mockResolvedValueOnce(
-          Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
-        )
+
       expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
         RECEIPT,
       )
-      expect(mockFetch).toHaveBeenCalledTimes(2)
+      const body = JSON.parse(String(mockFetch.mock.calls[1][1]?.body))
+      expect(body).toHaveProperty(
+        'messages.0.content',
+        expect.stringContaining('Coffee 1,50 [price:2]'),
+      )
+      expect(body).toHaveProperty('messages.0.images', [
+        Buffer.from('image').toString('base64'),
+      ])
+    })
+
+    it('keeps the grounded rows when image analysis changes the printed total', async () => {
+      mockFetch
+        .mockResolvedValueOnce(partialOcrResponse())
+        .mockResolvedValueOnce(
+          Response.json({
+            message: {
+              content: JSON.stringify({
+                ...RECEIPT,
+                amount: 1.5,
+                items: [{ name: items[1].name, priceId: 2 }],
+              }),
+            },
+          }),
+        )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+        ...RECEIPT,
+        items: items.slice(0, 1),
+      })
+    })
+
+    it('keeps the grounded rows when the image scan is interrupted', async () => {
+      mockFetch
+        .mockResolvedValueOnce(partialOcrResponse())
+        .mockRejectedValueOnce(
+          new DOMException('The scan timed out.', 'TimeoutError'),
+        )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+        ...RECEIPT,
+        items: items.slice(0, 1),
+      })
     })
   })
 
