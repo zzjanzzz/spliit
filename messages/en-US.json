@@ -321,12 +321,28 @@
       "retry": "Retry"
     }
   },
+  "DocumentImageEditor": {
+    "title": "Edit attachment",
+    "hint": "Drag the edges or corners to crop. Use the slider to straighten the image.",
+    "preview": "Image preview",
+    "loading": "Loading image…",
+    "rotation": "Rotation",
+    "rotateLeft": "Rotate 90° left",
+    "rotateRight": "Rotate 90° right",
+    "reset": "Reset",
+    "cancel": "Cancel",
+    "working": "Preparing image…",
+    "attach": "Attach image",
+    "loadError": "This photo could not be opened. Try a JPEG or PNG image.",
+    "exportError": "The edited photo could not be prepared. Adjust the crop and try again."
+  },
   "CreateFromReceipt": {
     "Dialog": {
       "triggerTitle": "Create expense from receipt",
       "title": "Create from receipt",
       "description": "Scan a receipt photo and split its items.",
       "body": "Upload the photo of a receipt, and we’ll scan it to extract the expense information if we can.",
+      "scanImage": "Scan receipt",
       "selectImage": "Select image…",
       "titleLabel": "Title:",
       "categoryLabel": "Category:",

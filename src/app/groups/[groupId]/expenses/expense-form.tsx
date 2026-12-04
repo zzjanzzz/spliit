@@ -1491,7 +1491,9 @@ export function ExpenseForm({
                   <ExpenseDocumentsInput
                     groupId={group.id}
                     documents={field.value ?? []}
-                    updateDocuments={field.onChange}
+                    updateDocuments={(update) =>
+                      field.onChange(update(form.getValues('documents') ?? []))
+                    }
                     onDocumentAttached={() =>
                       sendEvent(
                         { event: 'expense: attach document', props: {} },

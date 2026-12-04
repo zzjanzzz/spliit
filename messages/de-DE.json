@@ -318,12 +318,28 @@
       "retry": "Wiederholen"
     }
   },
+  "DocumentImageEditor": {
+    "title": "Anhang bearbeiten",
+    "hint": "Ziehe am Rand oder an den Ecken, um das Bild zuzuschneiden. Mit dem Regler richtest du das Bild gerade aus.",
+    "preview": "Bildvorschau",
+    "loading": "Bild wird geladen…",
+    "rotation": "Drehung",
+    "rotateLeft": "90° nach links drehen",
+    "rotateRight": "90° nach rechts drehen",
+    "reset": "Zurücksetzen",
+    "cancel": "Abbrechen",
+    "working": "Bild wird vorbereitet…",
+    "attach": "Bild anhängen",
+    "loadError": "Das Foto konnte nicht geöffnet werden. Versuche es mit einem JPEG- oder PNG-Bild.",
+    "exportError": "Das bearbeitete Foto konnte nicht vorbereitet werden. Passe den Ausschnitt an und versuche es erneut."
+  },
   "CreateFromReceipt": {
     "Dialog": {
       "triggerTitle": "Ausgabe aus Rechnungsbeleg erstellen",
       "title": "Aus Rechnungsbeleg erstellen",
       "description": "Ausgabeninformationen aus einem Foto einer Rechnung auslesen.",
       "body": "Lade ein Foto der Rechnung hoch und wir versuchen, die Ausgabeinformationen zu extrahieren.",
+      "scanImage": "Beleg scannen",
       "selectImage": "Bild wählen…",
       "titleLabel": "Titel:",
       "categoryLabel": "Kategorie:",

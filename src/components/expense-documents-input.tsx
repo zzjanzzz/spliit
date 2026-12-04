@@ -1,3 +1,4 @@
+import { DocumentImageEditor } from '@/components/document-image-editor'
 import { Button } from '@/components/ui/button'
 import {
   Carousel,
@@ -17,20 +18,20 @@ import {
 } from '@/components/ui/dialog'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
-import { MAX_DOCUMENT_BYTES } from '@/lib/expense-document-url'
 import { randomId } from '@/lib/random'
 import { ExpenseFormValues } from '@/lib/schemas'
 import { uploadExpenseDocument } from '@/lib/upload-expense-document'
-import { formatFileSize } from '@/lib/utils'
 import { Loader2, Plus, Trash, X } from 'lucide-react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 
+type Documents = ExpenseFormValues['documents']
+
 type Props = {
   groupId: string
-  documents: ExpenseFormValues['documents']
-  updateDocuments: (documents: ExpenseFormValues['documents']) => void
+  documents: Documents
+  updateDocuments: (update: (documents: Documents) => Documents) => void
   /** Called once per document successfully uploaded. */
   onDocumentAttached?: () => void
 }
@@ -41,51 +42,41 @@ export function ExpenseDocumentsInput({
   updateDocuments,
   onDocumentAttached,
 }: Props) {
-  const locale = useLocale()
   const t = useTranslations('ExpenseDocumentsInput')
   const [pending, setPending] = useState(false)
+  const [editFile, setEditFile] = useState<File | null>(null)
+  const editor = useTranslations('DocumentImageEditor')
+  const addButton = useRef<HTMLButtonElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
 
-  const handleFileChange = async (file: File) => {
-    if (file.size > MAX_DOCUMENT_BYTES) {
+  const upload = async (file: File) => {
+    try {
+      setPending(true)
+      const document = await uploadExpenseDocument(groupId, file)
+      updateDocuments((current) => [
+        ...current,
+        { id: randomId(), ...document },
+      ])
+      onDocumentAttached?.()
+    } catch (error) {
+      console.error(error)
       toast({
-        title: t('TooBigToast.title'),
-        description: t('TooBigToast.description', {
-          maxSize: formatFileSize(MAX_DOCUMENT_BYTES, locale),
-          size: formatFileSize(file.size, locale),
-        }),
+        title: t('ErrorToast.title'),
+        description: t('ErrorToast.description'),
         variant: 'destructive',
+        action: (
+          <ToastAction
+            altText={t('ErrorToast.retry')}
+            onClick={() => upload(file)}
+          >
+            {t('ErrorToast.retry')}
+          </ToastAction>
+        ),
       })
-      return
+    } finally {
+      setPending(false)
     }
-
-    const upload = async () => {
-      try {
-        setPending(true)
-        const document = await uploadExpenseDocument(groupId, file)
-        updateDocuments([...documents, { id: randomId(), ...document }])
-        onDocumentAttached?.()
-      } catch (err) {
-        console.error(err)
-        toast({
-          title: t('ErrorToast.title'),
-          description: t('ErrorToast.description'),
-          variant: 'destructive',
-          action: (
-            <ToastAction
-              altText={t('ErrorToast.retry')}
-              onClick={() => upload()}
-            >
-              {t('ErrorToast.retry')}
-            </ToastAction>
-          ),
-        })
-      } finally {
-        setPending(false)
-      }
-    }
-    upload()
   }
 
   return (
@@ -98,9 +89,40 @@ export function ExpenseDocumentsInput({
         onChange={(event) => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (file) void handleFileChange(file)
+          if (file) setEditFile(file)
         }}
       />
+
+      <Dialog
+        open={editFile !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditFile(null)
+        }}
+      >
+        <DialogContent
+          className="max-h-[95dvh] overflow-y-auto"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            addButton.current?.focus()
+          }}
+        >
+          <DialogTitle className="pr-6">{editor('title')}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {editor('hint')}
+          </DialogDescription>
+          {editFile && (
+            <DocumentImageEditor
+              file={editFile}
+              confirmLabel={editor('attach')}
+              onCancel={() => setEditFile(null)}
+              onConfirm={(file) => {
+                setEditFile(null)
+                void upload(file)
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 [&_*]:aspect-square">
         {documents.map((doc) => (
@@ -109,7 +131,9 @@ export function ExpenseDocumentsInput({
             document={doc}
             documents={documents}
             deleteDocument={(document) => {
-              updateDocuments(documents.filter((d) => d.id !== document.id))
+              updateDocuments((current) =>
+                current.filter((d) => d.id !== document.id),
+              )
             }}
           />
         ))}
@@ -118,6 +142,8 @@ export function ExpenseDocumentsInput({
           <Button
             variant="secondary"
             type="button"
+            ref={addButton}
+            aria-label={editor('attach')}
             onClick={() => fileInput.current?.click()}
             className="w-full h-full"
             disabled={pending}

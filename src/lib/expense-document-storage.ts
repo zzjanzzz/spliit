@@ -6,6 +6,7 @@ import {
   documentUploadPath,
   isDocumentFileId,
   isDocumentGroupId,
+  MAX_DOCUMENT_SIDE,
 } from '@/lib/expense-document-url'
 import sharp from 'sharp'
 
@@ -23,7 +24,10 @@ export async function prepareDocumentImage(input: Buffer) {
     // Normalize orientation and strip metadata before storing or sending to AI.
     return await image
       .rotate()
-      .resize(2560, 2560, { fit: 'inside', withoutEnlargement: true })
+      .resize(MAX_DOCUMENT_SIDE, MAX_DOCUMENT_SIDE, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
       .flatten({ background: '#ffffff' })
       .jpeg({ quality: 90 })
       .toBuffer({ resolveWithObject: true })

@@ -5,6 +5,7 @@ import {
   extractExpenseInformationFromImage,
   ReceiptExtractedInfo,
 } from '@/app/groups/[groupId]/expenses/create-from-receipt-button-actions'
+import { DocumentImageEditor } from '@/components/document-image-editor'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -28,7 +29,6 @@ import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
 import { useAnalytics } from '@/lib/analytics/context'
 import type { Currency } from '@/lib/currency'
-import { MAX_DOCUMENT_BYTES } from '@/lib/expense-document-url'
 import { useMediaQuery } from '@/lib/hooks'
 import { randomId } from '@/lib/random'
 import {
@@ -43,7 +43,6 @@ import {
   amountAsMinorUnits,
   formatCurrency,
   formatDate,
-  formatFileSize,
   getCurrencyFromGroup,
 } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
@@ -127,7 +126,9 @@ function ReceiptDialogContent() {
   const locale = useLocale()
   const t = useTranslations('CreateFromReceipt')
   const [pending, setPending] = useState(false)
+  const [editFile, setEditFile] = useState<File | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const selectImageButton = useRef<HTMLButtonElement>(null)
   const { toast } = useToast()
   const router = useRouter()
   const [document, setDocument] = useState<ReceiptDocument | null>(null)
@@ -163,19 +164,7 @@ function ReceiptDialogContent() {
     }
   }
 
-  const handleFileChange = async (file: File) => {
-    if (file.size > MAX_DOCUMENT_BYTES) {
-      toast({
-        title: t('TooBigToast.title'),
-        description: t('TooBigToast.description', {
-          maxSize: formatFileSize(MAX_DOCUMENT_BYTES, locale),
-          size: formatFileSize(file.size, locale),
-        }),
-        variant: 'destructive',
-      })
-      return
-    }
-
+  const uploadReceipt = async (file: File) => {
     sendEvent(
       { event: 'expense: scan receipt', props: {} },
       `/groups/${groupId}/expenses`,
@@ -197,7 +186,7 @@ function ReceiptDialogContent() {
         action: (
           <ToastAction
             altText={t('ErrorToast.retry')}
-            onClick={() => handleFileChange(file)}
+            onClick={() => uploadReceipt(file)}
           >
             {t('ErrorToast.retry')}
           </ToastAction>
@@ -209,6 +198,23 @@ function ReceiptDialogContent() {
   }
 
   if (!group) return null
+
+  if (editFile) {
+    return (
+      <DocumentImageEditor
+        file={editFile}
+        confirmLabel={t('Dialog.scanImage')}
+        onCancel={() => {
+          setEditFile(null)
+          requestAnimationFrame(() => selectImageButton.current?.focus())
+        }}
+        onConfirm={(file) => {
+          setEditFile(null)
+          void uploadReceipt(file)
+        }}
+      />
+    )
+  }
 
   const currency = getCurrencyFromGroup(group)
   const pricedItems = items.map((item) => ({
@@ -265,13 +271,14 @@ function ReceiptDialogContent() {
         onChange={(event) => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (file) void handleFileChange(file)
+          if (file) setEditFile(file)
         }}
       />
       <div className="grid gap-x-4 gap-y-2 grid-cols-3">
         <Button
           variant="secondary"
           className="row-span-3 w-full h-full min-h-28 relative"
+          ref={selectImageButton}
           aria-label={t('Dialog.selectImage')}
           onClick={() => fileInput.current?.click()}
           disabled={pending}

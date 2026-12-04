@@ -1,4 +1,5 @@
 export const MAX_DOCUMENT_BYTES = 5 * 1024 ** 2
+export const MAX_DOCUMENT_SIDE = 2560
 
 export const isDocumentGroupId = (id: string) =>
   id.length >= 1 && id.length <= 64 && !/[^\w-]/.test(id)
