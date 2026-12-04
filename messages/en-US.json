@@ -338,6 +338,7 @@
     "Items": {
       "title": "Receipt items",
       "description": "Review prices in {currency}. Select everyone who should share each item.",
+      "currencyMismatch": "The receipt shows {receiptCurrency}. The split uses your group currency ({groupCurrency}) without converting prices.",
       "product": "Item {number}",
       "price": "Price",
       "assign": "Assign participants",

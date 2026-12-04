@@ -332,6 +332,9 @@
       "editNext": "Als Nächstes kannst du die Ausgabeninformationen bearbeiten.",
       "continue": "Weiter"
     },
+    "Items": {
+      "currencyMismatch": "Auf dem Beleg steht {receiptCurrency}. Die Aufteilung verwendet deine Gruppenwährung ({groupCurrency}) ohne Umrechnung."
+    },
     "unknown": "Unbekannt",
     "TooBigToast": {
       "title": "Die Datei ist zu groß",

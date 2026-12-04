@@ -6,6 +6,7 @@ jest.mock('../../../../lib/env', () => ({
   env: {
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'test-vision-model',
+    OLLAMA_RECEIPT_TIMEOUT_SECONDS: 300,
   },
 }))
 jest.mock('../../../../lib/featureFlags', () => ({
@@ -24,6 +25,7 @@ const IMAGE = `/api/expense-documents/${GROUP}/${ID}`
 const RECEIPT = {
   amount: 4.25,
   categoryId: '4',
+  currencyCode: 'EUR',
   date: '2026-03-01',
   title: 'Lunch, drinks and tip',
   items: [
@@ -52,9 +54,11 @@ describe('extractExpenseInformationFromImage', () => {
       Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
     )
 
+    const timeout = jest.spyOn(AbortSignal, 'timeout')
     expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
       RECEIPT,
     )
+    expect(timeout).toHaveBeenCalledWith(300_000)
     expect(readDocumentImage).toHaveBeenCalledWith(GROUP, ID)
     const [url, options] = mockFetch.mock.calls[0]
     expect(url).toBe('https://ollama.test/api/chat')
@@ -62,7 +66,12 @@ describe('extractExpenseInformationFromImage', () => {
     expect(body).toMatchObject({
       model: 'test-vision-model',
       stream: false,
-      format: { properties: { items: { type: 'array' } } },
+      format: {
+        properties: {
+          currencyCode: expect.any(Object),
+          items: { type: 'array' },
+        },
+      },
       messages: [{ images: [Buffer.from('image').toString('base64')] }],
     })
   })

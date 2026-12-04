@@ -12,6 +12,11 @@ import { z } from 'zod'
 const receiptResponseSchema = z.object({
   amount: z.number().positive().max(MAX_RECEIPT_AMOUNT).nullable(),
   categoryId: z.string().nullable(),
+  currencyCode: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .optional(),
   date: z.iso.date().nullable(),
   title: z.string().trim().min(2).max(200).nullable(),
   items: z
@@ -67,18 +72,18 @@ export async function extractExpenseInformationFromImage(
       messages: [
         {
           role: 'user',
-          content: `Transcribe the purchased products and their line totals from this receipt.
-Use one item per printed product line, with the full price for its quantity and no currency symbol.
-Include separately charged taxes, fees, and discounts when they affect the total. Use negative amounts for discounts.
-Skip subtotals, payment amounts, and change. Do not invent unreadable items.
-Return the final receipt total as amount, a short expense title, the date as YYYY-MM-DD,
-and a category ID from this list: ${categories.map(formatCategoryForAIPrompt).join(', ')}.
+          content: `Transcribe receipt items in printed order. Match each product to the price printed on the same row, usually in the far-right column.
+A nearby quantity × unit-price row belongs to its product. For example, “2 × 1.50” above a product with 3.00 on the right produces one item for 3.00.
+Keep separately charged fees and discounts (negative). Skip subtotals, payment, change, and VAT already included in the item prices.
+Check the sum against the printed total to spot prices read from neighbouring rows. Copy the printed prices as they appear and leave out unreadable items.
+Return the printed grand total as amount, its printed ISO currency code (such as EUR) as currencyCode, a short title, and the date as YYYY-MM-DD.
+Choose a category ID from: ${categories.map(formatCategoryForAIPrompt).join(', ')}.
 Use null for unknown receipt fields and an empty array when no items are readable.`,
           images: [image.toString('base64')],
         },
       ],
     }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(env.OLLAMA_RECEIPT_TIMEOUT_SECONDS * 1000),
     redirect: 'error',
     cache: 'no-store',
   })

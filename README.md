@@ -298,7 +298,8 @@ call keeps being made.
 Enable receipt scanning and give Spliit the base URL of a reachable Ollama
 server and a vision-capable model installed on it. Use the base URL before
 `/api/chat`. Set `OLLAMA_API_KEY` if your server or reverse proxy requires
-bearer authentication.
+bearer authentication. Spliit waits 120 seconds by default. For a slower
+server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a higher value up to 300.
 
 ```.env
 ENABLE_RECEIPT_EXTRACT=true

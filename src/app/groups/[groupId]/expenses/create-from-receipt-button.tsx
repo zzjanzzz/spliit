@@ -371,6 +371,16 @@ function ReceiptDialogContent() {
               currency: currency.code || currency.symbol,
             })}
           </p>
+          {receiptInfo?.currencyCode &&
+            currency.code &&
+            receiptInfo.currencyCode !== currency.code && (
+              <p role="status" className="text-sm text-destructive">
+                {t('Items.currencyMismatch', {
+                  receiptCurrency: receiptInfo.currencyCode,
+                  groupCurrency: currency.code,
+                })}
+              </p>
+            )}
           {items.map((item, index) => (
             <div key={item.id} className="space-y-2 rounded-md border p-3">
               <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
