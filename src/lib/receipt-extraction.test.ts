@@ -3,27 +3,27 @@ import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { readReceiptText } from '@/lib/receipt-ocr'
 import sharp from 'sharp'
-import { extractExpenseInformationFromImage } from './create-from-receipt-button-actions'
+import { extractExpenseInformationFromImage } from './receipt-extraction'
 
-jest.mock('../../../../lib/env', () => ({
+jest.mock('./env', () => ({
   env: {
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'test-vision-model',
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: 300,
   },
 }))
-jest.mock('../../../../lib/featureFlags', () => ({
+jest.mock('./featureFlags', () => ({
   getRuntimeFeatureFlags: async () => ({ enableReceiptExtract: true }),
 }))
-jest.mock('../../../../lib/api', () => ({
+jest.mock('./api', () => ({
   getCategories: async () => [{ id: 4, grouping: 'Food', name: 'Groceries' }],
   getGroup: async () => ({ deleteAt: null }),
 }))
-jest.mock('../../../../lib/receipt-ocr', () => ({
-  ...jest.requireActual('../../../../lib/receipt-ocr'),
+jest.mock('./receipt-ocr', () => ({
+  ...jest.requireActual('./receipt-ocr'),
   readReceiptText: jest.fn(),
 }))
-jest.mock('../../../../lib/expense-document-storage', () => ({
+jest.mock('./expense-document-storage', () => ({
   readDocumentImage: jest.fn(),
 }))
 

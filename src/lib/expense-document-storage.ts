@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { env } from '@/lib/env'
 import {
@@ -58,9 +58,22 @@ export async function storeDocumentImage(
   }
 }
 
-export async function readDocumentImage(groupId: string, id: string) {
+function documentImagePath(groupId: string, id: string) {
   if (!isDocumentFileId(id)) throw new Error('Invalid document file ID')
-  return readFile(path.join(groupDirectory(groupId), `${id}.jpg`))
+  return path.join(groupDirectory(groupId), `${id}.jpg`)
+}
+
+export async function readDocumentImage(groupId: string, id: string) {
+  return readFile(documentImagePath(groupId, id))
+}
+
+export async function documentImageExists(groupId: string, id: string) {
+  try {
+    return (await stat(documentImagePath(groupId, id))).isFile()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
 }
 
 export async function deleteGroupDocumentImages(groupId: string) {

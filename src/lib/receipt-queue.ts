@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto'
+import type { Prisma } from '@/generated/prisma/client'
+import { env } from '@/lib/env'
+import { prisma } from '@/lib/prisma'
+import type { SavedReceiptItems } from '@/lib/receipt-items'
+import type { Receipt } from '@/lib/receipt-scan'
+import { TRPCError } from '@trpc/server'
+
+type ReceiptStatus = 'QUEUED' | 'RUNNING' | 'READY' | 'FAILED'
+type JobKey = { groupId: string; id: string }
+type JobSummary = {
+  id: string
+  title: string | null
+  status: ReceiptStatus
+  width: number
+  height: number
+  createdAt: Date
+}
+type ReceiptDraft = { id: string; items: SavedReceiptItems }
+type JobDetails = JobSummary & {
+  useOcr: boolean
+  result: Receipt | null
+  draft: ReceiptDraft | null
+}
+type ClaimedScan = JobKey & { useOcr: boolean; leaseUntil: Date }
+
+const MAX_SCANS_PER_GROUP = 20
+const MAX_PENDING_SCANS = 30
+
+// Serialize admissions and claims across Node processes. The transaction holds
+// the lock briefly. The persisted lease protects the longer Ollama call.
+async function lockQueue(tx: Prisma.TransactionClient) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(1282759083)`
+}
+
+async function checkActiveGroup(tx: Prisma.TransactionClient, groupId: string) {
+  const groups = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Group" WHERE id = ${groupId} AND "deleteAt" IS NULL
+  `
+  if (!groups.length) throw new TRPCError({ code: 'NOT_FOUND' })
+}
+
+async function checkQueueCapacity(tx: Prisma.TransactionClient) {
+  const [counts] = await tx.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM "ReceiptScan" s
+    JOIN "Group" g ON g.id = s."groupId" AND g."deleteAt" IS NULL
+    WHERE s.status IN ('QUEUED', 'RUNNING')
+  `
+  if (counts.count >= MAX_PENDING_SCANS) {
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
+  }
+}
+
+export function enqueueReceiptScan({
+  groupId,
+  id,
+  width,
+  height,
+  useOcr,
+}: JobKey & { width: number; height: number; useOcr: boolean }) {
+  return prisma.$transaction(async (tx) => {
+    await lockQueue(tx)
+    await checkActiveGroup(tx, groupId)
+    const existing = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
+    `
+    if (existing.length) return
+    const [counts] = await tx.$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM "ReceiptScan" WHERE "groupId" = ${groupId}
+    `
+    if (counts.count >= MAX_SCANS_PER_GROUP) {
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
+    }
+    await checkQueueCapacity(tx)
+    await tx.$executeRaw`
+      INSERT INTO "ReceiptScan" (id, "groupId", width, height, "useOcr")
+      VALUES (${id}, ${groupId}, ${width}, ${height}, ${useOcr})
+      ON CONFLICT (id) DO NOTHING
+    `
+  })
+}
+
+export function listReceiptScans(groupId: string) {
+  return prisma.$queryRaw<JobSummary[]>`
+    SELECT s.id, s.width, s.height, s.status::text AS status,
+           s."createdAt", s.result->>'title' AS title
+    FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
+    WHERE s."groupId" = ${groupId} AND g."deleteAt" IS NULL
+    ORDER BY s."createdAt" DESC, s.id
+    LIMIT ${MAX_SCANS_PER_GROUP}
+  `
+}
+
+export async function getReceiptScan({ groupId, id }: JobKey) {
+  const [job] = await prisma.$queryRaw<JobDetails[]>`
+    SELECT s.id, s.width, s.height, s.status::text AS status,
+           s."createdAt", s.result->>'title' AS title, s."useOcr", s.result, s.draft
+    FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
+    WHERE s."groupId" = ${groupId} AND s.id = ${id} AND g."deleteAt" IS NULL
+  `
+  if (!job) throw new TRPCError({ code: 'NOT_FOUND' })
+  return job
+}
+
+export async function saveReceiptDraft({
+  groupId,
+  id,
+  items,
+}: JobKey & { items: SavedReceiptItems }) {
+  const draft = { id: randomUUID(), items }
+  const updated = await prisma.$executeRaw`
+    UPDATE "ReceiptScan" SET draft = ${JSON.stringify(draft)}::jsonb
+    WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
+  `
+  if (!updated) throw new TRPCError({ code: 'CONFLICT' })
+  return draft.id
+}
+
+export function retryReceiptScan({
+  groupId,
+  id,
+  useOcr,
+}: JobKey & { useOcr: boolean }) {
+  return prisma.$transaction(async (tx) => {
+    await lockQueue(tx)
+    await checkActiveGroup(tx, groupId)
+    await checkQueueCapacity(tx)
+    const updated = await tx.$executeRaw`
+      UPDATE "ReceiptScan" SET status = 'QUEUED', "queuedAt" = CURRENT_TIMESTAMP,
+        "leaseUntil" = NULL, "useOcr" = ${useOcr}
+      WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
+    `
+    if (!updated) throw new TRPCError({ code: 'CONFLICT' })
+  })
+}
+
+export async function discardReceiptScan({ groupId, id }: JobKey) {
+  const removed = await prisma.$executeRaw`
+    DELETE FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
+      AND status <> 'RUNNING'
+  `
+  if (!removed) throw new TRPCError({ code: 'CONFLICT' })
+}
+
+export async function consumeReceiptScan(
+  tx: Prisma.TransactionClient,
+  { groupId, id, draftId }: JobKey & { draftId?: string },
+) {
+  const [removed] = await tx.$queryRaw<{ draft: ReceiptDraft | null }[]>`
+    DELETE FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
+      AND status IN ('READY', 'FAILED')
+    RETURNING draft
+  `
+  if (!removed || (draftId && removed.draft?.id !== draftId))
+    throw new TRPCError({ code: 'CONFLICT' })
+  return draftId ? removed.draft!.items : null
+}
+
+export async function claimReceiptScan() {
+  // Avoid opening a transaction every time an idle server polls.
+  const [pending] = await prisma.$queryRaw<{ available: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM "ReceiptScan" s
+      JOIN "Group" g ON g.id = s."groupId" AND g."deleteAt" IS NULL
+      WHERE s.status = 'QUEUED'
+         OR (s.status = 'RUNNING' AND s."leaseUntil" <= CURRENT_TIMESTAMP)
+    ) AS available
+  `
+  if (!pending.available) return null
+
+  return prisma.$transaction(async (tx) => {
+    await lockQueue(tx)
+    const [job] = await tx.$queryRaw<ClaimedScan[]>`
+      UPDATE "ReceiptScan" job
+      SET status = 'RUNNING',
+          "leaseUntil" = CURRENT_TIMESTAMP + make_interval(secs => ${env.OLLAMA_RECEIPT_TIMEOUT_SECONDS + 60}::double precision)
+      WHERE job.id = (
+        SELECT s.id FROM "ReceiptScan" s
+        JOIN "Group" g ON g.id = s."groupId" AND g."deleteAt" IS NULL
+        WHERE (s.status = 'QUEUED'
+           OR (s.status = 'RUNNING' AND s."leaseUntil" <= CURRENT_TIMESTAMP))
+          AND NOT EXISTS (
+            SELECT 1 FROM "ReceiptScan"
+            WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP
+          )
+        ORDER BY s."queuedAt", s.id
+        LIMIT 1
+        FOR UPDATE OF s SKIP LOCKED
+      )
+      RETURNING job.id, job."groupId", job."useOcr", job."leaseUntil"
+    `
+    return job ?? null
+  })
+}
+
+export async function finishReceiptScan(
+  job: ClaimedScan,
+  receipt: Receipt | null,
+) {
+  // A worker that resumes after its lease expired must not overwrite a newer
+  // worker's result. Keep the last successful extraction on a failed rescan.
+  const result = receipt ? JSON.stringify(receipt) : null
+  await prisma.$executeRaw`
+    UPDATE "ReceiptScan"
+    SET status = ${receipt ? 'READY' : 'FAILED'}::"ReceiptScanStatus",
+        "leaseUntil" = NULL, result = COALESCE(${result}::jsonb, result),
+        draft = CASE WHEN ${receipt !== null} THEN NULL ELSE draft END
+    WHERE id = ${job.id} AND "groupId" = ${job.groupId} AND status = 'RUNNING'
+      AND "leaseUntil" = ${job.leaseUntil}
+  `
+}

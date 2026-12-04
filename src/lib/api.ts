@@ -3,10 +3,18 @@ import {
   Expense,
   RecurrenceRule,
   RecurringExpenseLink,
+  type Prisma,
 } from '@/generated/prisma/client'
 import { parseDocumentUrl } from '@/lib/expense-document-url'
+import {
+  getExpenseReceipt,
+  lockExpenseForReceipt,
+  requireMatchingReceipt,
+  saveExpenseReceipt,
+} from '@/lib/expense-receipt'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
+import { consumeReceiptScan } from '@/lib/receipt-queue'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
 
@@ -54,6 +62,8 @@ export async function createExpense(
   // one the saved expense gets (the id seeds who takes the leftover minor
   // unit, see `getExpenseShares`).
   expenseId: string = randomId(),
+  receiptScanId?: string,
+  receiptDraftId?: string,
 ): Promise<Expense> {
   const group = await getGroup(groupId)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
@@ -68,12 +78,6 @@ export async function createExpense(
 
   validateDocumentGroups(expenseFormValues.documents, groupId)
 
-  await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: expenseFormValues.title,
-  })
-
   const isCreateRecurrence =
     expenseFormValues.recurrenceRule !== RecurrenceRule.NONE
   const recurringExpenseLinkPayload = createPayloadForNewRecurringExpenseLink(
@@ -82,48 +86,75 @@ export async function createExpense(
     groupId,
   )
 
-  return prisma.expense.create({
-    data: {
-      id: expenseId,
-      groupId,
-      expenseDate: expenseFormValues.expenseDate,
-      categoryId: expenseFormValues.category,
-      amount: expenseFormValues.amount,
-      originalAmount: expenseFormValues.originalAmount,
-      originalCurrency: expenseFormValues.originalCurrency,
-      conversionRate: expenseFormValues.conversionRate,
-      title: expenseFormValues.title,
-      paidById: expenseFormValues.paidBy,
-      splitMode: expenseFormValues.splitMode,
-      recurrenceRule: expenseFormValues.recurrenceRule,
-      recurringExpenseLink: {
-        ...(isCreateRecurrence
-          ? {
-              create: recurringExpenseLinkPayload,
-            }
-          : {}),
+  return prisma.$transaction(async (tx) => {
+    const receiptItems = receiptScanId
+      ? await consumeReceiptScan(tx, {
+          groupId,
+          id: receiptScanId,
+          draftId: receiptDraftId,
+        })
+      : null
+    if (receiptItems)
+      requireMatchingReceipt(
+        receiptItems,
+        group.participants.map(({ id }) => id),
+        expenseFormValues,
+      )
+    await tx.activity.create({
+      data: {
+        id: randomId(),
+        groupId,
+        activityType: ActivityType.CREATE_EXPENSE,
+        participantId,
+        expenseId,
+        data: expenseFormValues.title,
       },
-      paidFor: {
-        createMany: {
-          data: expenseFormValues.paidFor.map((paidFor) => ({
-            participantId: paidFor.participant,
-            shares: paidFor.shares,
-          })),
+    })
+    const expense = await tx.expense.create({
+      data: {
+        id: expenseId,
+        groupId,
+        expenseDate: expenseFormValues.expenseDate,
+        categoryId: expenseFormValues.category,
+        amount: expenseFormValues.amount,
+        originalAmount: expenseFormValues.originalAmount,
+        originalCurrency: expenseFormValues.originalCurrency,
+        conversionRate: expenseFormValues.conversionRate,
+        title: expenseFormValues.title,
+        paidById: expenseFormValues.paidBy,
+        splitMode: expenseFormValues.splitMode,
+        recurrenceRule: expenseFormValues.recurrenceRule,
+        recurringExpenseLink: {
+          ...(isCreateRecurrence
+            ? {
+                create: recurringExpenseLinkPayload,
+              }
+            : {}),
         },
-      },
-      isReimbursement: expenseFormValues.isReimbursement,
-      documents: {
-        createMany: {
-          data: expenseFormValues.documents.map((doc) => ({
-            id: randomId(),
-            url: doc.url,
-            width: doc.width,
-            height: doc.height,
-          })),
+        paidFor: {
+          createMany: {
+            data: expenseFormValues.paidFor.map((paidFor) => ({
+              participantId: paidFor.participant,
+              shares: paidFor.shares,
+            })),
+          },
         },
+        isReimbursement: expenseFormValues.isReimbursement,
+        documents: {
+          createMany: {
+            data: expenseFormValues.documents.map((doc) => ({
+              id: randomId(),
+              url: doc.url,
+              width: doc.width,
+              height: doc.height,
+            })),
+          },
+        },
+        notes: expenseFormValues.notes,
       },
-      notes: expenseFormValues.notes,
-    },
+    })
+    if (receiptItems) await saveExpenseReceipt(tx, expense.id, receiptItems)
+    return expense
   })
 }
 
@@ -237,11 +268,14 @@ export async function updateExpense(
   expenseId: string,
   expenseFormValues: ExpenseFormValues,
   participantId?: string,
+  transaction?: Prisma.TransactionClient,
 ) {
-  const group = await getGroup(groupId)
+  const database = transaction ?? prisma
+  const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
 
-  const existingExpense = await getExpense(groupId, expenseId)
+  if (transaction) await lockExpenseForReceipt(transaction, groupId, expenseId)
+  const existingExpense = await getExpense(groupId, expenseId, database)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
 
   for (const participant of [
@@ -259,11 +293,25 @@ export async function updateExpense(
     ({ id }) => !existingDocumentIds.has(id),
   )
   validateDocumentGroups(newDocuments, groupId)
+  if (transaction) {
+    const receipt = await getExpenseReceipt(groupId, expenseId, transaction)
+    if (receipt)
+      requireMatchingReceipt(
+        receipt.items,
+        group.participants.map(({ id }) => id),
+        expenseFormValues,
+      )
+  }
 
-  await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: expenseFormValues.title,
+  await database.activity.create({
+    data: {
+      id: randomId(),
+      groupId,
+      participantId,
+      expenseId,
+      activityType: ActivityType.UPDATE_EXPENSE,
+      data: expenseFormValues.title,
+    },
   })
 
   const isDeleteRecurrenceExpenseLink =
@@ -305,7 +353,7 @@ export async function updateExpense(
     updatedAnchorDay,
   )
 
-  return prisma.expense.update({
+  return database.expense.update({
     where: { id: expenseId, groupId },
     data: {
       expenseDate: expenseFormValues.expenseDate,
@@ -432,8 +480,11 @@ export async function updateGroup(
   })
 }
 
-export async function getGroup(groupId: string) {
-  return prisma.group.findUnique({
+export async function getGroup(
+  groupId: string,
+  database: Prisma.TransactionClient = prisma,
+) {
+  return database.group.findUnique({
     where: { id: groupId },
     include: { participants: true },
   })
@@ -522,8 +573,12 @@ export async function getActiveRecurringExpenses(groupId: string) {
   })
 }
 
-export async function getExpense(groupId: string, expenseId: string) {
-  return prisma.expense.findUnique({
+export async function getExpense(
+  groupId: string,
+  expenseId: string,
+  database: Prisma.TransactionClient = prisma,
+) {
+  return database.expense.findUnique({
     where: { id: expenseId, groupId },
     include: {
       paidBy: true,

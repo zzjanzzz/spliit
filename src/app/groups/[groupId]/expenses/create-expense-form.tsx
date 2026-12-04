@@ -1,21 +1,36 @@
 'use client'
 
+import { Button } from '@/components/ui/button'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { randomId } from '@/lib/random'
 import { trpc } from '@/trpc/client'
+import { useTranslations } from 'next-intl'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { ExpenseForm } from './expense-form'
+import { ReceiptItemsSummary } from './receipt-items-summary'
 
 export function CreateExpenseForm({
   groupId,
+  receiptScanId,
+  receiptDraftId,
   runtimeFeatureFlags,
 }: {
   groupId: string
+  receiptScanId?: string
+  receiptDraftId?: string
   runtimeFeatureFlags: RuntimeFeatureFlags
 }) {
   const { data: groupData } = trpc.groups.get.useQuery({ groupId })
+  const t = useTranslations('CreateFromReceipt')
   const group = groupData?.group
+  const receiptJob = trpc.groups.receipts.get.useQuery(
+    { groupId, id: receiptScanId ?? '' },
+    { enabled: !!receiptScanId && !!receiptDraftId },
+  )
+  const draft = receiptJob.data?.draft
+  const receiptLink = `/groups/${groupId}/expenses?receipt=${receiptScanId ?? ''}`
 
   const { data: categoriesData } = trpc.categories.list.useQuery()
   const categories = categoriesData?.categories
@@ -33,32 +48,57 @@ export function CreateExpenseForm({
   const router = useRouter()
 
   if (!group || !categories) return null
+  if (receiptDraftId && draft?.id !== receiptDraftId)
+    return (
+      <div className="space-y-2">
+        <p role="status">
+          {t(receiptJob.isFetching ? 'Queue.loading' : 'Saved.draftChanged')}
+        </p>
+        <Link href={receiptLink} className="underline">
+          {t('Queue.reviewTitle')}
+        </Link>
+      </div>
+    )
 
   return (
-    <ExpenseForm
-      group={group}
-      categories={categories}
-      expenseId={expenseId}
-      onSubmit={async (expenseFormValues, participantId) => {
-        try {
-          await createExpenseMutateAsync({
-            groupId,
-            expenseFormValues,
-            participantId,
-            expenseId,
-          })
-        } catch (error) {
-          // The server may have created the expense and only the response
-          // been lost; retrying with the same id would then collide with it
-          // rather than create anything.
-          setExpenseId(randomId())
-          throw error
-        }
-        utils.groups.expenses.invalidate()
-        utils.groups.stats.invalidate()
-        router.push(`/groups/${group.id}`)
-      }}
-      runtimeFeatureFlags={runtimeFeatureFlags}
-    />
+    <>
+      {draft && (
+        <ReceiptItemsSummary group={group} items={draft.items}>
+          <Button asChild size="sm" variant="outline">
+            <Link href={receiptLink}>{t('Saved.edit')}</Link>
+          </Button>
+        </ReceiptItemsSummary>
+      )}
+      <ExpenseForm
+        group={group}
+        categories={categories}
+        expenseId={expenseId}
+        receiptItems={draft?.items}
+        onSubmit={async (expenseFormValues, participantId) => {
+          try {
+            await createExpenseMutateAsync({
+              groupId,
+              expenseFormValues,
+              participantId,
+              expenseId,
+              receiptScanId,
+              receiptDraftId,
+            })
+          } catch (error) {
+            // The server may have created the expense and only the response
+            // been lost; retrying with the same id would then collide with it
+            // rather than create anything.
+            setExpenseId(randomId())
+            throw error
+          }
+          utils.groups.expenses.invalidate()
+          if (receiptScanId)
+            void utils.groups.receipts.list.invalidate({ groupId })
+          utils.groups.stats.invalidate()
+          router.push(`/groups/${group.id}`)
+        }}
+        runtimeFeatureFlags={runtimeFeatureFlags}
+      />
+    </>
   )
 }

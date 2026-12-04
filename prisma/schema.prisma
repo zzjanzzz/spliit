@@ -22,8 +22,34 @@ model Group {
   participants Participant[]
   expenses     Expense[]
   activities   Activity[]
+  receiptScans ReceiptScan[]
   createdAt    DateTime      @default(now())
   deleteAt     DateTime?
+}
+
+enum ReceiptScanStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+}
+
+model ReceiptScan {
+  id         String            @id
+  groupId    String
+  group      Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  width      Int
+  height     Int
+  useOcr     Boolean
+  status     ReceiptScanStatus @default(QUEUED)
+  createdAt  DateTime          @default(now())
+  queuedAt   DateTime          @default(now())
+  leaseUntil DateTime?         @db.Timestamptz(3)
+  result     Json?
+  draft      Json?
+
+  @@index([groupId, createdAt])
+  @@index([status, queuedAt])
 }
 
 model Participant {
@@ -62,10 +88,18 @@ model Expense {
   createdAt        DateTime          @default(now())
   documents        ExpenseDocument[]
   notes            String?
+  receipt          ExpenseReceipt?
 
   recurrenceRule         RecurrenceRule?       @default(NONE)
   recurringExpenseLink   RecurringExpenseLink?
   recurringExpenseLinkId String?
+}
+
+model ExpenseReceipt {
+  expenseId String  @id
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  items     Json
+  version   String
 }
 
 model ExpenseDocument {

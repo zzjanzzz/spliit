@@ -1,4 +1,5 @@
 import { getExpense } from '@/lib/api'
+import { getExpenseReceipt } from '@/lib/expense-receipt'
 import { baseProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -13,5 +14,5 @@ export const getGroupExpenseProcedure = baseProcedure
         message: 'Expense not found',
       })
     }
-    return { expense }
+    return { expense, receipt: await getExpenseReceipt(groupId, expenseId) }
   })

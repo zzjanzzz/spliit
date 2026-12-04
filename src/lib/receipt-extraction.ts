@@ -1,13 +1,9 @@
-'use server'
-
 import { getCategories, getGroup } from '@/lib/api'
 import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
-
-const activeScans = new Set<string>()
 
 export async function extractExpenseInformationFromImage(
   groupId: string,
@@ -32,9 +28,6 @@ export async function extractExpenseInformationFromImage(
     throw new Error('Invalid receipt image.')
   }
 
-  if (activeScans.has(groupId) || activeScans.size >= 2)
-    throw new Error('Receipt scanner is busy.')
-  activeScans.add(groupId)
   try {
     const group = await getGroup(groupId)
     if (!group || group.deleteAt) throw new Error('Invalid receipt image.')
@@ -58,9 +51,5 @@ export async function extractExpenseInformationFromImage(
     if (error instanceof Error && error.name === 'TimeoutError')
       throw new Error('Receipt scanner timed out.')
     throw new Error('Receipt scan failed.')
-  } finally {
-    activeScans.delete(groupId)
   }
 }
-
-export type ReceiptExtractedInfo = Receipt

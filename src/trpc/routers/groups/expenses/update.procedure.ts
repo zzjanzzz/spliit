@@ -1,4 +1,5 @@
 import { updateExpense } from '@/lib/api'
+import { prisma } from '@/lib/prisma'
 import { expenseFormSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -16,11 +17,8 @@ export const updateGroupExpenseProcedure = baseProcedure
     async ({
       input: { expenseId, groupId, expenseFormValues, participantId },
     }) => {
-      const expense = await updateExpense(
-        groupId,
-        expenseId,
-        expenseFormValues,
-        participantId,
+      const expense = await prisma.$transaction((tx) =>
+        updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
       )
       return { expenseId: expense.id }
     },

@@ -340,6 +340,40 @@
     "exportError": "Das bearbeitete Foto konnte nicht vorbereitet werden. Passe den Ausschnitt an und versuche es erneut."
   },
   "CreateFromReceipt": {
+    "Saved": {
+      "title": "Belegpositionen",
+      "edit": "Belegpositionen bearbeiten",
+      "save": "Belegpositionen speichern",
+      "updated": "Belegpositionen gespeichert",
+      "saveError": "Die Belegpositionen konnten nicht gespeichert werden. Lade die Seite neu und prüfe Beträge und Zuordnungen.",
+      "draftChanged": "Dieser Belegentwurf ist nicht mehr aktuell. Öffne den Beleg erneut, um ihn zu prüfen."
+    },
+    "Queue": {
+      "title": "Belegscans",
+      "uploadTitle": "Beleg hochladen",
+      "uploadDescription": "Schneide das Foto zu und reihe es zum Scannen ein. Nach dem Upload kannst du das Fenster schließen.",
+      "uploading": "Beleg wird hochgeladen …",
+      "adding": "Scan wird eingereiht …",
+      "add": "In die Scan-Warteschlange",
+      "added": "Beleg wurde zum Scannen eingereiht",
+      "full": "Die Scan-Warteschlange ist voll. Versuche es später erneut oder entferne einen fertigen Scan.",
+      "enqueueError": "Der Beleg konnte nicht eingereiht werden. Versuche es erneut.",
+      "discard": "Scan aus der Warteschlange entfernen",
+      "discardError": "Der Scan konnte nicht entfernt werden. Möglicherweise läuft er bereits.",
+      "receipt": "Beleg",
+      "review": "Prüfen",
+      "reviewTitle": "Beleg prüfen",
+      "reviewDescription": "Prüfe die Preise und ordne die Positionen den Personen zu.",
+      "loading": "Beleg wird geladen …",
+      "loadError": "Die Belegscans konnten nicht geladen werden.",
+      "alreadyQueued": "Der Beleg wurde zum Scannen eingereiht.",
+      "status": {
+        "QUEUED": "In Warteschlange",
+        "RUNNING": "Wird gescannt",
+        "READY": "Bereit zur Zuordnung",
+        "FAILED": "Scan fehlgeschlagen"
+      }
+    },
     "Dialog": {
       "viewImage": "Ganzer Beleg",
       "receiptImage": "Foto des Belegs",

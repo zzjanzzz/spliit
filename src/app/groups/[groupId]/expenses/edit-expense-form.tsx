@@ -1,9 +1,12 @@
 'use client'
 
+import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
+import { EditSavedReceiptButton } from './create-from-receipt-button'
 import { ExpenseForm } from './expense-form'
+import { ReceiptItemsSummary } from './receipt-items-summary'
 
 export function EditExpenseForm({
   groupId,
@@ -25,6 +28,7 @@ export function EditExpenseForm({
     expenseId,
   })
   const expense = expenseData?.expense
+  const receipt = expenseData?.receipt
 
   const { mutateAsync: updateExpenseMutateAsync } =
     trpc.groups.expenses.update.useMutation()
@@ -37,32 +41,51 @@ export function EditExpenseForm({
   if (!group || !categories || !expense) return null
 
   return (
-    <ExpenseForm
-      group={group}
-      expense={expense}
-      categories={categories}
-      onSubmit={async (expenseFormValues, participantId) => {
-        await updateExpenseMutateAsync({
-          expenseId,
-          groupId,
-          expenseFormValues,
-          participantId,
-        })
-        utils.groups.expenses.invalidate()
-        utils.groups.stats.invalidate()
-        router.push(`/groups/${group.id}`)
-      }}
-      onDelete={async (participantId) => {
-        await deleteExpenseMutateAsync({
-          expenseId,
-          groupId,
-          participantId,
-        })
-        utils.groups.expenses.invalidate()
-        utils.groups.stats.invalidate()
-        router.push(`/groups/${group.id}`)
-      }}
-      runtimeFeatureFlags={runtimeFeatureFlags}
-    />
+    <>
+      {receipt && (
+        <ReceiptItemsSummary group={group} items={receipt.items}>
+          <EditSavedReceiptButton
+            expense={{
+              id: expense.id,
+              title: expense.title,
+              amount: expense.amount,
+              receipt,
+              photo: expense.documents.find(
+                ({ url }) => parseDocumentUrl(url)?.groupId === groupId,
+              ),
+            }}
+          />
+        </ReceiptItemsSummary>
+      )}
+      <ExpenseForm
+        key={receipt?.version ?? expense.id}
+        group={group}
+        expense={expense}
+        categories={categories}
+        receiptItems={receipt?.items}
+        onSubmit={async (expenseFormValues, participantId) => {
+          await updateExpenseMutateAsync({
+            expenseId,
+            groupId,
+            expenseFormValues,
+            participantId,
+          })
+          utils.groups.expenses.invalidate()
+          utils.groups.stats.invalidate()
+          router.push(`/groups/${group.id}`)
+        }}
+        onDelete={async (participantId) => {
+          await deleteExpenseMutateAsync({
+            expenseId,
+            groupId,
+            participantId,
+          })
+          utils.groups.expenses.invalidate()
+          utils.groups.stats.invalidate()
+          router.push(`/groups/${group.id}`)
+        }}
+        runtimeFeatureFlags={runtimeFeatureFlags}
+      />
+    </>
   )
 }

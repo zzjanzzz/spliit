@@ -343,6 +343,40 @@
     "exportError": "The edited photo could not be prepared. Adjust the crop and try again."
   },
   "CreateFromReceipt": {
+    "Saved": {
+      "title": "Receipt items",
+      "edit": "Edit receipt items",
+      "save": "Save receipt items",
+      "updated": "Receipt items saved",
+      "saveError": "Couldn’t save the receipt items. Reload and check the amounts and assignments.",
+      "draftChanged": "This receipt draft is no longer current. Open the receipt again to review it."
+    },
+    "Queue": {
+      "title": "Receipt scans",
+      "uploadTitle": "Upload a receipt",
+      "uploadDescription": "Crop the photo and queue it for scanning. You can close this window after uploading.",
+      "uploading": "Uploading receipt…",
+      "adding": "Adding to queue…",
+      "add": "Add to scan queue",
+      "added": "Receipt added to the scan queue",
+      "full": "The receipt queue is full. Try again later or remove a finished scan.",
+      "enqueueError": "Couldn’t queue the receipt. Try again.",
+      "discard": "Remove scan from queue",
+      "discardError": "Couldn’t remove the scan. It may already be running.",
+      "receipt": "Receipt",
+      "review": "Review",
+      "reviewTitle": "Review receipt",
+      "reviewDescription": "Check the receipt prices and assign the items to participants.",
+      "loading": "Loading receipt…",
+      "loadError": "Couldn’t load receipt scans.",
+      "alreadyQueued": "This receipt is queued for scanning.",
+      "status": {
+        "QUEUED": "Queued",
+        "RUNNING": "Scanning",
+        "READY": "Ready to assign",
+        "FAILED": "Scan failed"
+      }
+    },
     "Dialog": {
       "viewImage": "View full receipt",
       "receiptImage": "Receipt photo",

@@ -345,6 +345,22 @@ participant on a line, its cost is split evenly between them. The resulting
 amounts prefill the expense's **By amount** split. Choose who actually paid the
 receipt on the expense form. Prices are interpreted in the group's currency.
 
+After cropping and uploading, the receipt appears under **Receipt scans** on
+the group's expenses page. The Node server processes one receipt at a time
+even if you leave the page. Pending scans and finished results stay in
+PostgreSQL across restarts. A scan interrupted by a restart becomes eligible
+again after its lease expires, up to the configured Ollama timeout plus one
+minute. Up to 20 scans per group and 30 pending or running scans across the
+instance can be queued. A failed scan can be retried or entered manually.
+
+Saving the expense removes its entry from the queue and saves the item names,
+amounts and participant assignments with the expense. Open the expense and
+choose **Edit receipt items** to change the split. Detached photos follow the
+same local storage and group cleanup rules as other attachments.
+
+Apply the Prisma migrations when upgrading an existing deployment. The queue
+runs inside the long-lived Spliit Node process alongside PostgreSQL.
+
 #### Measure receipt accuracy and scan time
 
 When OCR is configured, the receipt dialog can rescan the same attachment

@@ -1,4 +1,5 @@
 import { createExpense } from '@/lib/api'
+import { isDocumentFileId } from '@/lib/expense-document-url'
 import { expenseFormSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -9,6 +10,8 @@ export const createGroupExpenseProcedure = baseProcedure
       groupId: z.string().min(1),
       expenseFormValues: expenseFormSchema,
       participantId: z.string().optional(),
+      receiptScanId: z.string().refine(isDocumentFileId).optional(),
+      receiptDraftId: z.uuid().optional(),
       // Minted by the form with `randomId()` (a 21-character nanoid) so the
       // split it previews is the one the saved expense gets. Optional so
       // other callers keep getting a server-minted id.
@@ -20,13 +23,22 @@ export const createGroupExpenseProcedure = baseProcedure
   )
   .mutation(
     async ({
-      input: { groupId, expenseFormValues, participantId, expenseId },
+      input: {
+        groupId,
+        expenseFormValues,
+        participantId,
+        expenseId,
+        receiptScanId,
+        receiptDraftId,
+      },
     }) => {
       const expense = await createExpense(
         expenseFormValues,
         groupId,
         participantId,
         expenseId,
+        receiptScanId,
+        receiptDraftId,
       )
       return { expenseId: expense.id }
     },

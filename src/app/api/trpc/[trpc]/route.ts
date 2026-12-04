@@ -26,7 +26,16 @@ const handleRequest = (req: Request) =>
 const handler = async (req: Request) => {
   if (req.method === 'POST') {
     if (!isSameOriginWrite(req)) return new Response(null, { status: 403 })
-    const body = await readLimitedBody(req, 256 * 1024)
+    const procedures =
+      new URL(req.url).pathname.split('/').at(-1)?.split(',') ?? []
+    // A receipt can contain 100 rows and each row can be split among a full group.
+    const hasReceiptItems = procedures.some(
+      (name) =>
+        name === 'groups.receipts.saveDraft' ||
+        name === 'groups.expenses.updateReceipt',
+    )
+    const maxBytes = hasReceiptItems ? 512 * 1024 : 256 * 1024
+    const body = await readLimitedBody(req, maxBytes)
     if (!body) return new Response(null, { status: 413 })
     req = new Request(req.url, {
       method: req.method,

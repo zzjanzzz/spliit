@@ -46,6 +46,10 @@ import { MAX_DOCUMENT_SIDE, parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { useActiveUser, useCurrencyRate } from '@/lib/hooks'
 import { randomId } from '@/lib/random'
+import {
+  getReceiptAllocation,
+  type SavedReceiptItems,
+} from '@/lib/receipt-items'
 import { parseReceiptShares } from '@/lib/receipt-split'
 import {
   EXPENSE_NOTES_MAX,
@@ -176,6 +180,7 @@ export function ExpenseForm({
   categories,
   expense,
   expenseId,
+  receiptItems,
   onSubmit,
   onDelete,
   runtimeFeatureFlags,
@@ -188,6 +193,7 @@ export function ExpenseForm({
    * it; when editing, `expense.id` is used instead.
    */
   expenseId?: string
+  receiptItems?: SavedReceiptItems
   onSubmit: (value: ExpenseFormValues, participantId?: string) => Promise<void>
   onDelete?: (participantId?: string) => Promise<void>
   runtimeFeatureFlags: RuntimeFeatureFlags
@@ -215,7 +221,15 @@ export function ExpenseForm({
   }
   const defaultSplittingOptions = getDefaultSplittingOptions(group)
   const groupCurrency = getCurrencyFromGroup(group)
-  const prefilledAmount = Number(searchParams.get('amount')) || 0
+  const itemAllocation =
+    receiptItems &&
+    getReceiptAllocation(
+      receiptItems,
+      group.participants.map(({ id }) => id),
+    )
+  const prefilledAmount = itemAllocation
+    ? amountAsDecimal(itemAllocation.amount, groupCurrency)
+    : Number(searchParams.get('amount')) || 0
   const imageUrl = searchParams.get('imageUrl')
   const imageWidth = Number(searchParams.get('imageWidth'))
   const imageHeight = Number(searchParams.get('imageHeight'))
@@ -228,8 +242,14 @@ export function ExpenseForm({
     )
       ? { url: imageUrl, width: imageWidth, height: imageHeight }
       : null
-  const receiptShares =
-    isCreate && !isRepayment && receiptImage
+  const receiptShares = itemAllocation
+    ? new Map(
+        itemAllocation.paidFor.map(({ participant, shares }) => [
+          participant,
+          shares,
+        ]),
+      )
+    : isCreate && !isRepayment && receiptImage
       ? parseReceiptShares(
           searchParams.getAll('receiptShare'),
           group.participants.map(({ id }) => id),
@@ -737,7 +757,7 @@ export function ExpenseForm({
                 <FormItem className="sm:order-3">
                   <FormLabel>{t(`${sExpense}.currencyField.label`)}</FormLabel>
                   <FormControl>
-                    {group.currencyCode ? (
+                    {group.currencyCode && !receiptItems ? (
                       <CurrencySelector
                         currencies={defaultCurrencyList(locale, '')}
                         defaultValue={form.watch(field.name) ?? ''}
@@ -939,6 +959,7 @@ export function ExpenseForm({
                       <Input
                         className="text-base max-w-[120px]"
                         type="text"
+                        readOnly={Boolean(receiptItems)}
                         inputMode="decimal"
                         placeholder="0.00"
                         onChange={(event) => {
@@ -1077,7 +1098,7 @@ export function ExpenseForm({
           </CardContent>
         </Card>
 
-        <Card className="mt-4">
+        <Card className={receiptItems ? 'hidden' : 'mt-4'}>
           <CardHeader>
             <CardTitle className="flex justify-between">
               <span>{t(`${sExpense}.paidFor.title`)}</span>
@@ -1366,7 +1387,10 @@ export function ExpenseForm({
                                             field.onChange(
                                               field.value.map((p) =>
                                                 p.participant === id
-                                                  ? { participant: id, shares }
+                                                  ? {
+                                                      participant: id,
+                                                      shares,
+                                                    }
                                                   : p,
                                               ),
                                             )
