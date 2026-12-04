@@ -36,7 +36,7 @@ COPY scripts/build.env .env
 RUN npm run build
 
 # Next.js copies .env into the standalone output, which would ship the mocked
-# build values (a database URL pointing at `db`, placeholder S3 and OpenAI
+# build values (a database URL pointing at `db` and placeholder OpenAI
 # credentials) inside the image. Real configuration comes from the container
 # environment and would win, but a variable the operator *forgot* to set would
 # silently resolve to a build placeholder instead of failing. Drop it.

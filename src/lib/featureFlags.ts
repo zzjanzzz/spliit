@@ -14,13 +14,16 @@ export async function getRuntimeFeatureFlags() {
   // env.NEXT_PUBLIC_* are read from the snapshot on purpose: Next.js inlines
   // them at build time, so the snapshot *is* the build-time value, which is the
   // right answer for a self-built image.
+  const enableReceiptExtract =
+    parseFlag(process.env.ENABLE_RECEIPT_EXTRACT) ||
+    env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT
+
   return {
     enableExpenseDocuments:
       parseFlag(process.env.ENABLE_EXPENSE_DOCUMENTS) ||
-      env.NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS,
-    enableReceiptExtract:
-      parseFlag(process.env.ENABLE_RECEIPT_EXTRACT) ||
-      env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT,
+      env.NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS ||
+      enableReceiptExtract,
+    enableReceiptExtract,
     enableCategoryExtract:
       parseFlag(process.env.ENABLE_CATEGORY_EXTRACT) ||
       env.NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT,

@@ -60,13 +60,36 @@ Here is the current state of translation:
 <img src="https://hosted.weblate.org/widget/spliit/spliit/multi-auto.svg" alt="Translation status" />
 </a>
 
-## Run locally
+## Run locally with Node.js
 
-1. Clone the repository (or fork it if you intend to contribute)
-2. Start a PostgreSQL server. You can run `./scripts/start-local-db.sh` if you don’t have a server already.
-3. Copy the file `.env.example` as `.env`
-4. Run `npm install` to install dependencies. This will also apply database migrations and update Prisma Client.
-5. Run `npm run dev` to start the development server
+Install Node.js 24 (with npm 11) and start a PostgreSQL service, or use an
+existing PostgreSQL server. Create a database for Spliit and a login role
+that owns it. For example, on a local PostgreSQL installation, run
+`createuser --pwprompt spliit` and `createdb --owner=spliit spliit` as a
+PostgreSQL administrator.
+
+Copy `.env.example` to `.env` and set `POSTGRES_PRISMA_URL` and
+`POSTGRES_URL_NON_POOLING` to your PostgreSQL connection URL. For a direct
+local connection, both can use the same URL
+(`postgresql://spliit:<password>@127.0.0.1:5432/spliit`).
+
+```sh
+npm ci       # Installs dependencies, applies migrations and generates Prisma Client
+npm run dev
+```
+
+Open `http://localhost:3000`. For a production build on the same host, use
+`npm run build` and start the generated Node.js server from the repository root:
+
+```sh
+cp -R public .next/standalone/
+cp -R .next/static .next/standalone/.next/
+HOSTNAME=127.0.0.1 PORT=3000 node --env-file=.env .next/standalone/server.js
+```
+
+If you enable attachments or receipt scanning with a standalone build, set
+`EXPENSE_DOCUMENTS_DIR` to an absolute, writable path outside `.next` so
+receipt files survive rebuilds.
 
 ## End-to-end tests
 
@@ -221,24 +244,24 @@ container gets its environment.
 
 ### Expense documents
 
-Spliit offers users to upload images (to an AWS S3 bucket) and attach them to expenses. To enable this feature:
-
-- Follow the instructions in the _S3 bucket_ and _IAM user_ sections of [next-s3-upload](https://next-s3-upload.codingvalue.com/setup#s3-bucket) to create and set up an S3 bucket where images will be stored.
-- Update your environments variables with appropriate values:
+Spliit can attach JPEG and PNG images up to 5 MB to expenses. Enable uploads and
+optionally configure the directory:
 
 ```.env
 ENABLE_EXPENSE_DOCUMENTS=true
-S3_UPLOAD_KEY=AAAAAAAAAAAAAAAAAAAA
-S3_UPLOAD_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-S3_UPLOAD_BUCKET=name-of-s3-bucket
-S3_UPLOAD_REGION=us-east-1
+EXPENSE_DOCUMENTS_DIR=expense-documents
 ```
 
-You can also use other S3 providers by providing a custom endpoint:
+The app writes the files to the server's filesystem. Run it on a host with
+persistent, writable storage and back up the directory with the database.
+The repository's Docker Compose configuration mounts the default directory at
+`/usr/app/expense-documents`. If you change the directory in a container, mount
+your persistent storage at the matching path. Attachments are available to
+anyone with their image link, like the expenses in a shared group.
 
-```.env
-S3_UPLOAD_ENDPOINT=http://localhost:9000
-```
+Existing S3 attachment links still load from their original URLs while those
+objects remain accessible. New uploads use the local directory. Old objects
+are managed in the original bucket.
 
 ### Group deletion
 
@@ -270,29 +293,30 @@ it has not been purged yet. If you disable the feature later, groups that were
 already scheduled can still be restored, and are still purged as long as the
 call keeps being made.
 
-If expense documents are enabled, the S3 credentials also need the
-`s3:DeleteObject` permission on the bucket.
-
 ### Create expense from receipt
 
-You can offer users to create expense by uploading a receipt. This feature relies on a [vision-capable OpenAI model](https://platform.openai.com/docs/guides/vision) and a public S3 storage endpoint.
-
-To enable the feature:
-
-- You must enable expense documents feature as well (see section above). That might change in the future, but for now we need to store images to make receipt scanning work.
-- Subscribe to OpenAI API and get access to a vision-capable model (you might need to buy credits in advance).
-- Update your environment variables with appropriate values:
+Enable receipt scanning and give Spliit the base URL of a reachable Ollama
+server and a vision-capable model installed on it. Use the base URL before
+`/api/chat`. Set `OLLAMA_API_KEY` if your server or reverse proxy requires
+bearer authentication.
 
 ```.env
 ENABLE_RECEIPT_EXTRACT=true
-OPENAI_API_KEY=XXXXXXXXXXXXXXXXXXXXXXXXXXXX
+OLLAMA_BASE_URL=https://ollama.example.com
+OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
 
-The model defaults to `gpt-5-nano` and can be changed with the optional `OPENAI_MODEL_RECEIPT_EXTRACT` variable — a larger model reads poor-quality photos more reliably, at a higher price per scan.
+Spliit attaches the receipt locally and sends its image bytes to Ollama for
+analysis. Review the extracted products and prices, correct the lines or add
+missing charges, then select who should cover each line. If you select more
+than one participant on a line, its cost is split evenly between them. The
+resulting amounts prefill the expense's **By amount** split. Choose who
+actually paid the receipt on the expense form. Prices are interpreted in the
+group's currency.
 
 ### Deduce category from title
 
-You can offer users to automatically deduce the expense category from the title. Since this feature relies on a OpenAI subscription, follow the signup instructions above and configure the following environment variables:
+You can offer users to automatically deduce the expense category from the title. Provide an OpenAI API key and configure the following environment variables:
 
 ```.env
 ENABLE_CATEGORY_EXTRACT=true
@@ -303,17 +327,14 @@ The model defaults to `gpt-5-nano` and can be changed with the optional `OPENAI_
 
 ### Using another OpenAI-compatible provider
 
-Both AI features above talk to the official OpenAI API by default. Set the optional `OPENAI_BASE_URL` variable to point them at a self-hosted or alternative provider instead:
+Category extraction uses the official OpenAI API by default. Set `OPENAI_BASE_URL` to use a self-hosted or alternative provider:
 
 ```.env
 OPENAI_BASE_URL=http://localhost:11434/v1
-OPENAI_MODEL_RECEIPT_EXTRACT=name-of-a-vision-model
 OPENAI_MODEL_CATEGORY_EXTRACT=name-of-a-text-model
 ```
 
-Whichever provider you choose has to support the `json_schema` response format ([structured outputs](https://platform.openai.com/docs/guides/structured-outputs)), and the receipt feature additionally needs image input. If a response does not match the expected schema, the app reports that nothing could be extracted rather than filling the form with guesses.
-
-If your environment file was created on Windows, make sure it uses **LF line endings**. A trailing carriage return makes `OPENAI_API_KEY` fail authentication and silently switches feature flags off.
+The provider needs to support the `json_schema` response format for category extraction.
 
 ### Analytics
 

@@ -1,0 +1,28 @@
+import { readDocumentImage } from '@/lib/expense-document-storage'
+import { isDocumentFileId, isDocumentGroupId } from '@/lib/expense-document-url'
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ groupId: string; id: string }> },
+) {
+  const { groupId, id } = await params
+  if (!isDocumentGroupId(groupId) || !isDocumentFileId(id)) {
+    return new Response(null, { status: 404 })
+  }
+
+  try {
+    const image = await readDocumentImage(groupId, id)
+    return new Response(new Uint8Array(image), {
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return new Response(null, { status: 404 })
+    }
+    throw error
+  }
+}

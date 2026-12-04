@@ -6,6 +6,8 @@ services:
       - 3000:3000
     env_file:
       - container.env
+    volumes:
+      - ./expense-documents:/usr/app/expense-documents
     depends_on:
       db:
         condition: service_healthy

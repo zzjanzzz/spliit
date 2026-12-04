@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { env } from '@/lib/env'
+import {
+  documentUploadPath,
+  isDocumentFileId,
+  isDocumentGroupId,
+} from '@/lib/expense-document-url'
+import sharp from 'sharp'
+
+function groupDirectory(groupId: string) {
+  if (!isDocumentGroupId(groupId)) throw new Error('Invalid document group ID')
+  return path.join(env.EXPENSE_DOCUMENTS_DIR, groupId)
+}
+
+export async function prepareDocumentImage(input: Buffer) {
+  try {
+    const image = sharp(input, { limitInputPixels: 25_000_000 })
+    const { format } = await image.metadata()
+    if (format !== 'jpeg' && format !== 'png') return null
+
+    // Normalize orientation and strip metadata before storing or sending to AI.
+    return await image
+      .rotate()
+      .resize(2560, 2560, { fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 90 })
+      .toBuffer({ resolveWithObject: true })
+  } catch {
+    return null
+  }
+}
+
+export async function storeDocumentImage(
+  groupId: string,
+  image: NonNullable<Awaited<ReturnType<typeof prepareDocumentImage>>>,
+) {
+  const id = randomUUID()
+  const directory = groupDirectory(groupId)
+  const destination = path.join(directory, `${id}.jpg`)
+  const temporary = `${destination}.tmp`
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  try {
+    await writeFile(temporary, image.data, { flag: 'wx', mode: 0o600 })
+    await rename(temporary, destination)
+  } finally {
+    await rm(temporary, { force: true })
+  }
+  return {
+    url: `${documentUploadPath(groupId)}/${id}`,
+    width: image.info.width,
+    height: image.info.height,
+  }
+}
+
+export async function readDocumentImage(groupId: string, id: string) {
+  if (!isDocumentFileId(id)) throw new Error('Invalid document file ID')
+  return readFile(path.join(groupDirectory(groupId), `${id}.jpg`))
+}
+
+export async function deleteGroupDocumentImages(groupId: string) {
+  // IDs from older installations may fall outside the local storage format.
+  if (!isDocumentGroupId(groupId)) return
+  await rm(groupDirectory(groupId), { recursive: true, force: true })
+}

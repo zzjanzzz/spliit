@@ -325,7 +325,7 @@
     "Dialog": {
       "triggerTitle": "Create expense from receipt",
       "title": "Create from receipt",
-      "description": "Extract the expense information from a receipt photo.",
+      "description": "Scan a receipt photo and split its items.",
       "body": "Upload the photo of a receipt, and we’ll scan it to extract the expense information if we can.",
       "selectImage": "Select image…",
       "titleLabel": "Title:",
@@ -334,6 +334,25 @@
       "dateLabel": "Date:",
       "editNext": "You’ll be able to edit the expense information next.",
       "continue": "Continue"
+    },
+    "Items": {
+      "title": "Receipt items",
+      "description": "Review prices in {currency}. Select everyone who should share each item.",
+      "product": "Item {number}",
+      "price": "Price",
+      "assign": "Assign participants",
+      "remove": "Remove item {number}",
+      "add": "Add item",
+      "retryScan": "Retry receipt scan",
+      "total": "Item total {amount}",
+      "mismatch": "The items don’t match the receipt total. Check the total and add or correct any missing charges or discounts.",
+      "incomplete": "Enter a name and a valid price, and assign participants to each item.",
+      "invalidTotal": "Enter a valid positive receipt total.",
+      "negativeShare": "A participant’s discount exceeds their assigned charges. Review the assignments."
+    },
+    "ScanError": {
+      "title": "Couldn’t scan the receipt",
+      "description": "Your photo is attached. Retry the scan, enter the items yourself, or continue to the expense form."
     },
     "unknown": "Unknown",
     "TooBigToast": {

@@ -45,6 +45,7 @@ import {
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { useActiveUser, useCurrencyRate } from '@/lib/hooks'
 import { randomId } from '@/lib/random'
+import { parseReceiptShares } from '@/lib/receipt-split'
 import {
   EXPENSE_NOTES_MAX,
   ExpenseFormInput,
@@ -213,6 +214,15 @@ export function ExpenseForm({
   }
   const defaultSplittingOptions = getDefaultSplittingOptions(group)
   const groupCurrency = getCurrencyFromGroup(group)
+  const prefilledAmount = Number(searchParams.get('amount')) || 0
+  const receiptShares =
+    isCreate && !isRepayment && searchParams.has('imageUrl')
+      ? parseReceiptShares(
+          searchParams.getAll('receiptShare'),
+          group.participants.map(({ id }) => id),
+          amountAsMinorUnits(prefilledAmount, groupCurrency),
+        )
+      : null
   const form = useForm<ExpenseFormInput, any, ExpenseFormValues>({
     resolver: zodResolver(expenseFormSchema),
     defaultValues: expense
@@ -284,18 +294,24 @@ export function ExpenseForm({
             expenseDate: searchParams.get('date')
               ? new Date(searchParams.get('date') as string)
               : getTodayForDateInput(),
-            amount: Number(searchParams.get('amount')) || 0,
+            amount: prefilledAmount,
             originalCurrency: group.currencyCode ?? undefined,
             originalAmount: undefined,
             conversionRate: undefined,
             category: searchParams.get('categoryId')
               ? Number(searchParams.get('categoryId'))
               : 0, // category with Id 0 is General
-            // paid for all, split evenly
-            paidFor: defaultSplittingOptions.paidFor,
+            paidFor: receiptShares
+              ? Array.from(receiptShares, ([participant, shares]) => ({
+                  participant,
+                  shares: formatAmountAsDecimal(shares, groupCurrency),
+                }))
+              : defaultSplittingOptions.paidFor,
             paidBy: getSelectedPayer(),
             isReimbursement: false,
-            splitMode: defaultSplittingOptions.splitMode,
+            splitMode: receiptShares
+              ? 'BY_AMOUNT'
+              : defaultSplittingOptions.splitMode,
             saveDefaultSplittingOptions: false,
             documents: searchParams.get('imageUrl')
               ? [
@@ -1473,6 +1489,7 @@ export function ExpenseForm({
                 name="documents"
                 render={({ field }) => (
                   <ExpenseDocumentsInput
+                    groupId={group.id}
                     documents={field.value ?? []}
                     updateDocuments={field.onChange}
                     onDocumentAttached={() =>

@@ -23,26 +23,66 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@/components/ui/drawer'
+import { Input } from '@/components/ui/input'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
 import { useAnalytics } from '@/lib/analytics/context'
+import type { Currency } from '@/lib/currency'
+import { MAX_DOCUMENT_BYTES } from '@/lib/expense-document-url'
 import { useMediaQuery } from '@/lib/hooks'
+import { randomId } from '@/lib/random'
 import {
+  MAX_RECEIPT_AMOUNT,
+  MAX_RECEIPT_ITEMS,
+  MAX_RECEIPT_MINOR_UNITS,
+  splitReceiptItems,
+} from '@/lib/receipt-split'
+import { uploadExpenseDocument } from '@/lib/upload-expense-document'
+import {
+  amountAsDecimal,
+  amountAsMinorUnits,
   formatCurrency,
   formatDate,
   formatFileSize,
   getCurrencyFromGroup,
 } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ChevronRight, FileQuestion, Loader2, Receipt } from 'lucide-react'
+import {
+  ChevronRight,
+  FileQuestion,
+  Loader2,
+  Plus,
+  Receipt,
+  Trash2,
+} from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { getImageData, usePresignedUpload } from 'next-s3-upload'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { PropsWithChildren, ReactNode, useState } from 'react'
+import { PropsWithChildren, ReactNode, useRef, useState } from 'react'
 import { useCurrentGroup } from '../current-group-context'
 
-const MAX_FILE_SIZE = 5 * 1024 ** 2
+type ReceiptDocument = Awaited<ReturnType<typeof uploadExpenseDocument>>
+type ReceiptItem = {
+  id: string
+  name: string
+  price: string
+  participants: string[]
+}
+
+function newReceiptItem(name = '', price = ''): ReceiptItem {
+  return { id: randomId(), name, price, participants: [] }
+}
+
+function readPrice(price: string, currency: Currency) {
+  const value = price.trim().replace(',', '.')
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null
+  const amount = Number(value)
+  const units = amountAsMinorUnits(amount, currency)
+  return Math.abs(amount) <= MAX_RECEIPT_AMOUNT &&
+    Math.abs(units) <= MAX_RECEIPT_MINOR_UNITS
+    ? units
+    : null
+}
 
 export function CreateFromReceiptButton() {
   const t = useTranslations('CreateFromReceipt')
@@ -87,20 +127,48 @@ function ReceiptDialogContent() {
   const locale = useLocale()
   const t = useTranslations('CreateFromReceipt')
   const [pending, setPending] = useState(false)
-  const { uploadToS3, FileInput, openFileDialog } = usePresignedUpload()
+  const fileInput = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
   const router = useRouter()
-  const [receiptInfo, setReceiptInfo] = useState<
-    | null
-    | (ReceiptExtractedInfo & { url: string; width?: number; height?: number })
-  >(null)
+  const [document, setDocument] = useState<ReceiptDocument | null>(null)
+  const [receiptInfo, setReceiptInfo] = useState<ReceiptExtractedInfo | null>(
+    null,
+  )
+  const [items, setItems] = useState<ReceiptItem[]>([])
+  const [receiptTotal, setReceiptTotal] = useState('')
+
+  const scan = async (upload: ReceiptDocument) => {
+    try {
+      setPending(true)
+      const extracted = await extractExpenseInformationFromImage(
+        groupId,
+        upload.url,
+      )
+      setReceiptInfo(extracted)
+      setReceiptTotal(extracted.amount?.toString() ?? '')
+      setItems(
+        extracted.items.map(({ name, amount }) =>
+          newReceiptItem(name, amount.toString()),
+        ),
+      )
+    } catch (error) {
+      console.error(error)
+      toast({
+        title: t('ScanError.title'),
+        description: t('ScanError.description'),
+        variant: 'destructive',
+      })
+    } finally {
+      setPending(false)
+    }
+  }
 
   const handleFileChange = async (file: File) => {
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size > MAX_DOCUMENT_BYTES) {
       toast({
         title: t('TooBigToast.title'),
         description: t('TooBigToast.description', {
-          maxSize: formatFileSize(MAX_FILE_SIZE, locale),
+          maxSize: formatFileSize(MAX_DOCUMENT_BYTES, locale),
           size: formatFileSize(file.size, locale),
         }),
         variant: 'destructive',
@@ -108,40 +176,78 @@ function ReceiptDialogContent() {
       return
     }
 
-    const upload = async () => {
-      sendEvent(
-        { event: 'expense: scan receipt', props: {} },
-        `/groups/${groupId}/expenses`,
-      )
-      try {
-        setPending(true)
-        console.log('Uploading image…')
-        let { url } = await uploadToS3(file)
-        console.log('Extracting information from receipt…')
-        const { amount, categoryId, date, title } =
-          await extractExpenseInformationFromImage(url)
-        const { width, height } = await getImageData(file)
-        setReceiptInfo({ amount, categoryId, date, title, url, width, height })
-      } catch (err) {
-        console.error(err)
-        toast({
-          title: t('ErrorToast.title'),
-          description: t('ErrorToast.description'),
-          variant: 'destructive',
-          action: (
-            <ToastAction
-              altText={t('ErrorToast.retry')}
-              onClick={() => upload()}
-            >
-              {t('ErrorToast.retry')}
-            </ToastAction>
-          ),
-        })
-      } finally {
-        setPending(false)
-      }
+    sendEvent(
+      { event: 'expense: scan receipt', props: {} },
+      `/groups/${groupId}/expenses`,
+    )
+    try {
+      setPending(true)
+      const upload = await uploadExpenseDocument(groupId, file)
+      setDocument(upload)
+      setReceiptInfo(null)
+      setItems([])
+      setReceiptTotal('')
+      await scan(upload)
+    } catch (error) {
+      console.error(error)
+      toast({
+        title: t('ErrorToast.title'),
+        description: t('ErrorToast.description'),
+        variant: 'destructive',
+        action: (
+          <ToastAction
+            altText={t('ErrorToast.retry')}
+            onClick={() => handleFileChange(file)}
+          >
+            {t('ErrorToast.retry')}
+          </ToastAction>
+        ),
+      })
+    } finally {
+      setPending(false)
     }
-    upload()
+  }
+
+  if (!group) return null
+
+  const currency = getCurrencyFromGroup(group)
+  const pricedItems = items.map((item) => ({
+    ...item,
+    amount: readPrice(item.price, currency),
+  }))
+  const validPrices = pricedItems.every(({ amount }) => amount !== null)
+  const itemTotal = pricedItems.reduce(
+    (sum, { amount }) => sum + (amount ?? 0),
+    0,
+  )
+  const enteredTotal = readPrice(receiptTotal, currency)
+  const total = enteredTotal ?? itemTotal
+  const totals = splitReceiptItems(
+    pricedItems.map(({ participants, amount }) => ({
+      participants,
+      amount: amount ?? 0,
+    })),
+  )
+  const allocations = Array.from(totals).filter(([, amount]) => amount > 0)
+  const invalidTotal =
+    (receiptTotal.trim() !== '' && enteredTotal === null) ||
+    total <= 0 ||
+    total > MAX_RECEIPT_MINOR_UNITS
+  const totalMismatch = enteredTotal !== null && enteredTotal !== itemTotal
+  const incompleteItems =
+    !validPrices ||
+    items.some(({ name, participants }) => !name.trim() || !participants.length)
+  const negativeShare = Array.from(totals.values()).some((amount) => amount < 0)
+  const invalidSplit =
+    invalidTotal || totalMismatch || incompleteItems || negativeShare
+
+  const updateItem = (
+    id: string,
+    update: (item: ReceiptItem) => ReceiptItem,
+  ) => {
+    setItems((previous) =>
+      previous.map((item) => (item.id === id ? update(item) : item)),
+    )
   }
 
   const receiptInfoCategory =
@@ -150,124 +256,289 @@ function ReceiptDialogContent() {
     null
 
   return (
-    <div className="prose prose-sm dark:prose-invert">
-      <p>{t('Dialog.body')}</p>
-      <div>
-        <FileInput onChange={handleFileChange} accept="image/jpeg,image/png" />
-        <div className="grid gap-x-4 gap-y-2 grid-cols-3">
-          <Button
-            variant="secondary"
-            className="row-span-3 w-full h-full relative"
-            title="Create expense from receipt"
-            onClick={openFileDialog}
-            disabled={pending}
-          >
-            {pending ? (
-              <Loader2 className="w-8 h-8 animate-spin" />
-            ) : receiptInfo ? (
-              <div className="absolute top-2 left-2 bottom-2 right-2">
-                <Image
-                  src={receiptInfo.url}
-                  width={receiptInfo.width}
-                  height={receiptInfo.height}
-                  className="w-full h-full m-0 object-contain drop-shadow-lg"
-                  alt="Scanned receipt"
-                />
-              </div>
+    <div className="space-y-4 text-sm">
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void handleFileChange(file)
+        }}
+      />
+      <div className="grid gap-x-4 gap-y-2 grid-cols-3">
+        <Button
+          variant="secondary"
+          className="row-span-3 w-full h-full min-h-28 relative"
+          aria-label={t('Dialog.selectImage')}
+          onClick={() => fileInput.current?.click()}
+          disabled={pending}
+        >
+          {pending ? (
+            <Loader2 className="w-8 h-8 animate-spin" />
+          ) : document ? (
+            <Image
+              src={document.url}
+              width={document.width}
+              height={document.height}
+              unoptimized
+              className="absolute inset-2 w-[calc(100%-1rem)] h-[calc(100%-1rem)] object-contain"
+              alt=""
+            />
+          ) : (
+            <span className="whitespace-normal text-xs sm:text-sm text-muted-foreground">
+              {t('Dialog.selectImage')}
+            </span>
+          )}
+        </Button>
+        <div className="col-span-2">
+          <strong>{t('Dialog.titleLabel')}</strong>
+          <div>{receiptInfo ? (receiptInfo.title ?? <Unknown />) : '…'}</div>
+        </div>
+        <div className="col-span-2">
+          <strong>{t('Dialog.categoryLabel')}</strong>
+          <div>
+            {receiptInfo ? (
+              receiptInfoCategory ? (
+                <div className="flex items-center">
+                  <CategoryIcon
+                    category={receiptInfoCategory}
+                    className="inline w-4 h-4 mr-2"
+                  />
+                  <span className="mr-1">{receiptInfoCategory.grouping}</span>
+                  <ChevronRight className="inline w-3 h-3 mr-1" />
+                  <span>{receiptInfoCategory.name}</span>
+                </div>
+              ) : (
+                <Unknown />
+              )
             ) : (
-              <span className="text-xs sm:text-sm text-muted-foreground">
-                {t('Dialog.selectImage')}
-              </span>
+              ''
             )}
-          </Button>
-          <div className="col-span-2">
-            <strong>{t('Dialog.titleLabel')}</strong>
-            <div>{receiptInfo ? (receiptInfo.title ?? <Unknown />) : '…'}</div>
           </div>
-          <div className="col-span-2">
-            <strong>{t('Dialog.categoryLabel')}</strong>
-            <div>
-              {receiptInfo ? (
-                receiptInfoCategory ? (
-                  <div className="flex items-center">
-                    <CategoryIcon
-                      category={receiptInfoCategory}
-                      className="inline w-4 h-4 mr-2"
-                    />
-                    <span className="mr-1">{receiptInfoCategory.grouping}</span>
-                    <ChevronRight className="inline w-3 h-3 mr-1" />
-                    <span>{receiptInfoCategory.name}</span>
-                  </div>
-                ) : (
-                  <Unknown />
-                )
-              ) : (
-                ''
-              )}
-            </div>
-          </div>
+        </div>
+        <label>
+          <strong>{t('Dialog.amountLabel')}</strong>
+          <Input
+            inputMode="decimal"
+            value={receiptTotal}
+            placeholder={currency.symbol}
+            disabled={!document || pending}
+            onChange={(event) => setReceiptTotal(event.target.value)}
+          />
+          {receiptTotal.trim() !== '' && invalidTotal && (
+            <small className="text-destructive">
+              {t('Items.invalidTotal')}
+            </small>
+          )}
+        </label>
+        <div>
+          <strong>{t('Dialog.dateLabel')}</strong>
           <div>
-            <strong>{t('Dialog.amountLabel')}</strong>
-            <div>
-              {receiptInfo && group ? (
-                receiptInfo.amount ? (
-                  <>
-                    {formatCurrency(
-                      getCurrencyFromGroup(group),
-                      receiptInfo.amount,
-                      locale,
-                      true,
-                    )}
-                  </>
-                ) : (
-                  <Unknown />
+            {receiptInfo ? (
+              receiptInfo.date ? (
+                formatDate(
+                  new Date(`${receiptInfo?.date}T12:00:00.000Z`),
+                  locale,
+                  { dateStyle: 'medium' },
                 )
               ) : (
-                '…'
-              )}
-            </div>
-          </div>
-          <div>
-            <strong>{t('Dialog.dateLabel')}</strong>
-            <div>
-              {receiptInfo ? (
-                receiptInfo.date ? (
-                  formatDate(
-                    new Date(`${receiptInfo?.date}T12:00:00.000Z`),
-                    locale,
-                    { dateStyle: 'medium' },
-                  )
-                ) : (
-                  <Unknown />
-                )
-              ) : (
-                '…'
-              )}
-            </div>
+                <Unknown />
+              )
+            ) : (
+              '…'
+            )}
           </div>
         </div>
       </div>
-      <p>{t('Dialog.editNext')}</p>
+      {document && !receiptInfo && !pending && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => scan(document)}
+        >
+          {t('Items.retryScan')}
+        </Button>
+      )}
+      {document && (
+        <fieldset disabled={pending} className="space-y-3">
+          <legend className="font-semibold">{t('Items.title')}</legend>
+          <p className="text-muted-foreground">
+            {t('Items.description', {
+              currency: currency.code || currency.symbol,
+            })}
+          </p>
+          {items.map((item, index) => (
+            <div key={item.id} className="space-y-2 rounded-md border p-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
+                <label className="min-w-0">
+                  {t('Items.product', { number: index + 1 })}
+                  <Input
+                    value={item.name}
+                    maxLength={200}
+                    onChange={(event) => {
+                      const name = event.target.value
+                      updateItem(item.id, (line) => ({ ...line, name }))
+                    }}
+                  />
+                </label>
+                <label>
+                  {t('Items.price')}
+                  <Input
+                    inputMode="decimal"
+                    value={item.price}
+                    onChange={(event) => {
+                      const price = event.target.value
+                      updateItem(item.id, (line) => ({ ...line, price }))
+                    }}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="self-end"
+                  aria-label={t('Items.remove', { number: index + 1 })}
+                  onClick={() =>
+                    setItems((previous) =>
+                      previous.filter(({ id }) => id !== item.id),
+                    )
+                  }
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer break-words">
+                  {item.participants.length
+                    ? group.participants
+                        .filter(({ id }) => item.participants.includes(id))
+                        .map(({ name }) => name)
+                        .join(', ')
+                    : t('Items.assign')}
+                </summary>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {group.participants.map(({ id, name }) => (
+                    <label
+                      className="flex items-start gap-2 break-all"
+                      key={id}
+                    >
+                      <input
+                        className="mt-1"
+                        type="checkbox"
+                        checked={item.participants.includes(id)}
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          updateItem(item.id, (line) => ({
+                            ...line,
+                            participants: checked
+                              ? [...line.participants, id]
+                              : line.participants.filter(
+                                  (participant) => participant !== id,
+                                ),
+                          }))
+                        }}
+                      />
+                      {name}
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </div>
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending || items.length >= MAX_RECEIPT_ITEMS}
+            onClick={() =>
+              setItems((previous) => [...previous, newReceiptItem()])
+            }
+          >
+            <Plus className="mr-2 size-4" />
+            {t('Items.add')}
+          </Button>
+          {items.length > 0 && (
+            <div aria-live="polite" className="space-y-1">
+              {validPrices && (
+                <p>
+                  {t('Items.total', {
+                    amount: formatCurrency(currency, itemTotal, locale),
+                  })}
+                </p>
+              )}
+              {validPrices && totalMismatch && (
+                <p className="text-destructive">{t('Items.mismatch')}</p>
+              )}
+              {incompleteItems && (
+                <p className="text-muted-foreground">{t('Items.incomplete')}</p>
+              )}
+              {receiptTotal.trim() === '' && invalidTotal && (
+                <p className="text-destructive">{t('Items.invalidTotal')}</p>
+              )}
+              {negativeShare && (
+                <p className="text-destructive">{t('Items.negativeShare')}</p>
+              )}
+              {!invalidSplit && (
+                <ul className="space-y-1">
+                  {group.participants
+                    .filter(({ id }) => (totals.get(id) ?? 0) > 0)
+                    .map(({ id, name }) => (
+                      <li key={id} className="flex justify-between gap-2">
+                        <span>{name}</span>
+                        <span>
+                          {formatCurrency(
+                            currency,
+                            totals.get(id) ?? 0,
+                            locale,
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </fieldset>
+      )}
+      <p className="text-muted-foreground">{t('Dialog.editNext')}</p>
       <div className="text-center">
         <Button
-          disabled={pending || !receiptInfo}
+          disabled={
+            pending ||
+            !document ||
+            (items.length > 0
+              ? invalidSplit
+              : receiptTotal.trim() !== '' && invalidTotal)
+          }
           onClick={() => {
-            if (!receiptInfo || !group) return
+            if (!document) return
             sendEvent(
               { event: 'expense: create from receipt', props: {} },
               `/groups/${groupId}/expenses`,
             )
-            router.push(
-              `/groups/${group.id}/expenses/create?amount=${
-                receiptInfo.amount
-              }&categoryId=${receiptInfo.categoryId}&date=${
-                receiptInfo.date
-              }&title=${encodeURIComponent(
-                receiptInfo.title ?? '',
-              )}&imageUrl=${encodeURIComponent(receiptInfo.url)}&imageWidth=${
-                receiptInfo.width
-              }&imageHeight=${receiptInfo.height}`,
-            )
+
+            const params = new URLSearchParams({
+              imageUrl: document.url,
+              imageWidth: String(document.width),
+              imageHeight: String(document.height),
+            })
+            if (receiptInfo?.title) params.set('title', receiptInfo.title)
+            if (receiptInfo?.date) params.set('date', receiptInfo.date)
+            if (receiptInfo?.categoryId)
+              params.set('categoryId', receiptInfo.categoryId)
+            if (items.length || enteredTotal !== null) {
+              params.set('amount', String(amountAsDecimal(total, currency)))
+            }
+            if (items.length) {
+              for (const [id, amount] of allocations) {
+                params.append('receiptShare', `${id}:${amount}`)
+              }
+            }
+            router.push(`/groups/${group.id}/expenses/create?${params}`)
           }}
         >
           {t('Dialog.continue')}
@@ -300,7 +571,7 @@ function CreateFromReceiptDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">{title}</DialogTitle>
           <DialogDescription className="text-left">
@@ -333,7 +604,12 @@ function CreateFromReceiptDrawer({
             {description}
           </DrawerDescription>
         </DrawerHeader>
-        <div className="px-4 pb-4">{children}</div>
+        <div
+          data-vaul-no-drag
+          className="max-h-[75dvh] overflow-y-auto px-4 pb-4"
+        >
+          {children}
+        </div>
       </DrawerContent>
     </Drawer>
   )

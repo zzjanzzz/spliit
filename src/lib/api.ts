@@ -4,6 +4,7 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -33,6 +34,18 @@ export async function createGroup(groupFormValues: GroupFormValues) {
   })
 }
 
+function validateDocumentGroups(
+  documents: ExpenseFormValues['documents'],
+  groupId: string,
+) {
+  for (const { url } of documents) {
+    const localDocument = parseDocumentUrl(url)
+    if (localDocument && localDocument.groupId !== groupId) {
+      throw new Error('Document belongs to another group')
+    }
+  }
+}
+
 export async function createExpense(
   expenseFormValues: ExpenseFormValues,
   groupId: string,
@@ -52,6 +65,8 @@ export async function createExpense(
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
   }
+
+  validateDocumentGroups(expenseFormValues.documents, groupId)
 
   await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
     participantId,
@@ -228,6 +243,8 @@ export async function updateExpense(
       throw new Error(`Invalid participant ID: ${participant}`)
   }
 
+  validateDocumentGroups(expenseFormValues.documents, groupId)
+
   await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
     participantId,
     expenseId,
@@ -336,7 +353,7 @@ export async function updateExpense(
       documents: {
         connectOrCreate: expenseFormValues.documents.map((doc) => ({
           create: doc,
-          where: { id: doc.id },
+          where: { id: doc.id, expenseId },
         })),
         deleteMany: existingExpense.documents
           .filter(

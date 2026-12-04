@@ -2,104 +2,96 @@
 
 import { getCategories } from '@/lib/api'
 import { env } from '@/lib/env'
+import { readDocumentImage } from '@/lib/expense-document-storage'
+import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
-import { getOpenAIClient } from '@/lib/openai'
-import { isAllowedUploadUrl } from '@/lib/uploaded-image-url'
+import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import { formatCategoryForAIPrompt } from '@/lib/utils'
 import { z } from 'zod'
 
-// The model is contractually bound to this shape by `strict: true` below, but
-// the response is still parsed rather than trusted: a self-hosted or older
-// endpoint may ignore the schema.
 const receiptResponseSchema = z.object({
-  amount: z.number(),
-  categoryId: z.string(),
-  date: z.string(),
-  title: z.string(),
+  amount: z.number().positive().max(MAX_RECEIPT_AMOUNT).nullable(),
+  categoryId: z.string().nullable(),
+  date: z.iso.date().nullable(),
+  title: z.string().trim().min(2).max(200).nullable(),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        amount: z.number().min(-MAX_RECEIPT_AMOUNT).max(MAX_RECEIPT_AMOUNT),
+      }),
+    )
+    .max(MAX_RECEIPT_ITEMS),
 })
 
-export async function extractExpenseInformationFromImage(imageUrl: string) {
-  'use server'
+const ollamaResponseSchema = z.object({
+  message: z.object({ content: z.string() }),
+})
 
-  // Enforce the feature flag server-side: the UI gate only hides the button, it
-  // does not prevent the action endpoint from being invoked directly.
+export async function extractExpenseInformationFromImage(
+  groupId: string,
+  imageUrl: string,
+) {
   const { enableReceiptExtract } = await getRuntimeFeatureFlags()
-  if (!enableReceiptExtract) {
-    throw new Error('Receipt extraction is not enabled.')
+  if (
+    !enableReceiptExtract ||
+    !env.OLLAMA_BASE_URL ||
+    !env.OLLAMA_RECEIPT_MODEL
+  ) {
+    throw new Error('Receipt extraction is not configured.')
   }
 
-  // Only extract from images the app itself uploaded. Without this, an arbitrary
-  // caller-supplied URL is forwarded to the model, enabling SSRF-via-OpenAI and
-  // unbounded API spend.
-  if (!isAllowedUploadUrl(imageUrl)) {
-    throw new Error('Invalid image URL.')
+  const document = parseDocumentUrl(imageUrl)
+  if (!document || document.groupId !== groupId) {
+    throw new Error('Invalid receipt image.')
   }
 
-  const categories = await getCategories()
-  const openai = getOpenAIClient()
-
-  const completion = await openai.chat.completions.create({
-    model: env.OPENAI_MODEL_RECEIPT_EXTRACT,
-    response_format: {
-      type: 'json_schema',
-      json_schema: {
-        name: 'receipt_response',
-        strict: true,
-        schema: {
-          type: 'object',
-          properties: {
-            amount: { type: 'number' },
-            categoryId: { type: 'string' },
-            date: { type: 'string' },
-            title: { type: 'string' },
-          },
-          required: ['amount', 'categoryId', 'date', 'title'],
-          additionalProperties: false,
-        },
-      },
+  const [image, categories] = await Promise.all([
+    readDocumentImage(document.groupId, document.id),
+    getCategories(),
+  ])
+  const baseUrl = env.OLLAMA_BASE_URL.replace(/\/+$/, '')
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(env.OLLAMA_API_KEY && {
+        Authorization: `Bearer ${env.OLLAMA_API_KEY}`,
+      }),
     },
-    messages: [
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: `
-              This image contains a receipt.
-              Read the total amount and store it as a non-formatted number without any other text or currency.
-              Then guess the category for this receipt among the following categories and store its ID: ${categories.map(
-                (category) => formatCategoryForAIPrompt(category),
-              )}.
-              Guess the expense’s date and store it as yyyy-mm-dd.
-              Guess a title for the expense.`,
-          },
-        ],
-      },
-      {
-        role: 'user',
-        content: [{ type: 'image_url', image_url: { url: imageUrl } }],
-      },
-    ],
+    body: JSON.stringify({
+      model: env.OLLAMA_RECEIPT_MODEL,
+      stream: false,
+      format: z.toJSONSchema(receiptResponseSchema),
+      options: { temperature: 0 },
+      messages: [
+        {
+          role: 'user',
+          content: `Transcribe the purchased products and their line totals from this receipt.
+Use one item per printed product line, with the full price for its quantity and no currency symbol.
+Include separately charged taxes, fees, and discounts when they affect the total. Use negative amounts for discounts.
+Skip subtotals, payment amounts, and change. Do not invent unreadable items.
+Return the final receipt total as amount, a short expense title, the date as YYYY-MM-DD,
+and a category ID from this list: ${categories.map(formatCategoryForAIPrompt).join(', ')}.
+Use null for unknown receipt fields and an empty array when no items are readable.`,
+          images: [image.toString('base64')],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(120_000),
+    redirect: 'error',
+    cache: 'no-store',
   })
+  if (!response.ok)
+    throw new Error(`Ollama request failed (${response.status}).`)
 
-  const messageContent = completion.choices.at(0)?.message.content
-  const parsed = (() => {
-    if (!messageContent) return null
-    try {
-      return receiptResponseSchema.parse(JSON.parse(messageContent))
-    } catch {
-      // Malformed or schema-violating output: report "nothing extracted"
-      // rather than passing junk on to the expense form.
-      return null
-    }
-  })()
-
-  const amount = Number(parsed?.amount)
+  const { message } = ollamaResponseSchema.parse(await response.json())
+  const receipt = receiptResponseSchema.parse(JSON.parse(message.content))
   return {
-    amount: Number.isFinite(amount) ? amount : null,
-    categoryId: parsed?.categoryId ?? null,
-    date: parsed?.date ?? null,
-    title: parsed?.title ?? null,
+    ...receipt,
+    categoryId: categories.some(({ id }) => String(id) === receipt.categoryId)
+      ? receipt.categoryId
+      : null,
   }
 }
 

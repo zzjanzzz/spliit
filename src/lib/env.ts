@@ -72,11 +72,10 @@ const envSchema = z
       z.string().trim().optional(),
     ),
     NEXT_PUBLIC_DEFAULT_CURRENCY_CODE: z.string().optional(),
-    S3_UPLOAD_KEY: z.string().optional(),
-    S3_UPLOAD_SECRET: z.string().optional(),
-    S3_UPLOAD_BUCKET: z.string().optional(),
-    S3_UPLOAD_REGION: z.string().optional(),
-    S3_UPLOAD_ENDPOINT: z.string().optional(),
+    EXPENSE_DOCUMENTS_DIR: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.string().trim().default('expense-documents'),
+    ),
     // Lets users delete a group, after a grace period. Requires CRON_SECRET, as
     // groups are only purged by a scheduled call to /api/cron.
     ENABLE_GROUP_DELETION: z.preprocess(
@@ -116,13 +115,23 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().url().optional(),
     ),
-    // The models each feature uses. Both default to what the code used before
-    // they were configurable; a provider set through OPENAI_BASE_URL will
-    // almost certainly need different names.
-    OPENAI_MODEL_RECEIPT_EXTRACT: z.preprocess(
+    OLLAMA_BASE_URL: z.preprocess(
       interpretBlankEnvVarAsUndefined,
-      z.string().trim().default('gpt-5-nano'),
+      z
+        .url({ protocol: /^https?$/ })
+        .refine((value) => {
+          const url = URL.parse(value)
+          return (
+            !!url && !url.username && !url.password && !url.search && !url.hash
+          )
+        }, 'Use an Ollama base URL without credentials, query, or fragment')
+        .optional(),
     ),
+    OLLAMA_RECEIPT_MODEL: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.string().trim().optional(),
+    ),
+    OLLAMA_API_KEY: z.string().trim().optional(),
     OPENAI_MODEL_CATEGORY_EXTRACT: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.string().trim().default('gpt-5-nano'),
@@ -172,26 +181,10 @@ const envSchema = z
   .superRefine((env, ctx) => {
     // Either spelling enables the feature, so either has to satisfy the
     // dependency checks below.
-    const enableExpenseDocuments =
-      env.ENABLE_EXPENSE_DOCUMENTS || env.NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS
     const enableReceiptExtract =
       env.ENABLE_RECEIPT_EXTRACT || env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT
     const enableCategoryExtract =
       env.ENABLE_CATEGORY_EXTRACT || env.NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT
-    if (
-      enableExpenseDocuments &&
-      // S3_UPLOAD_ENDPOINT is fully optional as it will only be used for providers other than AWS
-      (!env.S3_UPLOAD_BUCKET ||
-        !env.S3_UPLOAD_KEY ||
-        !env.S3_UPLOAD_REGION ||
-        !env.S3_UPLOAD_SECRET)
-    ) {
-      ctx.addIssue({
-        code: ZodIssueCode.custom,
-        message:
-          'If ENABLE_EXPENSE_DOCUMENTS is set, then S3_* must be set too',
-      })
-    }
     if (env.ENABLE_GROUP_DELETION && !env.CRON_SECRET) {
       ctx.addIssue({
         code: ZodIssueCode.custom,
@@ -200,13 +193,19 @@ const envSchema = z
       })
     }
     if (
-      (enableReceiptExtract || enableCategoryExtract) &&
-      !env.OPENAI_API_KEY
+      enableReceiptExtract &&
+      (!env.OLLAMA_BASE_URL || !env.OLLAMA_RECEIPT_MODEL)
     ) {
       ctx.addIssue({
         code: ZodIssueCode.custom,
         message:
-          'If ENABLE_RECEIPT_EXTRACT or ENABLE_CATEGORY_EXTRACT is set, then OPENAI_API_KEY must be set too',
+          'Receipt scanning requires OLLAMA_BASE_URL and OLLAMA_RECEIPT_MODEL',
+      })
+    }
+    if (enableCategoryExtract && !env.OPENAI_API_KEY) {
+      ctx.addIssue({
+        code: ZodIssueCode.custom,
+        message: 'Category extraction requires OPENAI_API_KEY',
       })
     }
     if (env.ANALYTICS_PROVIDER.includes('plausible') && !env.PLAUSIBLE_DOMAIN) {

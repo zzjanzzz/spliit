@@ -1,4 +1,5 @@
 import { RecurrenceRule, SplitMode } from '@/generated/prisma/browser'
+import { parseDocumentUrl } from '@/lib/expense-document-url'
 import Decimal from 'decimal.js'
 import * as z from 'zod'
 
@@ -141,7 +142,14 @@ export const expenseFormSchema = z
       .array(
         z.object({
           id: z.string().max(64),
-          url: z.string().url().max(2000),
+          url: z
+            .string()
+            .max(2000)
+            .refine(
+              (url) =>
+                !!parseDocumentUrl(url) ||
+                z.url({ protocol: /^https?$/ }).safeParse(url).success,
+            ),
           width: z.number().int().min(1),
           height: z.number().int().min(1),
         }),

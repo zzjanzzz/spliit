@@ -39,6 +39,7 @@ next-env.d.ts
 
 # db
 postgres-data
+/expense-documents/
 
 # prisma generated client (regenerated via `prisma generate`)
 /src/generated

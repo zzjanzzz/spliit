@@ -1,133 +1,93 @@
+/** @jest-environment node */
+import { readDocumentImage } from '@/lib/expense-document-storage'
 import { extractExpenseInformationFromImage } from './create-from-receipt-button-actions'
 
-// See the note in src/components/expense-form-actions.test.ts on why this is a
-// `var` reached through an arrow.
-var mockCreate = jest.fn()
-
-jest.mock('openai', () => ({
-  __esModule: true,
-  default: class {
-    chat = {
-      completions: { create: (...args: unknown[]) => mockCreate(...args) },
-    }
-  },
-}))
 jest.mock('../../../../lib/env', () => ({
   env: {
-    OPENAI_API_KEY: 'sk-test',
-    OPENAI_BASE_URL: undefined,
-    OPENAI_MODEL_RECEIPT_EXTRACT: 'test-vision-model',
+    OLLAMA_BASE_URL: 'https://ollama.test/',
+    OLLAMA_RECEIPT_MODEL: 'test-vision-model',
   },
 }))
 jest.mock('../../../../lib/featureFlags', () => ({
   getRuntimeFeatureFlags: async () => ({ enableReceiptExtract: true }),
 }))
 jest.mock('../../../../lib/api', () => ({
-  getCategories: async () => [
-    { id: 0, grouping: 'General', name: 'General' },
-    { id: 4, grouping: 'Transport', name: 'Taxi' },
+  getCategories: async () => [{ id: 4, grouping: 'Food', name: 'Groceries' }],
+}))
+jest.mock('../../../../lib/expense-document-storage', () => ({
+  readDocumentImage: jest.fn(),
+}))
+
+const ID = 'd842fec0-6c8c-498d-a094-b7d726c62ea5'
+const GROUP = 'test-group'
+const IMAGE = `/api/expense-documents/${GROUP}/${ID}`
+const RECEIPT = {
+  amount: 4.25,
+  categoryId: '4',
+  date: '2026-03-01',
+  title: 'Lunch, drinks and tip',
+  items: [
+    { name: 'Sandwich', amount: 3 },
+    { name: 'Coffee', amount: 1.5 },
+    { name: 'Discount', amount: -0.25 },
   ],
-}))
-jest.mock('../../../../lib/uploaded-image-url', () => ({
-  isAllowedUploadUrl: (url: string) => url.startsWith('https://uploads.test/'),
-}))
-
-const IMAGE = 'https://uploads.test/receipt.jpg'
-
-function respondWith(content: string | null) {
-  mockCreate.mockResolvedValue({ choices: [{ message: { content } }] })
-}
-
-const NOTHING_EXTRACTED = {
-  amount: null,
-  categoryId: null,
-  date: null,
-  title: null,
 }
 
 describe('extractExpenseInformationFromImage', () => {
-  beforeEach(() => mockCreate.mockReset())
+  const mockFetch = jest.fn<
+    ReturnType<typeof fetch>,
+    Parameters<typeof fetch>
+  >()
 
-  it('returns every field the model read off the receipt', async () => {
-    respondWith(
-      JSON.stringify({
-        amount: 42.5,
-        categoryId: '4',
-        date: '2026-03-01',
-        title: 'Dinner',
-      }),
+  beforeEach(() => {
+    mockFetch.mockReset()
+    jest.spyOn(globalThis, 'fetch').mockImplementation(mockFetch)
+    jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
+  })
+
+  afterEach(() => jest.restoreAllMocks())
+
+  it('sends locally stored bytes and a structured-output schema to Ollama', async () => {
+    mockFetch.mockResolvedValue(
+      Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
     )
-    expect(await extractExpenseInformationFromImage(IMAGE)).toEqual({
-      amount: 42.5,
-      categoryId: '4',
-      date: '2026-03-01',
-      title: 'Dinner',
+
+    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+      RECEIPT,
+    )
+    expect(readDocumentImage).toHaveBeenCalledWith(GROUP, ID)
+    const [url, options] = mockFetch.mock.calls[0]
+    expect(url).toBe('https://ollama.test/api/chat')
+    const body = JSON.parse(String(options?.body))
+    expect(body).toMatchObject({
+      model: 'test-vision-model',
+      stream: false,
+      format: { properties: { items: { type: 'array' } } },
+      messages: [{ images: [Buffer.from('image').toString('base64')] }],
     })
   })
 
-  it('keeps a title containing a comma intact', async () => {
-    respondWith(
-      JSON.stringify({
-        amount: 42.5,
-        categoryId: '4',
-        date: '2026-03-01',
-        title: 'Dinner, drinks and tip',
-      }),
+  it.each([
+    { ...RECEIPT, items: [{ name: 'Coffee', amount: '1.50' }] },
+    { ...RECEIPT, date: '2026-02-31' },
+    { ...RECEIPT, items: null },
+  ])('rejects invalid structured output', async (receipt) => {
+    mockFetch.mockResolvedValue(
+      Response.json({ message: { content: JSON.stringify(receipt) } }),
     )
-    const info = await extractExpenseInformationFromImage(IMAGE)
-    expect(info.title).toBe('Dinner, drinks and tip')
-    expect(info.amount).toBe(42.5)
-  })
-
-  it('asks for a strict JSON schema, and for the configured model', async () => {
-    respondWith(
-      JSON.stringify({
-        amount: 1,
-        categoryId: '0',
-        date: '2026-03-01',
-        title: 'x',
-      }),
-    )
-    await extractExpenseInformationFromImage(IMAGE)
-
-    const request = mockCreate.mock.calls[0][0]
-    expect(request.model).toBe('test-vision-model')
-    expect(request.response_format.type).toBe('json_schema')
-    expect(request.response_format.json_schema.strict).toBe(true)
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE),
+    ).rejects.toThrow()
   })
 
   it.each([
-    [
-      'a field of the wrong type',
-      JSON.stringify({
-        amount: '42.5',
-        categoryId: '4',
-        date: '2026-03-01',
-        title: 'x',
-      }),
-    ],
-    ['a missing field', JSON.stringify({ amount: 42.5, categoryId: '4' })],
-    ['a response that is not JSON', '42.5,4,2026-03-01,Dinner'],
-    ['an empty response', ''],
-  ])('reports nothing extracted for %s', async (_name, content) => {
-    respondWith(content)
-    expect(await extractExpenseInformationFromImage(IMAGE)).toEqual(
-      NOTHING_EXTRACTED,
-    )
-  })
-
-  it('reports nothing extracted when there is no content at all', async () => {
-    respondWith(null)
-    expect(await extractExpenseInformationFromImage(IMAGE)).toEqual(
-      NOTHING_EXTRACTED,
-    )
-  })
-
-  it('refuses an image URL the app did not upload', async () => {
-    respondWith(JSON.stringify({ amount: 1 }))
+    'https://other.example/receipt.jpg',
+    '/api/expense-documents/other-group/' + ID,
+    '/api/expense-documents/test-group/../../secrets',
+  ])('rejects an image outside the current group at %s', async (url) => {
     await expect(
-      extractExpenseInformationFromImage('https://evil.example/receipt.jpg'),
-    ).rejects.toThrow('Invalid image URL.')
-    expect(mockCreate).not.toHaveBeenCalled()
+      extractExpenseInformationFromImage(GROUP, url),
+    ).rejects.toThrow('Invalid receipt image.')
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 })

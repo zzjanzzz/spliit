@@ -17,25 +17,26 @@ import {
 } from '@/components/ui/dialog'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
+import { MAX_DOCUMENT_BYTES } from '@/lib/expense-document-url'
 import { randomId } from '@/lib/random'
 import { ExpenseFormValues } from '@/lib/schemas'
+import { uploadExpenseDocument } from '@/lib/upload-expense-document'
 import { formatFileSize } from '@/lib/utils'
 import { Loader2, Plus, Trash, X } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { getImageData, usePresignedUpload } from 'next-s3-upload'
 import Image from 'next/image'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Props = {
+  groupId: string
   documents: ExpenseFormValues['documents']
   updateDocuments: (documents: ExpenseFormValues['documents']) => void
   /** Called once per document successfully uploaded. */
   onDocumentAttached?: () => void
 }
 
-const MAX_FILE_SIZE = 5 * 1024 ** 2
-
 export function ExpenseDocumentsInput({
+  groupId,
   documents,
   updateDocuments,
   onDocumentAttached,
@@ -43,15 +44,15 @@ export function ExpenseDocumentsInput({
   const locale = useLocale()
   const t = useTranslations('ExpenseDocumentsInput')
   const [pending, setPending] = useState(false)
-  const { FileInput, openFileDialog, uploadToS3 } = usePresignedUpload() // use presigned uploads to addtionally support providers other than AWS
+  const fileInput = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
 
   const handleFileChange = async (file: File) => {
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size > MAX_DOCUMENT_BYTES) {
       toast({
         title: t('TooBigToast.title'),
         description: t('TooBigToast.description', {
-          maxSize: formatFileSize(MAX_FILE_SIZE, locale),
+          maxSize: formatFileSize(MAX_DOCUMENT_BYTES, locale),
           size: formatFileSize(file.size, locale),
         }),
         variant: 'destructive',
@@ -62,10 +63,8 @@ export function ExpenseDocumentsInput({
     const upload = async () => {
       try {
         setPending(true)
-        const { width, height } = await getImageData(file)
-        if (!width || !height) throw new Error('Cannot get image dimensions')
-        const { url } = await uploadToS3(file)
-        updateDocuments([...documents, { id: randomId(), url, width, height }])
+        const document = await uploadExpenseDocument(groupId, file)
+        updateDocuments([...documents, { id: randomId(), ...document }])
         onDocumentAttached?.()
       } catch (err) {
         console.error(err)
@@ -91,7 +90,17 @@ export function ExpenseDocumentsInput({
 
   return (
     <div>
-      <FileInput onChange={handleFileChange} accept="image/jpeg,image/png" />
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void handleFileChange(file)
+        }}
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 [&_*]:aspect-square">
         {documents.map((doc) => (
@@ -109,7 +118,7 @@ export function ExpenseDocumentsInput({
           <Button
             variant="secondary"
             type="button"
-            onClick={openFileDialog}
+            onClick={() => fileInput.current?.click()}
             className="w-full h-full"
             disabled={pending}
           >
@@ -161,6 +170,7 @@ export function DocumentThumbnail({
             height={300}
             className="object-contain"
             src={document.url}
+            unoptimized
             alt=""
           />
         </Button>
@@ -204,6 +214,7 @@ export function DocumentThumbnail({
                   <Image
                     className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
                     src={document.url}
+                    unoptimized
                     width={document.width}
                     height={document.height}
                     alt=""
