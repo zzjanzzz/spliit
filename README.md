@@ -307,9 +307,24 @@ OLLAMA_BASE_URL=https://ollama.example.com
 OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
 
-Spliit attaches the receipt locally and sends its image bytes to Ollama for
-analysis. Review the extracted products and prices, correct the lines or add
-missing charges, then select who should cover each line. If you select more
+For OCR before image analysis, install Tesseract on the machine that runs
+Spliit and set `OLLAMA_RECEIPT_OCR_LANGUAGES` to the installed languages. For
+German and English on Debian:
+
+```sh
+sudo apt install tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng
+```
+
+```.env
+OLLAMA_RECEIPT_OCR_LANGUAGES=deu+eng
+```
+
+Spliit stores the receipt locally. With OCR enabled, it sends the recognized
+text and price references to Ollama and accepts the OCR split when the
+selected prices add up to the selected printed total. If OCR is unavailable
+or the result cannot be reconciled, Spliit can send the image to the same
+vision model instead. Review the extracted products and prices, correct the
+lines or add missing charges, then select who should cover each line. If you select more
 than one participant on a line, its cost is split evenly between them. The
 resulting amounts prefill the expense's **By amount** split. Choose who
 actually paid the receipt on the expense form. Prices are interpreted in the

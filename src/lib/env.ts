@@ -131,6 +131,14 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
+    OLLAMA_RECEIPT_OCR_LANGUAGES: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z
+        .string()
+        .trim()
+        .regex(/^[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*$/)
+        .optional(),
+    ),
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.coerce.number().int().min(1).max(300).default(120),

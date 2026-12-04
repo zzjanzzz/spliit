@@ -1,5 +1,7 @@
 /** @jest-environment node */
+import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
+import { readReceiptText } from '@/lib/receipt-ocr'
 import { extractExpenseInformationFromImage } from './create-from-receipt-button-actions'
 
 jest.mock('../../../../lib/env', () => ({
@@ -14,6 +16,9 @@ jest.mock('../../../../lib/featureFlags', () => ({
 }))
 jest.mock('../../../../lib/api', () => ({
   getCategories: async () => [{ id: 4, grouping: 'Food', name: 'Groceries' }],
+}))
+jest.mock('../../../../lib/receipt-ocr', () => ({
+  readReceiptText: jest.fn(),
 }))
 jest.mock('../../../../lib/expense-document-storage', () => ({
   readDocumentImage: jest.fn(),
@@ -43,6 +48,8 @@ describe('extractExpenseInformationFromImage', () => {
 
   beforeEach(() => {
     mockFetch.mockReset()
+    jest.mocked(readReceiptText).mockReset()
+    env.OLLAMA_RECEIPT_OCR_LANGUAGES = undefined
     jest.spyOn(globalThis, 'fetch').mockImplementation(mockFetch)
     jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
   })
@@ -73,6 +80,101 @@ describe('extractExpenseInformationFromImage', () => {
         },
       },
       messages: [{ images: [Buffer.from('image').toString('base64')] }],
+    })
+  })
+
+  describe('with local OCR enabled', () => {
+    const { items, amount, ...metadata } = RECEIPT
+    const textReceipt = {
+      ...metadata,
+      totalPriceId: 4,
+      items: items.map(({ name }, index) => ({ name, priceId: index + 1 })),
+    }
+
+    beforeEach(() => {
+      env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'deu+eng'
+      jest.mocked(readReceiptText).mockResolvedValue({
+        text: 'Sandwich 3,00 [price:1]\nCoffee 1,50 [price:2]\nDiscount -0,25 [price:3]\nTotal 4,25 [price:4]',
+        prices: new Map([
+          [1, 3000],
+          [2, 1500],
+          [3, -250],
+          [4, amount * 1000],
+        ]),
+      })
+    })
+
+    it('sends OCR text and obtains the prices from the referenced text tokens', async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({ message: { content: JSON.stringify(textReceipt) } }),
+      )
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        RECEIPT,
+      )
+      expect(readReceiptText).toHaveBeenCalledWith(
+        Buffer.from('image'),
+        'deu+eng',
+      )
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body))
+      expect(body).toHaveProperty(
+        'messages.0.content',
+        expect.stringContaining('Discount -0,25 [price:3]'),
+      )
+      expect(body).not.toHaveProperty('messages.0.images')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([2, 99, 4])(
+      'falls back to vision for reused, unknown or total price reference %s',
+      async (priceId) => {
+        mockFetch
+          .mockResolvedValueOnce(
+            Response.json({
+              message: {
+                content: JSON.stringify({
+                  ...textReceipt,
+                  items: [
+                    { name: items[0].name, priceId },
+                    ...textReceipt.items.slice(1),
+                  ],
+                }),
+              },
+            }),
+          )
+          .mockResolvedValueOnce(
+            Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+          )
+        expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+          RECEIPT,
+        )
+        const [textCall, imageCall] = mockFetch.mock.calls
+        const body = JSON.parse(String(imageCall[1]?.body))
+        expect(body).toHaveProperty('messages.0.images', [
+          Buffer.from('image').toString('base64'),
+        ])
+        expect(imageCall[1]?.signal).toBe(textCall[1]?.signal)
+      },
+    )
+
+    it('falls back when the candidate prices omit a printed discount', async () => {
+      mockFetch
+        .mockResolvedValueOnce(
+          Response.json({
+            message: {
+              content: JSON.stringify({
+                ...textReceipt,
+                items: textReceipt.items.slice(0, 2),
+              }),
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+        )
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        RECEIPT,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(2)
     })
   })
 
