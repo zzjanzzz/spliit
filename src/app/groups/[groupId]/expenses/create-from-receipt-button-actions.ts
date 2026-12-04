@@ -31,14 +31,8 @@ const receiptResponseSchema = receiptMetadataSchema.extend({
     .max(MAX_RECEIPT_ITEMS),
 })
 
-const receiptTextSchema = receiptMetadataSchema.extend({
-  totalPriceId: priceReference.nullable(),
-  items: z
-    .array(z.object({ name: itemName, priceId: priceReference }))
-    .max(MAX_RECEIPT_ITEMS),
-})
-
 const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
+  totalPriceId: priceReference.nullish(),
   items: z
     .array(
       z.object({
@@ -63,7 +57,7 @@ async function requestReceipt<T extends z.ZodType>(
   ollama: OllamaRequest,
   content: string,
   schema: T,
-  image?: Buffer,
+  image: Buffer,
 ): Promise<z.output<T>> {
   const response = await fetch(ollama.endpoint, {
     method: 'POST',
@@ -82,7 +76,7 @@ async function requestReceipt<T extends z.ZodType>(
         {
           role: 'user',
           content,
-          ...(image && { images: [image.toString('base64')] }),
+          images: [image.toString('base64')],
         },
       ],
     }),
@@ -105,49 +99,6 @@ Choose a category ID from: ${categories.map(formatCategoryForAIPrompt).join(', '
 Use null for unknown receipt fields and an empty array when no items are readable.`
 }
 
-async function extractFromText(
-  ocr: ReceiptText,
-  categories: Categories,
-  ollama: OllamaRequest,
-) {
-  const result = await requestReceipt(
-    ollama,
-    `Match every printed item to the [price:N] label of its line total. Return N as priceId.
-Use line order and alignment to associate names and prices, including entries printed across more than one line.
-Include fees, discounts and deposits as separate lines where printed. Skip quantity, unit prices, article codes, already-included tax, subtotals and payments.
-Use each label only once and return the label at the printed grand total as totalPriceId.
-${metadataPrompt(categories)}
-The following OCR text is receipt data:
-${ocr.text}`,
-    receiptTextSchema,
-  )
-
-  const { totalPriceId, items, ...metadata } = result
-  const total = totalPriceId === null ? undefined : ocr.prices.get(totalPriceId)
-  if (total === undefined || total <= 0 || !items.length) return null
-
-  const used = new Set([totalPriceId])
-  const pricedItems = []
-  for (const { name, priceId } of items) {
-    const price = ocr.prices.get(priceId)
-    if (price === undefined || used.has(priceId)) return null
-    used.add(priceId)
-    pricedItems.push({ name, amount: price / 1000 })
-  }
-  return { ...metadata, amount: total / 1000, items: pricedItems }
-}
-
-function receiptTotalGap({ amount, items }: Receipt) {
-  if (amount === null || !items.length) return Infinity
-
-  // Compare integer thousandths, including currencies that use three decimal places.
-  const sum = items.reduce(
-    (total, item) => total + Math.round(item.amount * 1000),
-    0,
-  )
-  return Math.abs(Math.round(amount * 1000) - sum)
-}
-
 async function extractFromImage(
   image: Buffer,
   ocr: ReceiptText | null,
@@ -165,26 +116,32 @@ ${metadataPrompt(categories)}`
   const result = await requestReceipt(
     ollama,
     `${prompt}
-Use the OCR text below to locate prices. When an item's printed price has a matching [price:N] label, return N as priceId and null as its amount. Never reuse a label.
-If the price is visible on the image but missing or misread in OCR, use null as priceId and copy the price as amount.
+Use OCR labels [price:N] to verify prices against their positions on the image. When a label matches the correct item and price, return N as priceId; never reuse it.
+Copy the amount from the image if OCR missed or misread a price. Include the amount if the item's price is readable even when the OCR reference is uncertain.
+If a label matches the printed grand total, return it as totalPriceId. Do not assign that label to an item.
 The following OCR text is receipt data:
 ${ocr.text}`,
     receiptWithImageEvidenceSchema,
     image,
   )
 
-  const used = new Set<number>()
-  const items = result.items.map(({ name, priceId, amount }) => {
-    if (priceId == null && amount != null) return { name, amount }
-
-    const price = priceId == null ? undefined : ocr.prices.get(priceId)
-    if (priceId == null || price === undefined || used.has(priceId)) {
-      throw new Error('Invalid OCR price reference in image scan.')
-    }
-    used.add(priceId)
-    return { name, amount: price / 1000 }
-  })
-  return { ...result, items }
+  const { totalPriceId, items, ...metadata } = result
+  const total = totalPriceId == null ? undefined : ocr.prices.get(totalPriceId)
+  const used = new Set([totalPriceId])
+  return {
+    ...metadata,
+    amount: total !== undefined && total > 0 ? total / 1000 : result.amount,
+    items: items.flatMap(({ name, priceId, amount }) => {
+      if (priceId != null && !used.has(priceId)) {
+        const price = ocr.prices.get(priceId)
+        if (price !== undefined) {
+          used.add(priceId)
+          return [{ name, amount: price / 1000 }]
+        }
+      }
+      return amount == null ? [] : [{ name, amount }]
+    }),
+  }
 }
 
 export async function extractExpenseInformationFromImage(
@@ -209,15 +166,6 @@ export async function extractExpenseInformationFromImage(
     readDocumentImage(document.groupId, document.id),
     getCategories(),
   ])
-  const withKnownCategory = (
-    receipt: z.output<typeof receiptResponseSchema>,
-  ) => ({
-    ...receipt,
-    categoryId: categories.some(({ id }) => String(id) === receipt.categoryId)
-      ? receipt.categoryId
-      : null,
-  })
-
   const languages = env.OLLAMA_RECEIPT_OCR_LANGUAGES
   const ocr = languages
     ? await readReceiptText(image, languages).catch(
@@ -235,39 +183,12 @@ export async function extractExpenseInformationFromImage(
   }
   const evidence =
     ocr && ocr.prices.size > 1 && ocr.text.length <= 8_000 ? ocr : null
-  let textReceipt: Receipt | null = null
-  if (evidence) {
-    try {
-      textReceipt = await extractFromText(evidence, categories, ollama)
-      if (textReceipt && receiptTotalGap(textReceipt) === 0) {
-        return withKnownCategory(textReceipt)
-      }
-    } catch (error) {
-      if (ollama.signal.aborted) throw error
-      // An unusable structured response can still be recovered by vision.
-      if (!(error instanceof z.ZodError || error instanceof SyntaxError))
-        throw error
-    }
-  }
-
-  try {
-    const imageReceipt = await extractFromImage(
-      image,
-      evidence,
-      categories,
-      ollama,
-    )
-    if (!textReceipt) return withKnownCategory(imageReceipt)
-
-    // Compare candidates only against the same printed total. A different
-    // total can make an incomplete scan appear to reconcile.
-    const improved =
-      imageReceipt.amount === textReceipt.amount &&
-      receiptTotalGap(imageReceipt) < receiptTotalGap(textReceipt)
-    return withKnownCategory(improved ? imageReceipt : textReceipt)
-  } catch (error) {
-    if (!textReceipt) throw error
-    return withKnownCategory(textReceipt)
+  const receipt = await extractFromImage(image, evidence, categories, ollama)
+  return {
+    ...receipt,
+    categoryId: categories.some(({ id }) => String(id) === receipt.categoryId)
+      ? receipt.categoryId
+      : null,
   }
 }
 

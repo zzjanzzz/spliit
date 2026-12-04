@@ -84,30 +84,36 @@ describe('extractExpenseInformationFromImage', () => {
   })
 
   describe('with local OCR enabled', () => {
-    const { items, amount, ...metadata } = RECEIPT
-    const textReceipt = {
-      ...metadata,
-      totalPriceId: 4,
-      items: items.map(({ name }, index) => ({ name, priceId: index + 1 })),
-    }
-
     beforeEach(() => {
       env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'deu+eng'
       jest.mocked(readReceiptText).mockResolvedValue({
-        text: 'Sandwich 3,00 [price:1]\nCoffee 1,50 [price:2]\nDiscount -0,25 [price:3]\nTotal 4,25 [price:4]',
+        text: 'Sandwich 3,00 [price:1]\nDiscount -0,25 [price:3]\nTotal 4,25 [price:4]',
         prices: new Map([
           [1, 3000],
-          [2, 1500],
           [3, -250],
-          [4, amount * 1000],
+          [4, 4250],
         ]),
       })
     })
 
-    it('sends OCR text and obtains the prices from the referenced text tokens', async () => {
+    it('sends the photo and OCR in one request and uses the referenced prices', async () => {
       mockFetch.mockResolvedValue(
-        Response.json({ message: { content: JSON.stringify(textReceipt) } }),
+        Response.json({
+          message: {
+            content: JSON.stringify({
+              ...RECEIPT,
+              amount: 4.52,
+              totalPriceId: 4,
+              items: [
+                { name: 'Sandwich', priceId: 1, amount: 99 },
+                { name: 'Coffee', amount: 1.5 },
+                { name: 'Discount', priceId: 3 },
+              ],
+            }),
+          },
+        }),
       )
+
       expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
         RECEIPT,
       )
@@ -115,120 +121,63 @@ describe('extractExpenseInformationFromImage', () => {
         Buffer.from('image'),
         'deu+eng',
       )
+      expect(mockFetch).toHaveBeenCalledTimes(1)
       const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body))
       expect(body).toHaveProperty(
         'messages.0.content',
         expect.stringContaining('Discount -0,25 [price:3]'),
-      )
-      expect(body).not.toHaveProperty('messages.0.images')
-      expect(mockFetch).toHaveBeenCalledTimes(1)
-    })
-
-    it.each([2, 99, 4])(
-      'falls back to vision for reused, unknown or total price reference %s',
-      async (priceId) => {
-        mockFetch
-          .mockResolvedValueOnce(
-            Response.json({
-              message: {
-                content: JSON.stringify({
-                  ...textReceipt,
-                  items: [
-                    { name: items[0].name, priceId },
-                    ...textReceipt.items.slice(1),
-                  ],
-                }),
-              },
-            }),
-          )
-          .mockResolvedValueOnce(
-            Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
-          )
-        expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
-          RECEIPT,
-        )
-        const [textCall, imageCall] = mockFetch.mock.calls
-        const body = JSON.parse(String(imageCall[1]?.body))
-        expect(body).toHaveProperty('messages.0.images', [
-          Buffer.from('image').toString('base64'),
-        ])
-        expect(imageCall[1]?.signal).toBe(textCall[1]?.signal)
-      },
-    )
-
-    function partialOcrResponse() {
-      return Response.json({
-        message: {
-          content: JSON.stringify({
-            ...textReceipt,
-            items: textReceipt.items.slice(0, 1),
-          }),
-        },
-      })
-    }
-
-    it('repairs an incomplete text scan using OCR references and image-only prices', async () => {
-      mockFetch
-        .mockResolvedValueOnce(partialOcrResponse())
-        .mockResolvedValueOnce(
-          Response.json({
-            message: {
-              content: JSON.stringify({
-                ...RECEIPT,
-                items: [
-                  { name: items[0].name, priceId: 1, amount: 99 },
-                  { name: items[1].name, priceId: null, amount: 1.5 },
-                  { name: items[2].name, priceId: 3, amount: null },
-                ],
-              }),
-            },
-          }),
-        )
-
-      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
-        RECEIPT,
-      )
-      const body = JSON.parse(String(mockFetch.mock.calls[1][1]?.body))
-      expect(body).toHaveProperty(
-        'messages.0.content',
-        expect.stringContaining('Coffee 1,50 [price:2]'),
       )
       expect(body).toHaveProperty('messages.0.images', [
         Buffer.from('image').toString('base64'),
       ])
     })
 
-    it('keeps the grounded rows when image analysis changes the printed total', async () => {
-      mockFetch
-        .mockResolvedValueOnce(partialOcrResponse())
-        .mockResolvedValueOnce(
+    it.each([1, 4, 99])(
+      'keeps the image amount for reused, total or unknown price reference %s',
+      async (priceId) => {
+        mockFetch.mockResolvedValue(
           Response.json({
             message: {
               content: JSON.stringify({
                 ...RECEIPT,
-                amount: 1.5,
-                items: [{ name: items[1].name, priceId: 2 }],
+                totalPriceId: 4,
+                items: [
+                  { name: 'Sandwich', priceId: 1 },
+                  { name: 'Coffee', priceId, amount: 1.5 },
+                  { name: 'Discount', priceId: 3 },
+                ],
               }),
             },
           }),
         )
 
-      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
-        ...RECEIPT,
-        items: items.slice(0, 1),
-      })
-    })
+        await expect(
+          extractExpenseInformationFromImage(GROUP, IMAGE),
+        ).resolves.toEqual(RECEIPT)
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+      },
+    )
 
-    it('keeps the grounded rows when the image scan is interrupted', async () => {
-      mockFetch
-        .mockResolvedValueOnce(partialOcrResponse())
-        .mockRejectedValueOnce(
-          new DOMException('The scan timed out.', 'TimeoutError'),
-        )
+    it('keeps readable items when an unresolved reference has no image amount', async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({
+          message: {
+            content: JSON.stringify({
+              ...RECEIPT,
+              items: [
+                { name: 'Sandwich', priceId: 1 },
+                { name: 'Unresolved item', priceId: 99 },
+              ],
+            }),
+          },
+        }),
+      )
 
-      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+      await expect(
+        extractExpenseInformationFromImage(GROUP, IMAGE),
+      ).resolves.toEqual({
         ...RECEIPT,
-        items: items.slice(0, 1),
+        items: [{ name: 'Sandwich', amount: 3 }],
       })
     })
   })
