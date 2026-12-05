@@ -317,9 +317,10 @@ OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
 
 Spliit stores the receipt locally and sends the image to the OCR model
-through `/api/generate`. It labels the printed amounts and sends only the
-transcript to the formatter through `/api/chat`. The review dialog shows the
-formatted items and highlights any difference from the printed grand total.
+through `/api/generate`. It sends the original transcript to the formatter
+through `/api/chat`. The formatter interprets item amounts, discounts, and
+payments. The review dialog shows the formatted items and highlights any
+difference from the printed grand total.
 Unclear prices can be filled in manually. Failed scans can also be retried.
 Both calls share the receipt timeout, which defaults to 120 seconds. OCR uses up to one third
 of that time. For a slower server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a

@@ -39,17 +39,6 @@ const transcript = [
   'Coffee',
   'Total 4,25',
 ].join('\n')
-const formatted = {
-  totalPriceId: 4,
-  categoryId: '4',
-  currencyCode: 'EUR',
-  date: '2026-03-01',
-  title: 'Lunch',
-  items: [
-    { name: 'Sandwich', kind: 'charge', priceId: 1, discountIds: [2] },
-    { name: 'Coffee', kind: 'charge', priceId: 3 },
-  ],
-}
 const receipt = {
   amount: 4.25,
   categoryId: '4',
@@ -60,6 +49,12 @@ const receipt = {
     { name: 'Sandwich', amount: 2.75 },
     { name: 'Coffee', amount: 1.5 },
   ],
+}
+
+const { items, ...metadata } = receipt
+const formatted = {
+  ...metadata,
+  entries: items.map((item) => ({ kind: 'item', ...item })),
 }
 
 describe('extractExpenseInformationFromImage', () => {
@@ -99,8 +94,9 @@ describe('extractExpenseInformationFromImage', () => {
 
   afterEach(() => jest.restoreAllMocks())
 
-  it('sends the stored image only to OCR and resolves the formatter references', async () => {
-    mockScan()
+  it('sends the stored image to OCR and its unchanged text to the formatter', async () => {
+    const raw = `  ${transcript.replaceAll('\n', '\r\n')}\n`
+    mockScan(raw)
     const timeout = jest.spyOn(AbortSignal, 'timeout')
     await expect(extract()).resolves.toEqual(receipt)
     expect(readDocumentImage).toHaveBeenCalledWith(GROUP, ID)
@@ -120,8 +116,8 @@ describe('extractExpenseInformationFromImage', () => {
       format: {
         additionalProperties: false,
         properties: {
-          totalPriceId: expect.any(Object),
-          items: { type: 'array' },
+          amount: expect.any(Object),
+          entries: { type: 'array' },
         },
       },
       messages: [
@@ -132,20 +128,7 @@ describe('extractExpenseInformationFromImage', () => {
     expect(body).not.toHaveProperty('think')
     expect(body).toHaveProperty('messages.1', {
       role: 'user',
-      content: JSON.stringify(
-        {
-          receiptOcr: [
-            '731140 1 3,00 [price:1] A',
-            'Sandwich',
-            'Discount -0,25 [discount:2]',
-            '731149 1 1,50 [price:3] B',
-            'Coffee',
-            'Total 4,25 [price:4]',
-          ],
-        },
-        null,
-        1,
-      ),
+      content: raw,
     })
     expect(timeout).toHaveBeenNthCalledWith(1, 600_000)
     expect(timeout).toHaveBeenNthCalledWith(2, 200_000)
@@ -183,11 +166,12 @@ describe('extractExpenseInformationFromImage', () => {
       'Bread 3,10\nRabatt -0,25\nBottle return -0,40\nCake 2,00\nTotal 4,45',
       {
         ...formatted,
-        totalPriceId: 5,
-        items: [
-          { name: 'Bread', kind: 'charge', priceId: 1 },
-          { name: 'Bottle return', kind: 'credit', priceId: 3 },
-          { name: 'Cake', kind: 'charge', priceId: 4 },
+        amount: 4.45,
+        entries: [
+          { name: 'Bread', kind: 'item', amount: 3.1 },
+          { name: 'Rabatt', kind: 'item', amount: -0.25 },
+          { name: 'Bottle return', kind: 'item', amount: -0.4 },
+          { name: 'Cake', kind: 'item', amount: 2 },
         ],
       },
     )
@@ -203,7 +187,7 @@ describe('extractExpenseInformationFromImage', () => {
   })
 
   it('returns the suggested items even when they do not add up to the printed total', async () => {
-    mockScan(transcript, { ...formatted, items: [formatted.items[0]] })
+    mockScan(transcript, { ...formatted, entries: [formatted.entries[0]] })
 
     await expect(extract()).resolves.toMatchObject({
       amount: 4.25,
@@ -212,36 +196,44 @@ describe('extractExpenseInformationFromImage', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps editable rows with unclear or duplicated prices', async () => {
+  it('keeps editable rows with unknown prices and preserves equal prices', async () => {
     mockScan('Milk 3.87\nChocolate 2.19\nCandy 2.19', {
       ...formatted,
-      totalPriceId: null,
-      items: [
-        { name: 'Milk', priceId: 1 },
-        { name: 'Chocolate', priceId: 2 },
-        { name: 'Candy', priceId: 2 },
-        { name: 'Wafer', priceId: null },
+      amount: null,
+      entries: [
+        { name: 'Milk', kind: 'item', amount: 3.87 },
+        { name: 'Chocolate', kind: 'item', amount: 2.19 },
+        { name: 'Candy', kind: 'item', amount: 2.19 },
+        { name: 'Wafer', kind: 'item', amount: null },
       ],
     })
     await expect(extract()).resolves.toMatchObject({
       amount: null,
       items: [
         { name: 'Milk', amount: 3.87 },
-        { name: 'Chocolate', amount: null },
-        { name: 'Candy', amount: null },
+        { name: 'Chocolate', amount: 2.19 },
+        { name: 'Candy', amount: 2.19 },
         { name: 'Wafer', amount: null },
       ],
     })
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('uses the printed line total and keeps distinct items with the same price', async () => {
-    const items = ['Milk', 'Chocolate', 'Wafer', 'Candy'].map(
-      (name, index) => ({ name, priceId: index + 1 }),
-    )
+  it('uses the formatter’s payment classification and preserves distinct items at the same price', async () => {
     mockScan(
-      '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nTotal EUR 8.84\nCard 8.84',
-      { ...formatted, totalPriceId: 5, items },
+      '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nSumme EUR 8.84\nGegeben KK MC 8.84',
+      {
+        ...formatted,
+        amount: 8.84,
+        entries: [
+          { name: 'Quantity breakdown', kind: 'other', amount: 1.29 },
+          { name: 'Milk', kind: 'item', amount: 3.87 },
+          { name: 'Chocolate', kind: 'item', amount: 2.19 },
+          { name: 'Wafer', kind: 'item', amount: 0.59 },
+          { name: 'Candy', kind: 'item', amount: 2.19 },
+          { name: 'Gegeben KK MC', kind: 'payment', amount: 8.84 },
+        ],
+      },
     )
 
     await expect(extract()).resolves.toMatchObject({
@@ -257,11 +249,6 @@ describe('extractExpenseInformationFromImage', () => {
       'https://ollama.test/api/generate',
       'https://ollama.test/api/chat',
     ])
-    const request = JSON.parse(String(mockFetch.mock.calls[1][1]?.body))
-    expect(request).toHaveProperty(
-      'messages.1.content',
-      expect.stringContaining('3 x 1.29 [unit price]'),
-    )
   })
 
   it('stops without formatting when OCR truncates the text', async () => {
@@ -274,7 +261,7 @@ describe('extractExpenseInformationFromImage', () => {
 
   it('passes the complete OCR transcription to the worker if formatting fails', async () => {
     const raw = `  ${transcript}\n   Card paid\n`
-    mockScan(raw, { ...formatted, items: null })
+    mockScan(raw, { ...formatted, entries: null })
     const onOcrText = jest.fn<void, [string]>()
 
     await expect(
@@ -310,13 +297,13 @@ describe('extractExpenseInformationFromImage', () => {
   })
 
   it('logs only the field and code for an invalid model response', async () => {
-    mockScan(transcript, { ...formatted, items: null })
+    mockScan(transcript, { ...formatted, entries: null })
     await expect(extract()).rejects.toThrow('Receipt scan failed.')
     expect(console.warn).toHaveBeenCalledWith(
       'Receipt scan failed',
       expect.objectContaining({
         reason: 'ZodError',
-        issues: [{ path: 'items', code: 'invalid_type' }],
+        issues: [{ path: 'entries', code: 'invalid_type' }],
       }),
     )
   })
