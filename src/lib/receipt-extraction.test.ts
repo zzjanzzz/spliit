@@ -52,6 +52,7 @@ describe('extractExpenseInformationFromImage', () => {
   beforeEach(() => {
     mockFetch.mockReset()
     jest.mocked(readReceiptText).mockReset()
+    env.OLLAMA_RECEIPT_DISABLE_THINKING = false
     env.OLLAMA_RECEIPT_OCR_LANGUAGES = undefined
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
     env.OLLAMA_RECEIPT_VERIFY_TOTAL = false
@@ -75,6 +76,7 @@ describe('extractExpenseInformationFromImage', () => {
     const [url, options] = mockFetch.mock.calls[0]
     expect(url).toBe('https://ollama.test/api/chat')
     const body = JSON.parse(String(options?.body))
+    expect(body).not.toHaveProperty('think')
     expect(body).toMatchObject({
       model: 'test-vision-model',
       stream: false,
@@ -99,6 +101,39 @@ describe('extractExpenseInformationFromImage', () => {
       expect.stringContaining(
         "Return each product's line total after its own discounts.",
       ),
+    )
+  })
+
+  it('disables Ollama thinking when configured', async () => {
+    env.OLLAMA_RECEIPT_DISABLE_THINKING = true
+    mockFetch.mockResolvedValue(
+      Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+    )
+
+    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+      RECEIPT,
+    )
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body))).toHaveProperty(
+      'think',
+      false,
+    )
+  })
+
+  it('logs the token limit when Ollama returns incomplete receipt JSON', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    mockFetch.mockResolvedValue(
+      Response.json({
+        done_reason: 'length',
+        message: { content: '{"items":[' },
+      }),
+    )
+
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE),
+    ).rejects.toThrow('Receipt scan failed.')
+    expect(warn).toHaveBeenCalledWith(
+      'Receipt scan failed',
+      expect.objectContaining({ doneReason: 'length', reason: 'SyntaxError' }),
     )
   })
 

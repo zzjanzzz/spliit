@@ -317,6 +317,10 @@ OLLAMA_BASE_URL=https://ollama.example.com
 OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
 
+For a thinking-capable model, set `OLLAMA_RECEIPT_DISABLE_THINKING=true`
+to reserve more of the context window for the receipt output. The scan log
+reports `doneReason: 'length'` when Ollama stops at a token limit.
+
 For OCR before image analysis, install Tesseract on the machine that runs
 Spliit and set `OLLAMA_RECEIPT_OCR_LANGUAGES` to the installed languages. For
 German and English on Debian:

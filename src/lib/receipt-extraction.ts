@@ -40,6 +40,7 @@ export async function extractExpenseInformationFromImage(
       model: env.OLLAMA_RECEIPT_MODEL,
       apiKey: env.OLLAMA_API_KEY,
       timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
+      disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
       ocrLanguages: useOcr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
       verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,

@@ -63,6 +63,7 @@ const ollamaResponseSchema = z.object({
     content: z.string().max(128 * 1024),
     tool_calls: z.array(z.never()).max(0).nullish(),
   }),
+  done_reason: z.enum(['stop', 'length']).optional().catch(undefined),
   load_duration: z.number().nullish(),
   prompt_eval_count: z.number().nullish(),
   prompt_eval_duration: z.number().nullish(),
@@ -88,6 +89,7 @@ type ScanOptions = {
   model: string
   apiKey?: string
   timeoutSeconds: number
+  disableThinking?: boolean
   ocrLanguages?: string
   maxImageSide?: number
   verifyTotal?: boolean
@@ -95,6 +97,7 @@ type ScanOptions = {
 
 type OllamaTiming = {
   ollamaMs: number
+  doneReason?: 'stop' | 'length'
   modelLoadMs?: number
   promptTokens?: number
   promptMs?: number
@@ -106,6 +109,7 @@ type OllamaRequest = {
   endpoint: string
   model: string
   apiKey?: string
+  disableThinking?: boolean
   signal: AbortSignal
   timing: OllamaTiming
 }
@@ -134,6 +138,7 @@ async function requestReceipt<T extends z.ZodType>(
       body: JSON.stringify({
         model: ollama.model,
         stream: false,
+        think: ollama.disableThinking ? false : undefined,
         format: z.toJSONSchema(schema),
         options: { temperature: 0, num_predict: 8192 },
         messages: [
@@ -162,6 +167,7 @@ async function requestReceipt<T extends z.ZodType>(
     const ms = (ns?: number | null) =>
       ns == null ? undefined : Math.round(ns / 1e6)
     Object.assign(ollama.timing, {
+      doneReason: data.done_reason,
       modelLoadMs: ms(data.load_duration),
       promptTokens: data.prompt_eval_count ?? undefined,
       promptMs: ms(data.prompt_eval_duration),
@@ -418,6 +424,7 @@ export async function scanReceipt(
     endpoint: options.endpoint,
     model: options.model,
     apiKey: options.apiKey,
+    disableThinking: options.disableThinking,
     signal,
     timing: ollamaTiming,
   }

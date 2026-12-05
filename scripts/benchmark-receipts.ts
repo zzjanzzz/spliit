@@ -110,6 +110,7 @@ async function main() {
               model,
               apiKey: env.OLLAMA_API_KEY,
               timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
+              disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
               maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
               verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
               ocrLanguages: ocr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,

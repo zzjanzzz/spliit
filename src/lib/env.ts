@@ -132,6 +132,10 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
+    OLLAMA_RECEIPT_DISABLE_THINKING: z.preprocess(
+      interpretEnvVarAsBool,
+      z.boolean(),
+    ),
     OLLAMA_RECEIPT_OCR_LANGUAGES: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z
