@@ -136,6 +136,10 @@ const envSchema = z
       interpretEnvVarAsBool,
       z.boolean(),
     ),
+    OLLAMA_RECEIPT_OCR_MODEL: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.string().trim().optional(),
+    ),
     OLLAMA_RECEIPT_OCR_LANGUAGES: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z
@@ -250,6 +254,10 @@ const envSchema = z
   })
 
 export const env = envSchema.parse(process.env)
+
+export const receiptOcrEnabled = Boolean(
+  env.OLLAMA_RECEIPT_OCR_MODEL || env.OLLAMA_RECEIPT_OCR_LANGUAGES,
+)
 
 // The base URL to use everywhere: the runtime override when set, otherwise the
 // value baked in at build time.

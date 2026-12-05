@@ -57,6 +57,12 @@ const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
 
 export type Receipt = z.output<typeof receiptResponseSchema>
 type ReceiptText = Awaited<ReturnType<typeof readReceiptText>>
+const MAX_OCR_TEXT_LENGTH = 8_000
+
+const ocrResponseSchema = z.object({
+  response: z.string().trim().min(1).max(MAX_OCR_TEXT_LENGTH),
+  done_reason: z.string().optional(),
+})
 
 const ollamaResponseSchema = z.object({
   message: z.object({
@@ -90,6 +96,7 @@ type ScanOptions = {
   apiKey?: string
   timeoutSeconds: number
   disableThinking?: boolean
+  ocrModel?: string
   ocrLanguages?: string
   maxImageSide?: number
   verifyTotal?: boolean
@@ -105,18 +112,75 @@ type OllamaTiming = {
   generationMs?: number
 }
 
-type OllamaRequest = {
+type OllamaConnection = {
   endpoint: string
-  model: string
   apiKey?: string
-  disableThinking?: boolean
   signal: AbortSignal
+}
+
+type OllamaRequest = OllamaConnection & {
+  model: string
+  disableThinking?: boolean
   timing: OllamaTiming
 }
 
 // Node's default dispatcher stops waiting for headers after five minutes.
 // Let each receipt's AbortSignal enforce the configured deadline instead.
 const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
+
+async function requestOllama(ollama: OllamaConnection, payload: object) {
+  const request = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(ollama.apiKey && { Authorization: `Bearer ${ollama.apiKey}` }),
+    },
+    body: JSON.stringify(payload),
+    signal: ollama.signal,
+    dispatcher: ollamaDispatcher,
+    redirect: 'error',
+    cache: 'no-store',
+  } satisfies RequestInit & { dispatcher: Agent }
+  const response = await fetch(ollama.endpoint, request)
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined)
+    throw new Error(`Ollama request failed (${response.status}).`)
+  }
+
+  const body = await readLimitedBody(response, 256 * 1024)
+  if (!body) throw new Error('Ollama response exceeds the scan size limit.')
+  return JSON.parse(body.toString('utf8')) as unknown
+}
+
+async function transcribeReceipt(
+  ollama: OllamaConnection,
+  model: string,
+  image: Buffer,
+  timeoutMs: number,
+) {
+  const data = await requestOllama(
+    {
+      ...ollama,
+      endpoint: new URL('generate', ollama.endpoint).href,
+      signal: AbortSignal.any([
+        ollama.signal,
+        AbortSignal.timeout(Math.ceil(timeoutMs / 3)),
+      ]),
+    },
+    {
+      model,
+      prompt: 'Text Recognition:',
+      images: [image.toString('base64')],
+      stream: false,
+      keep_alive: 0,
+      options: { temperature: 0, num_predict: 4096 },
+    },
+  )
+  const result = ocrResponseSchema.parse(data)
+  if (result.done_reason === 'length')
+    throw new Error('Ollama OCR reached its token limit.')
+  return result.response
+}
 
 async function requestReceipt<T extends z.ZodType>(
   ollama: OllamaRequest,
@@ -127,15 +191,8 @@ async function requestReceipt<T extends z.ZodType>(
 ): Promise<z.output<T>> {
   const started = performance.now()
   try {
-    const request = {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(ollama.apiKey && {
-          Authorization: `Bearer ${ollama.apiKey}`,
-        }),
-      },
-      body: JSON.stringify({
+    const data = ollamaResponseSchema.parse(
+      await requestOllama(ollama, {
         model: ollama.model,
         stream: false,
         think: ollama.disableThinking ? false : undefined,
@@ -150,20 +207,7 @@ async function requestReceipt<T extends z.ZodType>(
           },
         ],
       }),
-      signal: ollama.signal,
-      dispatcher: ollamaDispatcher,
-      redirect: 'error',
-      cache: 'no-store',
-    } satisfies RequestInit & { dispatcher: Agent }
-    const response = await fetch(ollama.endpoint, request)
-    if (!response.ok) {
-      void response.body?.cancel().catch(() => undefined)
-      throw new Error(`Ollama request failed (${response.status}).`)
-    }
-
-    const body = await readLimitedBody(response, 256 * 1024)
-    if (!body) throw new Error('Ollama response exceeds the scan size limit.')
-    const data = ollamaResponseSchema.parse(JSON.parse(body.toString('utf8')))
+    )
     const ms = (ns?: number | null) =>
       ns == null ? undefined : Math.round(ns / 1e6)
     Object.assign(ollama.timing, {
@@ -201,19 +245,27 @@ ${metadataPrompt(categories)}`
 
 async function extractFromImage(
   image: Buffer,
-  ocr: ReceiptText | null,
+  ocr: ReceiptText | string | null,
   prompt: string,
   ollama: OllamaRequest,
 ): Promise<Receipt> {
-  if (!ocr)
+  if (ocr === null || typeof ocr === 'string') {
+    const textGuidance =
+      ocr === null
+        ? ''
+        : `
+Use the OCR transcript to check the first and last item, wrapped names and nearby discount rows against the photo. The transcript may omit text or shift columns. Follow the photo when the two sources disagree.`
     return requestReceipt(
       ollama,
       `${prompt}
-Return each product's line total after its own discounts. Keep the product name and subtract only discounts explicitly linked to it and not already included in its printed price.`,
+Return each product's line total after its own discounts. Keep the product name and subtract only discounts explicitly linked to it and not already included in its printed price.${textGuidance}`,
       receiptResponseSchema,
       image,
-      'Receipt image attached.',
+      ocr === null
+        ? 'Receipt image attached.'
+        : JSON.stringify({ receiptOcr: ocr }),
     )
+  }
 
   const result = await requestReceipt(
     ollama,
@@ -386,23 +438,22 @@ export async function scanReceipt(
   options: ScanOptions,
 ) {
   const started = performance.now()
-  const ocr = options.ocrLanguages
-    ? await readReceiptText(image, options.ocrLanguages).catch(
+  const { ocrModel } = options
+  const localLanguages = ocrModel ? undefined : options.ocrLanguages
+  const ocr = localLanguages
+    ? await readReceiptText(image, localLanguages).catch(
         (error: NodeJS.ErrnoException) => {
           console.warn('Receipt OCR failed. Using image scan.', error.code)
           return null
         },
       )
     : null
-  const timing = {
-    ocrMs: options.ocrLanguages ? Math.round(performance.now() - started) : 0,
-    ocrPrices: ocr?.prices.size ?? 0,
-  }
+  const localOcrMs = localLanguages
+    ? Math.round(performance.now() - started)
+    : 0
   const ollamaTiming: OllamaTiming = {
     ollamaMs: 0,
   }
-  const evidence =
-    ocr && ocr.prices.size > 1 && ocr.text.length <= 8_000 ? ocr : null
   let visionImage = image
   if (options.maxImageSide) {
     const source = sharp(image)
@@ -419,6 +470,7 @@ export async function scanReceipt(
   }
 
   const timeoutMs = options.timeoutSeconds * 1000
+  const ollamaStarted = performance.now()
   const signal = AbortSignal.timeout(timeoutMs)
   const ollama = {
     endpoint: options.endpoint,
@@ -428,9 +480,33 @@ export async function scanReceipt(
     signal,
     timing: ollamaTiming,
   }
+  const transcript = ocrModel
+    ? await transcribeReceipt(ollama, ocrModel, image, timeoutMs).catch(
+        (error: unknown) => {
+          console.warn('Receipt model OCR failed. Using image scan.', {
+            model: ocrModel,
+            ...scanFailureDetails(error),
+          })
+          return null
+        },
+      )
+    : null
+  const timing = {
+    ocrMs: ocrModel
+      ? Math.round(performance.now() - ollamaStarted)
+      : localOcrMs,
+    ocrPrices: ocr?.prices.size ?? 0,
+    ...(transcript && { ocrCharacters: transcript.length }),
+  }
+  const evidence =
+    transcript ??
+    (ocr && ocr.prices.size > 1 && ocr.text.length <= MAX_OCR_TEXT_LENGTH
+      ? ocr
+      : null)
   const scan = {
     model: options.model,
-    mode: evidence ? 'image+ocr' : 'image',
+    ...(ocrModel && { ocrModel }),
+    mode: transcript ? 'image+model-ocr' : evidence ? 'image+ocr' : 'image',
     imageBytes: visionImage.length,
   }
   try {
@@ -441,7 +517,7 @@ export async function scanReceipt(
       first.amount !== null &&
       !totalsMatch(first) &&
       !signal.aborted &&
-      ollamaTiming.ollamaMs * 2 < timeoutMs
+      performance.now() - ollamaStarted + ollamaTiming.ollamaMs < timeoutMs
         ? await verifyReceipt(first, visionImage, prompt, ollama)
         : { receipt: first, verification: undefined }
     return {

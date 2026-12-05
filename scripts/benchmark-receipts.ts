@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getCategories } from '@/lib/api'
-import { env } from '@/lib/env'
+import { env, receiptOcrEnabled } from '@/lib/env'
 import { prepareDocumentImage } from '@/lib/expense-document-storage'
 import { prisma } from '@/lib/prisma'
 import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
@@ -93,7 +93,7 @@ async function main() {
       if (!photo) throw new Error(`Unsupported receipt image: ${sample.image}`)
 
       // Alternate the order so one mode does not always get a cold or warm model.
-      const modes = env.OLLAMA_RECEIPT_OCR_LANGUAGES
+      const modes = receiptOcrEnabled
         ? index % 2
           ? [false, true]
           : [true, false]
@@ -113,6 +113,7 @@ async function main() {
               disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
               maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
               verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
+              ocrModel: ocr ? env.OLLAMA_RECEIPT_OCR_MODEL : undefined,
               ocrLanguages: ocr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
             },
           )

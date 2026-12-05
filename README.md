@@ -321,7 +321,15 @@ For a thinking-capable model, set `OLLAMA_RECEIPT_DISABLE_THINKING=true`
 to reserve more of the context window for the receipt output. The scan log
 reports `doneReason: 'length'` when Ollama stops at a token limit.
 
-For OCR before image analysis, install Tesseract on the machine that runs
+For OCR with Ollama, pull `glm-ocr` on the Ollama server and set
+`OLLAMA_RECEIPT_OCR_MODEL=glm-ocr`. Spliit uses that model to transcribe the
+image through `/api/generate` and then sends the photo and transcription to
+`OLLAMA_RECEIPT_MODEL` for extraction. Both calls share the receipt timeout.
+OCR uses up to one third of that time. If transcription fails, the scan
+continues with the photo alone. Successful model OCR appears as
+`mode: 'image+model-ocr'` in the scan log.
+
+To use Tesseract for OCR, install it on the machine that runs
 Spliit and set `OLLAMA_RECEIPT_OCR_LANGUAGES` to the installed languages. For
 German and English on Debian:
 
@@ -333,7 +341,8 @@ sudo apt install tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng
 OLLAMA_RECEIPT_OCR_LANGUAGES=deu+eng
 ```
 
-Spliit stores the receipt locally. With OCR enabled, it sends the photo and
+Spliit stores the receipt locally. When both OCR settings are present, Spliit
+uses the OCR model. In Tesseract mode, it sends the photo and
 the recognized text together in one Ollama request. Spliit uses valid OCR
 price references that agree with the charge or credit identified by Ollama.
 When a reference conflicts, Spliit uses a compatible amount from the photo

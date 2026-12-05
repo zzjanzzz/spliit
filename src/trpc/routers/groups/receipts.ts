@@ -1,5 +1,5 @@
 import { getGroup } from '@/lib/api'
-import { env } from '@/lib/env'
+import { receiptOcrEnabled } from '@/lib/env'
 import { documentImageExists } from '@/lib/expense-document-storage'
 import {
   isDocumentFileId,
@@ -59,7 +59,7 @@ export const receiptsRouter = createTRPCRouter({
       }
       await enqueueReceiptScan({
         ...input,
-        useOcr: Boolean(env.OLLAMA_RECEIPT_OCR_LANGUAGES),
+        useOcr: receiptOcrEnabled,
       })
     }),
   retry: receiptProcedure
@@ -67,7 +67,7 @@ export const receiptsRouter = createTRPCRouter({
     .mutation(({ input }) =>
       retryReceiptScan({
         ...input,
-        useOcr: input.useOcr && Boolean(env.OLLAMA_RECEIPT_OCR_LANGUAGES),
+        useOcr: input.useOcr && receiptOcrEnabled,
       }),
     ),
   discard: receiptProcedure

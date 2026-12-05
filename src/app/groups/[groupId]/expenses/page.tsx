@@ -1,5 +1,5 @@
 import GroupExpensesPageClient from '@/app/groups/[groupId]/expenses/page.client'
-import { env } from '@/lib/env'
+import { env, receiptOcrEnabled } from '@/lib/env'
 import { getTranslations } from 'next-intl/server'
 
 // Render at request time rather than caching for an hour, so the flag below
@@ -17,7 +17,7 @@ export async function generateMetadata() {
 export default async function GroupExpensesPage() {
   return (
     <GroupExpensesPageClient
-      enableReceiptOcr={!!env.OLLAMA_RECEIPT_OCR_LANGUAGES}
+      enableReceiptOcr={receiptOcrEnabled}
       enableReceiptExtract={
         env.ENABLE_RECEIPT_EXTRACT || env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT
       }

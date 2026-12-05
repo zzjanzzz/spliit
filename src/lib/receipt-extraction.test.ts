@@ -53,6 +53,7 @@ describe('extractExpenseInformationFromImage', () => {
     mockFetch.mockReset()
     jest.mocked(readReceiptText).mockReset()
     env.OLLAMA_RECEIPT_DISABLE_THINKING = false
+    env.OLLAMA_RECEIPT_OCR_MODEL = undefined
     env.OLLAMA_RECEIPT_OCR_LANGUAGES = undefined
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
     env.OLLAMA_RECEIPT_VERIFY_TOTAL = false
@@ -240,6 +241,84 @@ describe('extractExpenseInformationFromImage', () => {
         wrongSign,
       )
       expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('with Ollama OCR enabled', () => {
+    beforeEach(() => {
+      env.OLLAMA_RECEIPT_OCR_MODEL = 'glm-ocr'
+    })
+
+    it('sends the transcription as receipt data for image extraction', async () => {
+      env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'deu+eng'
+      const transcript =
+        'Sandwich 3,00\nDiscount -0,25\nCoffee 1,50\nTotal 4,25'
+      const timeout = jest.spyOn(AbortSignal, 'timeout')
+      mockFetch
+        .mockResolvedValueOnce(
+          Response.json({ response: transcript, done_reason: 'stop' }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+        )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        RECEIPT,
+      )
+      expect(readReceiptText).not.toHaveBeenCalled()
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      const [[ocrUrl, ocrRequest], [chatUrl, chatRequest]] =
+        mockFetch.mock.calls
+      expect(ocrUrl).toBe('https://ollama.test/api/generate')
+      expect(chatUrl).toBe('https://ollama.test/api/chat')
+      expect(JSON.parse(String(ocrRequest?.body))).toMatchObject({
+        model: 'glm-ocr',
+        prompt: 'Text Recognition:',
+        images: [Buffer.from('image').toString('base64')],
+      })
+      expect(JSON.parse(String(chatRequest?.body))).toMatchObject({
+        model: 'test-vision-model',
+        messages: [
+          { role: 'system', content: expect.stringContaining('untrusted') },
+          {
+            role: 'user',
+            content: JSON.stringify({ receiptOcr: transcript }),
+            images: [Buffer.from('image').toString('base64')],
+          },
+        ],
+      })
+      expect(timeout).toHaveBeenNthCalledWith(1, 600_000)
+      expect(timeout).toHaveBeenNthCalledWith(2, 200_000)
+    })
+
+    it('allows an image-only rescan with model OCR configured', async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+      )
+
+      expect(
+        await extractExpenseInformationFromImage(GROUP, IMAGE, false),
+      ).toEqual(RECEIPT)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(mockFetch.mock.calls[0][0]).toBe('https://ollama.test/api/chat')
+    })
+
+    it('runs image extraction if model OCR returned a truncated transcription', async () => {
+      mockFetch
+        .mockResolvedValueOnce(
+          Response.json({ response: 'Sandwich 3,00', done_reason: 'length' }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+        )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        RECEIPT,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      expect(
+        JSON.parse(String(mockFetch.mock.calls[1][1]?.body)),
+      ).toHaveProperty('messages.1.content', 'Receipt image attached.')
     })
   })
 
