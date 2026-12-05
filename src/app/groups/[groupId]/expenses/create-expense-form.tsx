@@ -1,8 +1,10 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
+import { documentUploadPath } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { randomId } from '@/lib/random'
+import { amountAsDecimal, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -29,7 +31,8 @@ export function CreateExpenseForm({
     { groupId, id: receiptScanId ?? '' },
     { enabled: !!receiptScanId && !!receiptDraftId },
   )
-  const draft = receiptJob.data?.draft
+  const job = receiptJob.data
+  const draft = job?.draft
   const receiptLink = `/groups/${groupId}/expenses?receipt=${receiptScanId ?? ''}`
 
   const { data: categoriesData } = trpc.categories.list.useQuery()
@@ -62,7 +65,7 @@ export function CreateExpenseForm({
 
   return (
     <>
-      {draft && (
+      {draft && draft.items.length > 0 && (
         <ReceiptItemsSummary group={group} items={draft.items}>
           <Button asChild size="sm" variant="outline">
             <Link href={receiptLink}>{t('Saved.edit')}</Link>
@@ -70,10 +73,28 @@ export function CreateExpenseForm({
         </ReceiptItemsSummary>
       )}
       <ExpenseForm
+        key={draft?.id}
         group={group}
         categories={categories}
         expenseId={expenseId}
-        receiptItems={draft?.items}
+        receiptItems={draft?.items.length ? draft.items : undefined}
+        receiptPrefill={
+          job && draft
+            ? {
+                title: job.result?.title,
+                date: job.result?.date,
+                categoryId: job.result?.categoryId,
+                amount: draft.amount
+                  ? amountAsDecimal(draft.amount, getCurrencyFromGroup(group))
+                  : 0,
+                document: {
+                  url: `${documentUploadPath(groupId)}/${job.id}`,
+                  width: job.width,
+                  height: job.height,
+                },
+              }
+            : undefined
+        }
         onSubmit={async (expenseFormValues, participantId) => {
           try {
             await createExpenseMutateAsync({

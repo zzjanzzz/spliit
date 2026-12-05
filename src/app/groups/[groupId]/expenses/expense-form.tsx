@@ -181,6 +181,7 @@ export function ExpenseForm({
   expense,
   expenseId,
   receiptItems,
+  receiptPrefill,
   onSubmit,
   onDelete,
   runtimeFeatureFlags,
@@ -194,6 +195,13 @@ export function ExpenseForm({
    */
   expenseId?: string
   receiptItems?: SavedReceiptItems
+  receiptPrefill?: {
+    title?: string | null
+    date?: string | null
+    categoryId?: string | null
+    amount: number
+    document: { url: string; width: number; height: number }
+  }
   onSubmit: (value: ExpenseFormValues, participantId?: string) => Promise<void>
   onDelete?: (participantId?: string) => Promise<void>
   runtimeFeatureFlags: RuntimeFeatureFlags
@@ -204,7 +212,8 @@ export function ExpenseForm({
   const searchParams = useSearchParams()
 
   /** Whether the form was opened from a suggested reimbursement ("Mark as paid"). */
-  const isRepayment = isCreate && !!searchParams.get('reimbursement')
+  const isRepayment =
+    isCreate && !receiptPrefill && !!searchParams.get('reimbursement')
 
   const getSelectedPayer = (field?: { value: string }) => {
     if (isCreate && typeof window !== 'undefined') {
@@ -229,11 +238,20 @@ export function ExpenseForm({
     )
   const prefilledAmount = itemAllocation
     ? amountAsDecimal(itemAllocation.amount, groupCurrency)
-    : Number(searchParams.get('amount')) || 0
+    : (receiptPrefill?.amount ?? (Number(searchParams.get('amount')) || 0))
+  const prefilledTitle = receiptPrefill
+    ? receiptPrefill.title
+    : searchParams.get('title')
+  const prefilledDate = receiptPrefill
+    ? receiptPrefill.date
+    : searchParams.get('date')
+  const prefilledCategoryId = receiptPrefill
+    ? receiptPrefill.categoryId
+    : searchParams.get('categoryId')
   const imageUrl = searchParams.get('imageUrl')
   const imageWidth = Number(searchParams.get('imageWidth'))
   const imageHeight = Number(searchParams.get('imageHeight'))
-  const receiptImage =
+  const legacyReceiptImage =
     imageUrl &&
     parseDocumentUrl(imageUrl)?.groupId === group.id &&
     [imageWidth, imageHeight].every(
@@ -242,6 +260,7 @@ export function ExpenseForm({
     )
       ? { url: imageUrl, width: imageWidth, height: imageHeight }
       : null
+  const receiptImage = receiptPrefill?.document ?? legacyReceiptImage
   const receiptShares = itemAllocation
     ? new Map(
         itemAllocation.paidFor.map(({ participant, shares }) => [
@@ -249,7 +268,7 @@ export function ExpenseForm({
           shares,
         ]),
       )
-    : isCreate && !isRepayment && receiptImage
+    : isCreate && !isRepayment && !receiptPrefill && receiptImage
       ? parseReceiptShares(
           searchParams.getAll('receiptShare'),
           group.participants.map(({ id }) => id),
@@ -323,17 +342,15 @@ export function ExpenseForm({
             recurrenceRule: RecurrenceRule.NONE,
           }
         : {
-            title: searchParams.get('title') ?? '',
-            expenseDate: searchParams.get('date')
-              ? new Date(searchParams.get('date') as string)
+            title: prefilledTitle ?? '',
+            expenseDate: prefilledDate
+              ? new Date(prefilledDate)
               : getTodayForDateInput(),
             amount: prefilledAmount,
             originalCurrency: group.currencyCode ?? undefined,
             originalAmount: undefined,
             conversionRate: undefined,
-            category: searchParams.get('categoryId')
-              ? Number(searchParams.get('categoryId'))
-              : 0, // category with Id 0 is General
+            category: Number(prefilledCategoryId ?? 0), // category with Id 0 is General
             paidFor: receiptShares
               ? Array.from(receiptShares, ([participant, shares]) => ({
                   participant,

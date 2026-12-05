@@ -3,7 +3,7 @@ import { labelReceiptTranscript } from '@/lib/receipt-ocr'
 import { MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import { readLimitedBody } from '@/lib/request-body'
 import sharp from 'sharp'
-import { Agent } from 'undici'
+import { Agent, fetch } from 'undici'
 import { z } from 'zod'
 
 // Missing or malformed optional metadata does not invalidate item prices.
@@ -54,7 +54,7 @@ const ollamaMetricsSchema = z.object({
 })
 
 const ocrResponseSchema = z.object({
-  response: z.string().trim(),
+  response: z.string(),
   done_reason: z.string().optional(),
 })
 
@@ -99,6 +99,7 @@ type ScanOptions = {
   disableThinking?: boolean
   ocrModel: string
   maxImageSide?: number
+  onOcrText?: (text: string) => void
 }
 
 type OllamaTiming = { ollamaMs: number } & Partial<
@@ -111,12 +112,12 @@ type OllamaConnection = {
   signal: AbortSignal
 }
 
-// Node's default dispatcher stops waiting for headers after five minutes.
-// Let each receipt's AbortSignal enforce the configured deadline instead.
+// Use fetch and its dispatcher from the same Undici version. Each receipt's
+// AbortSignal enforces the deadline, including Ollama's time to send headers.
 const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 
 async function requestOllama(ollama: OllamaConnection, payload: object) {
-  const request = {
+  const response = await fetch(ollama.endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -127,8 +128,7 @@ async function requestOllama(ollama: OllamaConnection, payload: object) {
     dispatcher: ollamaDispatcher,
     redirect: 'error',
     cache: 'no-store',
-  } satisfies RequestInit & { dispatcher: Agent }
-  const response = await fetch(ollama.endpoint, request)
+  })
   if (!response.ok) {
     void response.body?.cancel().catch(() => undefined)
     throw new Error(`Ollama request failed (${response.status}).`)
@@ -169,9 +169,11 @@ async function transcribeReceipt(
   if (metrics.success) Object.assign(timing, modelTimings(metrics.data))
   if (result.done_reason === 'length')
     throw new Error('Ollama OCR reached its token limit.')
-  if (!result.response || result.response.length > MAX_OCR_TEXT_LENGTH)
+  // PostgreSQL TEXT cannot store NUL characters.
+  const transcript = result.response.replaceAll('\0', '')
+  if (!transcript.trim() || transcript.length > MAX_OCR_TEXT_LENGTH)
     throw new Error('Ollama OCR returned an unusable transcription.')
-  return result.response
+  return transcript
 }
 
 type Categories = Pick<Category, 'id' | 'name'>[]
@@ -358,7 +360,8 @@ export async function scanReceipt(
     )
     ocrMs = Math.round(performance.now() - ocrStarted)
     ocrCharacters = transcript.length
-    const ocr = labelReceiptTranscript(transcript)
+    options.onOcrText?.(transcript)
+    const ocr = labelReceiptTranscript(transcript.trim())
     ocrPrices = ocr.prices.size
     if (ocrPrices < 2 || ocr.text.length > MAX_OCR_TEXT_LENGTH)
       throw new Error(

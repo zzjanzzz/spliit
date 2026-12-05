@@ -26,7 +26,7 @@ export function ReceiptItemsSummary({
         {children}
       </div>
       <ul className="divide-y">
-        {items.map(({ name, amount, participants }, index) => (
+        {items.map(({ name, amount, participants, weights }, index) => (
           <li
             key={index}
             className="flex items-start justify-between gap-3 py-2 text-sm"
@@ -35,7 +35,15 @@ export function ReceiptItemsSummary({
               <p>{name}</p>
               <p className="text-muted-foreground">
                 {participants
-                  .map((id) => names.get(id) ?? t('unknown'))
+                  .map((id) => {
+                    const name = names.get(id) ?? t('unknown')
+                    return weights && Object.keys(weights).length > 0
+                      ? t('Items.participantWeight', {
+                          name,
+                          weight: weights[id] ?? 1,
+                        })
+                      : name
+                  })
                   .join(', ')}
               </p>
             </div>

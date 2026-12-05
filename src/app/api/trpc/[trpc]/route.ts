@@ -3,7 +3,7 @@ import {
   withPerfCounters,
   type PerfCounters,
 } from '@/lib/perf-instrumentation'
-import { readLimitedBody } from '@/lib/request-body'
+import { readLimitedHttpRequest } from '@/lib/request-body'
 import { isSameOriginWrite } from '@/lib/request-origin'
 import { createTRPCContext } from '@/trpc/init'
 import { appRouter } from '@/trpc/routers/_app'
@@ -35,7 +35,8 @@ const handler = async (req: Request) => {
         name === 'groups.expenses.updateReceipt',
     )
     const maxBytes = hasReceiptItems ? 512 * 1024 : 256 * 1024
-    const body = await readLimitedBody(req, maxBytes)
+    const body = await readLimitedHttpRequest(req, maxBytes)
+    if (body instanceof Response) return body
     if (!body) return new Response(null, { status: 413 })
     req = new Request(req.url, {
       method: req.method,

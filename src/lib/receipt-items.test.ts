@@ -57,3 +57,27 @@ it('rejects duplicated participants and fractional minor units', () => {
     receiptItemsSchema.safeParse([{ ...items[0], amount: 12.5 }]).success,
   ).toBe(false)
 })
+
+it('retains explicit weights in the stored draft format and uses them for expense shares', () => {
+  const parsed = receiptItemsSchema.parse([
+    { ...items[0], amount: 1200, weights: { alice: 2 } },
+    items[1],
+  ])
+  expect(parsed[0].weights).toEqual({ alice: 2 })
+  expect(getReceiptAllocation(parsed, ['alice', 'bob'])).toEqual({
+    amount: 1175,
+    paidFor: [
+      { participant: 'alice', shares: 775 },
+      { participant: 'bob', shares: 400 },
+    ],
+  })
+})
+
+it.each([{ charlie: 2 }, { alice: 0 }, { alice: 1.5 }, { alice: 1_000 }])(
+  'rejects invalid receipt weights (%j)',
+  (weights) => {
+    expect(
+      receiptItemsSchema.safeParse([{ ...items[0], weights }]).success,
+    ).toBe(false)
+  },
+)

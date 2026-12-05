@@ -2,6 +2,7 @@
 import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import sharp from 'sharp'
+import { fetch, Response } from 'undici'
 import { extractExpenseInformationFromImage } from './receipt-extraction'
 
 jest.mock('./env', () => ({
@@ -21,6 +22,10 @@ jest.mock('./api', () => ({
 }))
 jest.mock('./expense-document-storage', () => ({
   readDocumentImage: jest.fn(),
+}))
+jest.mock('undici', () => ({
+  ...jest.requireActual('undici'),
+  fetch: jest.fn(),
 }))
 
 const ID = 'd842fec0-6c8c-498d-a094-b7d726c62ea5'
@@ -58,10 +63,7 @@ const receipt = {
 }
 
 describe('extractExpenseInformationFromImage', () => {
-  const mockFetch = jest.fn<
-    ReturnType<typeof fetch>,
-    Parameters<typeof fetch>
-  >()
+  const mockFetch = jest.mocked(fetch)
   const extract = () => extractExpenseInformationFromImage(GROUP, IMAGE)
 
   function mockScan(
@@ -90,7 +92,6 @@ describe('extractExpenseInformationFromImage', () => {
     env.OLLAMA_RECEIPT_OCR_MODEL = 'glm-ocr'
     env.OLLAMA_RECEIPT_DISABLE_THINKING = false
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
-    jest.spyOn(globalThis, 'fetch').mockImplementation(mockFetch)
     jest.spyOn(console, 'info').mockImplementation(() => undefined)
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
@@ -227,6 +228,17 @@ describe('extractExpenseInformationFromImage', () => {
     )
     await expect(extract()).rejects.toThrow('Receipt scan failed.')
     expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the complete OCR transcription to the worker if formatting fails', async () => {
+    const raw = `  ${transcript}\n   Card paid\n`
+    mockScan(raw, { ...formatted, items: null })
+    const onOcrText = jest.fn<void, [string]>()
+
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE, onOcrText),
+    ).rejects.toThrow('Receipt scan failed.')
+    expect(onOcrText.mock.calls).toEqual([[raw]])
   })
 
   it('rejects truncated output from the formatter', async () => {

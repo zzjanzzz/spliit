@@ -15,6 +15,7 @@ import {
   retryReceiptScan,
   saveReceiptDraft,
 } from '@/lib/receipt-queue'
+import { MAX_RECEIPT_MINOR_UNITS } from '@/lib/receipt-split'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -36,19 +37,31 @@ export const receiptsRouter = createTRPCRouter({
     .query(({ input }) => listReceiptScans(input.groupId)),
   get: receiptProcedure.input(job).query(({ input }) => getReceiptScan(input)),
   saveDraft: receiptProcedure
-    .input(job.extend({ items: receiptItemsSchema }))
+    .input(
+      job.extend({
+        items: z.union([receiptItemsSchema, z.tuple([])]),
+        amount: z
+          .number()
+          .int()
+          .positive()
+          .max(MAX_RECEIPT_MINOR_UNITS)
+          .nullish(),
+      }),
+    )
     .mutation(async ({ input }) => {
       const currentGroup = await getGroup(input.groupId)
       if (!currentGroup || currentGroup.deleteAt)
         throw new TRPCError({ code: 'NOT_FOUND' })
-      if (
-        !getReceiptAllocation(
+      let amount = input.amount
+      if (input.items.length) {
+        const allocation = getReceiptAllocation(
           input.items,
           currentGroup.participants.map(({ id }) => id),
         )
-      )
-        throw new TRPCError({ code: 'BAD_REQUEST' })
-      return saveReceiptDraft(input)
+        if (!allocation) throw new TRPCError({ code: 'BAD_REQUEST' })
+        amount = allocation.amount
+      }
+      return saveReceiptDraft({ ...input, amount })
     }),
   enqueue: receiptProcedure
     .input(job.extend({ width: dimension, height: dimension }))

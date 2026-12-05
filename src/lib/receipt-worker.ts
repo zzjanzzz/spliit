@@ -23,11 +23,15 @@ export async function startReceiptWorker() {
       databaseUnavailable = false
       if (job) {
         const imageUrl = `${documentUploadPath(job.groupId)}/${job.id}`
+        let ocrText: string | null = null
         const receipt = await extractExpenseInformationFromImage(
           job.groupId,
           imageUrl,
+          (text) => {
+            ocrText = text
+          },
         ).catch(() => null)
-        await finishReceiptScan(job, receipt)
+        await finishReceiptScan(job, receipt, ocrText)
         delay = 0
       }
     } catch (error) {

@@ -4,7 +4,10 @@ import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
-import { EditSavedReceiptButton } from './create-from-receipt-button'
+import {
+  EditSavedReceiptButton,
+  ReceiptOcrPreview,
+} from './create-from-receipt-button'
 import { ExpenseForm } from './expense-form'
 import { ReceiptItemsSummary } from './receipt-items-summary'
 
@@ -40,6 +43,12 @@ export function EditExpenseForm({
 
   if (!group || !categories || !expense) return null
 
+  const receiptPhoto =
+    expense.documents.find(({ ocrText }) => Boolean(ocrText)) ??
+    expense.documents.find(
+      ({ url }) => parseDocumentUrl(url)?.groupId === groupId,
+    )
+
   return (
     <>
       {receipt && (
@@ -50,12 +59,13 @@ export function EditExpenseForm({
               title: expense.title,
               amount: expense.amount,
               receipt,
-              photo: expense.documents.find(
-                ({ url }) => parseDocumentUrl(url)?.groupId === groupId,
-              ),
+              photo: receiptPhoto,
             }}
           />
         </ReceiptItemsSummary>
+      )}
+      {!receipt && receiptPhoto?.ocrText && (
+        <ReceiptOcrPreview text={receiptPhoto.ocrText} />
       )}
       <ExpenseForm
         key={receipt?.version ?? expense.id}

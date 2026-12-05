@@ -16,10 +16,15 @@ type JobSummary = {
   height: number
   createdAt: Date
 }
-type ReceiptDraft = { id: string; items: SavedReceiptItems }
+type ReceiptDraft = {
+  id: string
+  items: SavedReceiptItems
+  amount?: number | null
+}
 type JobDetails = JobSummary & {
   result: Receipt | null
   draft: ReceiptDraft | null
+  ocrText: string | null
 }
 type ClaimedScan = JobKey & { leaseUntil: Date }
 
@@ -92,7 +97,7 @@ export function listReceiptScans(groupId: string) {
 export async function getReceiptScan({ groupId, id }: JobKey) {
   const [job] = await prisma.$queryRaw<JobDetails[]>`
     SELECT s.id, s.width, s.height, s.status::text AS status,
-           s."createdAt", s.result->>'title' AS title, s.result, s.draft
+           s."createdAt", s.result->>'title' AS title, s.result, s.draft, s."ocrText"
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
     WHERE s."groupId" = ${groupId} AND s.id = ${id} AND g."deleteAt" IS NULL
   `
@@ -104,8 +109,9 @@ export async function saveReceiptDraft({
   groupId,
   id,
   items,
-}: JobKey & { items: SavedReceiptItems }) {
-  const draft = { id: randomUUID(), items }
+  amount,
+}: JobKey & Omit<ReceiptDraft, 'id'>) {
+  const draft = { id: randomUUID(), items, amount }
   const updated = await prisma.$executeRaw`
     UPDATE "ReceiptScan" SET draft = ${JSON.stringify(draft)}::jsonb
     WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
@@ -140,14 +146,19 @@ export async function consumeReceiptScan(
   tx: Prisma.TransactionClient,
   { groupId, id, draftId }: JobKey & { draftId?: string },
 ) {
-  const [removed] = await tx.$queryRaw<{ draft: ReceiptDraft | null }[]>`
+  const [removed] = await tx.$queryRaw<
+    { draft: ReceiptDraft | null; ocrText: string | null }[]
+  >`
     DELETE FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
       AND status IN ('READY', 'FAILED')
-    RETURNING draft
+    RETURNING draft, "ocrText"
   `
   if (!removed || (draftId && removed.draft?.id !== draftId))
     throw new TRPCError({ code: 'CONFLICT' })
-  return draftId ? removed.draft!.items : null
+  return {
+    items: draftId && removed.draft!.items.length ? removed.draft!.items : null,
+    ocrText: removed.ocrText,
+  }
 }
 
 export async function claimReceiptScan() {
@@ -190,6 +201,7 @@ export async function claimReceiptScan() {
 export async function finishReceiptScan(
   job: ClaimedScan,
   receipt: Receipt | null,
+  ocrText: string | null,
 ) {
   // A worker that resumes after its lease expired must not overwrite a newer
   // worker's result. Keep the last successful extraction on a failed rescan.
@@ -198,6 +210,7 @@ export async function finishReceiptScan(
     UPDATE "ReceiptScan"
     SET status = ${receipt ? 'READY' : 'FAILED'}::"ReceiptScanStatus",
         "leaseUntil" = NULL, result = COALESCE(${result}::jsonb, result),
+        "ocrText" = COALESCE(${ocrText}, "ocrText"),
         draft = CASE WHEN ${receipt !== null} THEN NULL ELSE draft END
     WHERE id = ${job.id} AND "groupId" = ${job.groupId} AND status = 'RUNNING'
       AND "leaseUntil" = ${job.leaseUntil}

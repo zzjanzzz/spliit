@@ -10,16 +10,31 @@ import {
 } from '@/lib/expense-document-url'
 import sharp from 'sharp'
 
+const jpegSignature = Buffer.from([0xff, 0xd8, 0xff])
+const pngSignature = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+])
+
 function groupDirectory(groupId: string) {
   if (!isDocumentGroupId(groupId)) throw new Error('Invalid document group ID')
   return path.join(env.EXPENSE_DOCUMENTS_DIR, groupId)
 }
 
 export async function prepareDocumentImage(input: Buffer) {
+  // Keep other libvips decoders out of the upload path.
+  const expectedFormat = input
+    .subarray(0, jpegSignature.length)
+    .equals(jpegSignature)
+    ? 'jpeg'
+    : input.subarray(0, pngSignature.length).equals(pngSignature)
+      ? 'png'
+      : null
+  if (!expectedFormat) return null
+
   try {
     const image = sharp(input, { limitInputPixels: 25_000_000 })
     const { format } = await image.metadata()
-    if (format !== 'jpeg' && format !== 'png') return null
+    if (format !== expectedFormat) return null
 
     // Normalize orientation and strip metadata before storing or sending to AI.
     return await image

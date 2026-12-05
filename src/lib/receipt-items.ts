@@ -1,25 +1,42 @@
 import {
   MAX_RECEIPT_ITEMS,
   MAX_RECEIPT_MINOR_UNITS,
+  MAX_RECEIPT_WEIGHT,
   splitReceiptItems,
 } from '@/lib/receipt-split'
 import { z } from 'zod'
 
 export const receiptItemsSchema = z
   .array(
-    z.strictObject({
-      name: z.string().trim().min(1).max(200),
-      amount: z
-        .number()
-        .int()
-        .min(-MAX_RECEIPT_MINOR_UNITS)
-        .max(MAX_RECEIPT_MINOR_UNITS),
-      participants: z
-        .array(z.string().min(1).max(64))
-        .min(1)
-        .max(100)
-        .refine((ids) => ids.length === new Set(ids).size),
-    }),
+    z
+      .strictObject({
+        name: z.string().trim().min(1).max(200),
+        amount: z
+          .number()
+          .int()
+          .min(-MAX_RECEIPT_MINOR_UNITS)
+          .max(MAX_RECEIPT_MINOR_UNITS),
+        participants: z
+          .array(z.string().min(1).max(64))
+          .min(1)
+          .max(100)
+          .refine((ids) => ids.length === new Set(ids).size),
+        weights: z
+          .record(
+            z.string().min(1).max(64),
+            z.number().int().min(1).max(MAX_RECEIPT_WEIGHT),
+          )
+          .optional(),
+      })
+      .refine(
+        ({ weights, participants }) =>
+          weights == null ||
+          Object.keys(weights).every((id) => participants.includes(id)),
+        {
+          path: ['weights'],
+          message: 'Weights must belong to participants sharing this item.',
+        },
+      ),
   )
   .min(1)
   .max(MAX_RECEIPT_ITEMS)

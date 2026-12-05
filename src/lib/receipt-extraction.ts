@@ -8,6 +8,7 @@ import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
 export async function extractExpenseInformationFromImage(
   groupId: string,
   imageUrl: string,
+  onOcrText?: (text: string) => void,
 ): Promise<Receipt> {
   const { enableReceiptExtract } = await getRuntimeFeatureFlags()
   if (
@@ -39,6 +40,7 @@ export async function extractExpenseInformationFromImage(
       disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
       ocrModel: env.OLLAMA_RECEIPT_OCR_MODEL,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
+      onOcrText,
     })
     console.info('Receipt scan completed', metrics)
     return receipt

@@ -8,7 +8,7 @@ import {
   MAX_DOCUMENT_BYTES,
 } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
-import { readLimitedBody } from '@/lib/request-body'
+import { readLimitedHttpRequest } from '@/lib/request-body'
 import { isSameOriginWrite } from '@/lib/request-origin'
 
 let activeImageUploads = 0
@@ -24,9 +24,6 @@ export async function POST(
     return new Response(null, { status: 404 })
   }
 
-  const group = await getGroup(groupId)
-  if (!group || group.deleteAt) return new Response(null, { status: 404 })
-
   if (
     !['image/jpeg', 'image/png'].includes(
       request.headers.get('content-type') ?? '',
@@ -41,7 +38,11 @@ export async function POST(
   }
   activeImageUploads++
   try {
-    const data = await readLimitedBody(request, MAX_DOCUMENT_BYTES)
+    const group = await getGroup(groupId)
+    if (!group || group.deleteAt) return new Response(null, { status: 404 })
+
+    const data = await readLimitedHttpRequest(request, MAX_DOCUMENT_BYTES)
+    if (data instanceof Response) return data
     if (!data) return new Response(null, { status: 413 })
 
     const image = await prepareDocumentImage(data)

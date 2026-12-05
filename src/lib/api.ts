@@ -5,7 +5,10 @@ import {
   RecurringExpenseLink,
   type Prisma,
 } from '@/generated/prisma/client'
-import { parseDocumentUrl } from '@/lib/expense-document-url'
+import {
+  documentUploadPath,
+  parseDocumentUrl,
+} from '@/lib/expense-document-url'
 import {
   getExpenseReceipt,
   lockExpenseForReceipt,
@@ -87,13 +90,15 @@ export async function createExpense(
   )
 
   return prisma.$transaction(async (tx) => {
-    const receiptItems = receiptScanId
+    const scan = receiptScanId
       ? await consumeReceiptScan(tx, {
           groupId,
           id: receiptScanId,
           draftId: receiptDraftId,
         })
       : null
+    const receiptItems = scan?.items
+    const scannedDocumentUrl = `${documentUploadPath(groupId)}/${receiptScanId}`
     if (receiptItems)
       requireMatchingReceipt(
         receiptItems,
@@ -147,6 +152,10 @@ export async function createExpense(
               url: doc.url,
               width: doc.width,
               height: doc.height,
+              ...(scan &&
+                doc.url === scannedDocumentUrl && {
+                  ocrText: scan.ocrText,
+                }),
             })),
           },
         },
@@ -734,6 +743,7 @@ async function createRecurringExpenses(groupId: string) {
                       url: documentRecord.url,
                       width: documentRecord.width,
                       height: documentRecord.height,
+                      ocrText: documentRecord.ocrText,
                     }),
                   ),
                 },

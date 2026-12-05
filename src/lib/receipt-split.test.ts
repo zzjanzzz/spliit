@@ -25,4 +25,21 @@ describe('receipt item assignments', () => {
   ])('rejects invalid expense-form allocations', (...entries) => {
     expect(parseReceiptShares(entries, ['alice', 'bob'], 774)).toBeNull()
   })
+
+  it('splits weighted charges and discounts in minor units regardless of selection order', () => {
+    const participants = ['charlie', 'alice', 'bob']
+    const weights = { alice: 2 }
+    expect(
+      Array.from(
+        splitReceiptItems([
+          { amount: 1001, participants, weights },
+          { amount: -101, participants: [...participants].reverse(), weights },
+        ]),
+      ),
+    ).toEqual([
+      ['alice', 450],
+      ['bob', 225],
+      ['charlie', 225],
+    ])
+  })
 })

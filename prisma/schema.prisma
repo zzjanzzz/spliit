@@ -46,6 +46,7 @@ model ReceiptScan {
   leaseUntil DateTime?         @db.Timestamptz(3)
   result     Json?
   draft      Json?
+  ocrText    String?
 
   @@index([groupId, createdAt])
   @@index([status, queuedAt])
@@ -106,6 +107,7 @@ model ExpenseDocument {
   url       String
   width     Int
   height    Int
+  ocrText   String?
   Expense   Expense? @relation(fields: [expenseId], references: [id])
   expenseId String?
 }
