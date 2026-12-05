@@ -6,38 +6,50 @@ import sharp from 'sharp'
 import { Agent } from 'undici'
 import { z } from 'zod'
 
-const receiptMetadataSchema = z.strictObject({
-  categoryId: z.string().nullable(),
+// Let valid items survive unreadable fields. JSON Schema still requests these
+// fields in the expected format, and the parser strips unused properties.
+const receiptMetadataSchema = z.object({
+  categoryId: z.string().nullable().catch(null),
   currencyCode: z
     .string()
     .regex(/^[A-Z]{3}$/)
     .nullable()
-    .optional(),
-  date: z.string().nullable(),
-  title: z.string().trim().min(2).max(200).nullable(),
+    .optional()
+    .catch(null),
+  date: z.string().nullable().catch(null),
+  title: z.string().trim().min(2).max(200).nullable().catch(null),
 })
 const printedDate = z.iso.date()
 const itemName = z.string().trim().min(1).max(200)
-const itemAmount = z.number().min(-MAX_RECEIPT_AMOUNT).max(MAX_RECEIPT_AMOUNT)
+const itemAmount = z
+  .number()
+  .min(-MAX_RECEIPT_AMOUNT)
+  .max(MAX_RECEIPT_AMOUNT)
+  .nullable()
+  .catch(null)
 const priceReference = z.number().int().positive()
 
 const receiptResponseSchema = receiptMetadataSchema.extend({
-  amount: z.number().positive().max(MAX_RECEIPT_AMOUNT).nullable(),
+  amount: z.number().positive().max(MAX_RECEIPT_AMOUNT).nullable().catch(null),
   items: z
-    .array(z.strictObject({ name: itemName, amount: itemAmount.nullable() }))
+    .array(z.object({ name: itemName, amount: itemAmount }))
     .max(MAX_RECEIPT_ITEMS),
 })
 
 const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
-  totalPriceId: priceReference.nullish(),
+  totalPriceId: priceReference.nullish().catch(null),
   items: z
     .array(
-      z.strictObject({
+      z.object({
         name: itemName,
         kind: z.enum(['charge', 'credit']),
-        priceId: priceReference.nullish(),
-        amount: itemAmount.nullish(),
-        discountIds: z.array(priceReference).max(MAX_RECEIPT_ITEMS).nullish(),
+        priceId: priceReference.nullish().catch(null),
+        amount: itemAmount.optional(),
+        discountIds: z
+          .array(priceReference)
+          .max(MAX_RECEIPT_ITEMS)
+          .nullish()
+          .catch(null),
       }),
     )
     .max(MAX_RECEIPT_ITEMS),
@@ -57,6 +69,19 @@ const ollamaResponseSchema = z.object({
   eval_count: z.number().nullish(),
   eval_duration: z.number().nullish(),
 })
+
+function scanFailureDetails(error: unknown) {
+  return {
+    reason: error instanceof Error ? error.name : 'Unknown',
+    ...(error instanceof z.ZodError && {
+      // Validation messages and inputs may contain private receipt text.
+      issues: error.issues.slice(0, 8).map(({ path, code }) => ({
+        path: path.map(String).join('.') || '(root)',
+        code,
+      })),
+    }),
+  }
+}
 
 type ScanOptions = {
   endpoint: string
@@ -152,7 +177,7 @@ async function requestReceipt<T extends z.ZodType>(
 type Categories = Pick<Category, 'id' | 'name'>[]
 
 function metadataPrompt(categories: Categories) {
-  return `Return the printed ISO currency code (such as EUR) as currencyCode, a short title, and the date as YYYY-MM-DD.
+  return `Return one JSON object with the grand total in amount and the positions in items. Give the printed ISO currency code (such as EUR) as currencyCode, a short title, and the date as YYYY-MM-DD.
 Choose a category ID from: ${categories.map(({ id, name }) => `${id}:${name}`).join(', ')}.
 Use null for unknown receipt fields and an empty array when no items are readable.`
 }
@@ -343,7 +368,7 @@ For this verification, first locate the printed item totals and their signs, the
       verification: {
         ...timing,
         outcome: 'failed',
-        reason: error instanceof Error ? error.name : 'Unknown',
+        ...scanFailureDetails(error),
       },
     }
   }
@@ -436,7 +461,7 @@ export async function scanReceipt(
       ...timing,
       ...ollamaTiming,
       totalMs: Math.round(performance.now() - started),
-      reason: error instanceof Error ? error.name : 'Unknown',
+      ...scanFailureDetails(error),
     })
     throw error
   }

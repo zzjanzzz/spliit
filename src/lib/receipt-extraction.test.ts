@@ -79,6 +79,7 @@ describe('extractExpenseInformationFromImage', () => {
       model: 'test-vision-model',
       stream: false,
       format: {
+        additionalProperties: false,
         properties: {
           currencyCode: expect.any(Object),
           items: { type: 'array' },
@@ -608,16 +609,57 @@ describe('extractExpenseInformationFromImage', () => {
     })
   })
 
-  it.each([
-    { ...RECEIPT, items: [{ name: 'Coffee', amount: '1.50' }] },
-    { ...RECEIPT, items: null },
-  ])('rejects invalid structured output', async (receipt) => {
+  it('keeps readable items when individual model fields are invalid', async () => {
     mockFetch.mockResolvedValue(
-      Response.json({ message: { content: JSON.stringify(receipt) } }),
+      Response.json({
+        message: {
+          content: JSON.stringify({
+            ...RECEIPT,
+            title: '',
+            categoryId: 4,
+            currencyCode: '€',
+            comment: 'unused response data',
+            items: [
+              { name: 'Sandwich', amount: 3, quantity: 1 },
+              { name: 'Coffee', amount: 'unreadable' },
+              { name: 'Discount', amount: -0.25 },
+            ],
+          }),
+        },
+      }),
+    )
+
+    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+      ...RECEIPT,
+      title: null,
+      categoryId: null,
+      currencyCode: null,
+      items: [
+        RECEIPT.items[0],
+        { name: 'Coffee', amount: null },
+        RECEIPT.items[2],
+      ],
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a malformed items list and logs its field and issue code', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    mockFetch.mockResolvedValue(
+      Response.json({
+        message: { content: JSON.stringify({ ...RECEIPT, items: null }) },
+      }),
     )
     await expect(
       extractExpenseInformationFromImage(GROUP, IMAGE),
-    ).rejects.toThrow()
+    ).rejects.toThrow('Receipt scan failed.')
+    expect(warn).toHaveBeenCalledWith(
+      'Receipt scan failed',
+      expect.objectContaining({
+        reason: 'ZodError',
+        issues: [{ path: 'items', code: 'invalid_type' }],
+      }),
+    )
   })
 
   it('rejects tool calls even when the response contains valid receipt fields', async () => {
