@@ -1,6 +1,10 @@
 import type { Category } from '@/generated/prisma/browser'
 import { isReceiptDiscountLabel, readReceiptText } from '@/lib/receipt-ocr'
-import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
+import {
+  MAX_RECEIPT_AMOUNT,
+  MAX_RECEIPT_ITEMS,
+  priceAfterDiscount,
+} from '@/lib/receipt-split'
 import { readLimitedBody } from '@/lib/request-body'
 import sharp from 'sharp'
 import { Agent } from 'undici'
@@ -34,6 +38,20 @@ const receiptResponseSchema = receiptMetadataSchema.extend({
   items: z
     .array(z.object({ name: itemName, amount: itemAmount }))
     .max(MAX_RECEIPT_ITEMS),
+})
+
+const MAX_IMAGE_RECEIPT_ROWS = MAX_RECEIPT_ITEMS * 2
+const receiptFromImageSchema = receiptResponseSchema.extend({
+  items: z
+    .array(
+      receiptResponseSchema.shape.items.element.extend({
+        discountFor: priceReference
+          .max(MAX_IMAGE_RECEIPT_ROWS)
+          .nullish()
+          .catch(null),
+      }),
+    )
+    .max(MAX_IMAGE_RECEIPT_ROWS),
 })
 
 const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
@@ -187,7 +205,7 @@ function extractionPrompt(categories: Categories) {
 Read top to bottom. Return one item per printed product, fee, deposit, standalone discount or refund. Merge wrapped product descriptions. Skip supplementary text that has no separate charge, including item codes and notes.
 Identify each receipt's repeating item layout. A code, quantity and amount may appear on a row above or below the product description. Match each amount to its own product using that repeated layout.
 Use the printed line total for all units of a product. A quantity × unit-price entry is supplementary when a line total is printed.
-Apply each discount clearly tied to one product to that product. Use the row layout and wording to identify the product, including discount lines beside or below it. Keep basket-wide discounts and discounts with no clear product as separate negative items. Count each discount once. Skip quantities, unit prices, included tax, subtotals and payments.
+Identify each discount clearly tied to one product using the row layout and wording, including discount lines beside or below it. Keep basket-wide discounts and discounts with no clear product as separate negative items. Count each discount once. Skip quantities, unit prices, included tax, subtotals and payments.
 Preserve the printed sign of each amount, including a minus sign separated by a space or printed after the digits. A charged deposit is positive. A deposit return or other credit is negative. The same receipt can contain both.
 Return the printed grand total as amount. If the item sum differs, recheck the printed rows for skipped or misread items. Never change a printed price to force a match. Use null for an unreadable price only if the text clearly identifies a transaction item. Omit unreadable names.
 ${metadataPrompt(categories)}`
@@ -199,15 +217,36 @@ async function extractFromImage(
   prompt: string,
   ollama: OllamaRequest,
 ): Promise<Receipt> {
-  if (!ocr)
-    return requestReceipt(
+  if (!ocr) {
+    const result = await requestReceipt(
       ollama,
       `${prompt}
-Return each product's line total after its own discounts. Keep the product name and subtract only discounts explicitly linked to it and not already included in its printed price.`,
-      receiptResponseSchema,
+For a separately printed product discount, return the product's printed price before the discount and a negative discount item. Set discountFor on the discount to its product's 1-based position in items. The app subtracts the discount from that product. If the printed product price already includes the discount, return only the net price. Leave discountFor empty for refunds, deposit returns, basket-wide discounts, and uncertain associations.`,
+      receiptFromImageSchema,
       image,
       'Receipt image attached.',
     )
+    const items = result.items.map(({ name, amount }) => ({ name, amount }))
+    const applied = new Set<number>()
+    for (const [index, { amount, discountFor }] of result.items.entries()) {
+      if (discountFor == null || amount == null) continue
+      const product = items[discountFor - 1]
+      if (product?.amount == null) continue
+      const price = Math.round(product.amount * 1000)
+      const discount = Math.round(amount * 1000)
+      // Preserve amounts with higher precision for manual review.
+      if (price / 1000 !== product.amount || discount / 1000 !== amount)
+        continue
+      const net = priceAfterDiscount(price, discount)
+      if (net === null) continue
+      product.amount = net / 1000
+      applied.add(index)
+    }
+    return receiptResponseSchema.parse({
+      ...result,
+      items: items.filter((_, index) => !applied.has(index)),
+    })
+  }
 
   const result = await requestReceipt(
     ollama,

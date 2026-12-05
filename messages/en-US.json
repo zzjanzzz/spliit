@@ -408,6 +408,7 @@
       "currencyMismatch": "The receipt shows {receiptCurrency}. The split uses your group currency ({groupCurrency}) without converting prices.",
       "product": "Item {number}",
       "price": "Price",
+      "applyDiscount": "Apply to product",
       "assignFor": "People sharing {name}",
       "assignmentCount": "{count, plural, =0 {Unassigned} one {# person sharing} other {# people sharing}}",
       "assignmentProgress": "{assigned} of {total} items assigned",

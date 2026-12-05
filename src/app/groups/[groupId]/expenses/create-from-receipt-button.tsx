@@ -20,6 +20,12 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@/components/ui/drawer'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import { useAnalytics } from '@/lib/analytics/context'
@@ -35,6 +41,7 @@ import {
   MAX_RECEIPT_AMOUNT,
   MAX_RECEIPT_ITEMS,
   MAX_RECEIPT_MINOR_UNITS,
+  priceAfterDiscount,
   splitReceiptItems,
 } from '@/lib/receipt-split'
 import { uploadExpenseDocument } from '@/lib/upload-expense-document'
@@ -102,18 +109,29 @@ function readPrice(price: string, currency: Currency) {
     : null
 }
 
-function useReceiptDialog() {
+type ReceiptDialogProps = PropsWithChildren<{
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  trigger: ReactNode
+  title: ReactNode
+  description: ReactNode
+}>
+
+function ReceiptDialog(props: ReceiptDialogProps) {
   const isDesktop = useMediaQuery('(min-width: 640px)')
-  return isDesktop ? CreateFromReceiptDialog : CreateFromReceiptDrawer
+  return isDesktop ? (
+    <CreateFromReceiptDialog {...props} />
+  ) : (
+    <CreateFromReceiptDrawer {...props} />
+  )
 }
 
 export function CreateFromReceiptButton() {
   const t = useTranslations('CreateFromReceipt')
-  const DialogOrDrawer = useReceiptDialog()
   const [open, setOpen] = useState(false)
 
   return (
-    <DialogOrDrawer
+    <ReceiptDialog
       open={open}
       onOpenChange={setOpen}
       trigger={
@@ -129,7 +147,7 @@ export function CreateFromReceiptButton() {
       description={t('Queue.uploadDescription')}
     >
       <ReceiptUpload onQueued={() => setOpen(false)} />
-    </DialogOrDrawer>
+    </ReceiptDialog>
   )
 }
 
@@ -350,7 +368,6 @@ function ReviewReceiptButton({
   const { groupId } = useCurrentGroup()
   const t = useTranslations('CreateFromReceipt')
   const [open, setOpen] = useState(startOpen)
-  const DialogOrDrawer = useReceiptDialog()
   const job = trpc.groups.receipts.get.useQuery(
     { groupId, id },
     {
@@ -364,7 +381,7 @@ function ReviewReceiptButton({
   )
 
   return (
-    <DialogOrDrawer
+    <ReceiptDialog
       open={open}
       onOpenChange={setOpen}
       trigger={
@@ -393,7 +410,7 @@ function ReviewReceiptButton({
           )}
         </p>
       )}
-    </DialogOrDrawer>
+    </ReceiptDialog>
   )
 }
 
@@ -403,10 +420,9 @@ export function EditSavedReceiptButton({
   expense: SavedExpenseReview
 }) {
   const t = useTranslations('CreateFromReceipt')
-  const DialogOrDrawer = useReceiptDialog()
   const [open, setOpen] = useState(false)
   return (
-    <DialogOrDrawer
+    <ReceiptDialog
       open={open}
       onOpenChange={setOpen}
       trigger={
@@ -422,7 +438,7 @@ export function EditSavedReceiptButton({
         enableReceiptOcr={false}
         onClose={() => setOpen(false)}
       />
-    </DialogOrDrawer>
+    </ReceiptDialog>
   )
 }
 
@@ -544,6 +560,28 @@ function ReceiptDialogContent({
     setItems((previous) =>
       previous.map((item) => (item.id === id ? update(item) : item)),
     )
+  }
+
+  const applyDiscount = (discountId: string, productId: string) => {
+    setItems((previous) => {
+      const discount = previous.find(({ id }) => id === discountId)
+      const product = previous.find(({ id }) => id === productId)
+      if (!discount || !product) return previous
+
+      const net = priceAfterDiscount(
+        readPrice(product.price, currency),
+        readPrice(discount.price, currency),
+      )
+      if (net === null) return previous
+
+      return previous
+        .filter(({ id }) => id !== discountId)
+        .map((item) =>
+          item.id === productId
+            ? { ...item, price: amountAsDecimal(net, currency).toString() }
+            : item,
+        )
+    })
   }
 
   const participantIds = group.participants.map(({ id }) => id)
@@ -788,10 +826,26 @@ function ReceiptDialogContent({
           {showUnassigned && !pendingAssignments && (
             <p className="text-muted-foreground">{t('Items.allAssigned')}</p>
           )}
-          {items.map((item, index) => {
+          {pricedItems.map((item, index) => {
             if (showUnassigned && item.participants.length) return null
             const allSelected =
               item.participants.length === participantIds.length
+            const products =
+              item.amount !== null && item.amount < 0
+                ? pricedItems.flatMap((product, productIndex) => {
+                    const net = priceAfterDiscount(product.amount, item.amount)
+                    return net === null || !product.name.trim()
+                      ? []
+                      : [
+                          {
+                            id: product.id,
+                            name: product.name,
+                            number: productIndex + 1,
+                            net,
+                          },
+                        ]
+                  })
+                : []
             return (
               <div key={item.id} className="space-y-2 rounded-md border p-3">
                 <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
@@ -810,7 +864,7 @@ function ReceiptDialogContent({
                     {t('Items.price')}
                     <Input
                       inputMode="decimal"
-                      aria-invalid={pricedItems[index].amount === null}
+                      aria-invalid={item.amount === null}
                       className="aria-invalid:border-destructive"
                       value={item.price}
                       onChange={(event) => {
@@ -834,6 +888,37 @@ function ReceiptDialogContent({
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
+                {products.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" size="sm" variant="outline">
+                        {t('Items.applyDiscount')}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="start"
+                      className="max-h-(--radix-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                    >
+                      {products.map(({ id, name, number, net }) => (
+                        <DropdownMenuItem
+                          key={id}
+                          className="min-h-10 justify-between gap-2"
+                          onSelect={() => applyDiscount(item.id, id)}
+                        >
+                          <span className="min-w-0 wrap-anywhere">
+                            {name}
+                            <span className="block text-xs text-muted-foreground">
+                              {t('Items.product', { number })}
+                            </span>
+                          </span>
+                          <span className="shrink-0 tabular-nums">
+                            {formatCurrency(currency, net, locale)}
+                          </span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
                 <div
                   role="group"
                   aria-label={t('Items.assignFor', {
@@ -1075,13 +1160,7 @@ function CreateFromReceiptDialog({
   title,
   description,
   children,
-}: PropsWithChildren<{
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  trigger: ReactNode
-  title: ReactNode
-  description: ReactNode
-}>) {
+}: ReceiptDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -1105,13 +1184,7 @@ function CreateFromReceiptDrawer({
   title,
   description,
   children,
-}: PropsWithChildren<{
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  trigger: ReactNode
-  title: ReactNode
-  description: ReactNode
-}>) {
+}: ReceiptDialogProps) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerTrigger asChild>{trigger}</DrawerTrigger>

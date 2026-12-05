@@ -4,6 +4,15 @@ export const MAX_RECEIPT_ITEMS = 100
 export const MAX_RECEIPT_AMOUNT = 10_000_000
 export const MAX_RECEIPT_MINOR_UNITS = 2_147_483_647
 
+export function priceAfterDiscount(
+  price: number | null,
+  discount: number | null,
+) {
+  if (price === null || discount === null || discount >= 0 || price < -discount)
+    return null
+  return price + discount
+}
+
 type AssignedItem = {
   amount: number
   participants: string[]
