@@ -10,7 +10,28 @@ function isReceiptDiscountLabel(text: string) {
 export function labelReceiptTranscript(transcript: string) {
   const prices = new Map<number, number>()
   const discounts = new Map<number, { name: string; amount: number }>()
-  const rows = transcript.split(/\r?\n/).map((text) => {
+  const rows = transcript.split(/\r?\n/)
+  const nonempty = rows.flatMap((row, index) => (row.trim() ? [index] : []))
+  const unitPriceRows = new Set<number>()
+  for (const [index, rowIndex] of nonempty.entries()) {
+    const breakdown = /^\s*(\d+)\s*[x×*]\s*(\S+)\s*$/iu.exec(rows[rowIndex])
+    if (!breakdown) continue
+    const quantity = Number(breakdown[1])
+    const unitPrice = parsePrintedPrice(breakdown[2])
+    if (quantity < 2 || !unitPrice || unitPrice < 0) continue
+
+    // Keep an amount eligible if the adjacent rows provide no matching line total.
+    const extended = quantity * unitPrice
+    if (
+      [nonempty[index - 1], nonempty[index + 1]].some(
+        (neighbor) => lastPrintedPrice(rows[neighbor] ?? '') === extended,
+      )
+    ) {
+      unitPriceRows.add(rowIndex)
+    }
+  }
+  const labeled = rows.map((text, rowIndex) => {
+    if (unitPriceRows.has(rowIndex)) return `${text} [unit price]`
     const line = Array.from(
       text.matchAll(/([^\S\r\n]*)([^\s|]+|\|)/g),
       ([, separator, text]) => ({ text, separator }),
@@ -44,7 +65,17 @@ export function labelReceiptTranscript(transcript: string) {
     return row.replace(`[credit:${hit.id}]`, `[discount:${hit.id}]`)
   })
 
-  return { text: rows.join('\n'), prices, discounts }
+  return { text: labeled.join('\n'), prices, discounts }
+}
+
+function lastPrintedPrice(row: string) {
+  const tokens = row.trim().split(/[\s|]+/)
+  const index = tokens.findLastIndex(
+    (token) => parsePrintedPrice(token) !== null,
+  )
+  if (index < 0) return null
+  const separatedSign = tokens[index - 1] === '-' || tokens[index - 1] === '−'
+  return parsePrintedPrice(separatedSign ? '-' + tokens[index] : tokens[index])
 }
 
 // Require a printed decimal separator to help distinguish money from quantities

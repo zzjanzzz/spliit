@@ -47,3 +47,9 @@ it('labels transcript amounts on their original rows with signed credits', () =>
   ])
   expect([...result.prices.values()]).toEqual([12400, -350, -2100, 9950, 9950])
 })
+
+it('keeps a quantity breakdown eligible when its line total is absent', () => {
+  const result = labelReceiptTranscript('2 × 1,29\nUnpriced item\nTotal 2,58')
+  expect(result.text).toContain('2 × 1,29 [price:1]')
+  expect([...result.prices.values()]).toEqual([1290, 2580])
+})

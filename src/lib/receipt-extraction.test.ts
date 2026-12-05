@@ -207,20 +207,76 @@ describe('extractExpenseInformationFromImage', () => {
     { items: [formatted.items[0], { ...formatted.items[1], priceId: 1 }] },
     { items: [formatted.items[0], { ...formatted.items[1], priceId: 99 }] },
     { items: [formatted.items[0], { ...formatted.items[1], kind: 'credit' }] },
-    { items: formatted.items.toReversed() },
     { totalPriceId: 1 },
   ])(
-    'rejects inconsistent references without trying another scan mode (%j)',
+    'rejects inconsistent references after one text-only retry (%j)',
     async (output) => {
-      mockScan(transcript, { ...formatted, ...output })
+      const invalid = { ...formatted, ...output }
+      mockScan(transcript, invalid)
+      mockFetch.mockResolvedValueOnce(
+        Response.json({ message: { content: JSON.stringify(invalid) } }),
+      )
       await expect(extract()).rejects.toThrow('Receipt scan failed.')
-      expect(mockFetch).toHaveBeenCalledTimes(2)
+      expect(mockFetch).toHaveBeenCalledTimes(3)
       expect(console.warn).toHaveBeenCalledWith(
         'Receipt scan failed',
         expect.objectContaining({ reason: 'ReceiptOcrTotalMismatch' }),
       )
     },
   )
+
+  it('uses the printed line total and recovers distinct items with the same price', async () => {
+    const items = ['Milk', 'Chocolate', 'Wafer', 'Candy'].map(
+      (name, index) => ({ name, kind: 'charge', priceId: index + 1 }),
+    )
+    const modelReceipt = { ...formatted, totalPriceId: 5 }
+    mockScan(
+      '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nTotal EUR 8.84\nCard 8.84',
+      {
+        ...modelReceipt,
+        items: [...items.slice(0, 3), { ...items[3], priceId: 2 }],
+      },
+    )
+    mockFetch.mockResolvedValueOnce(
+      Response.json({
+        message: {
+          content: JSON.stringify({
+            ...modelReceipt,
+            items: items.toReversed(),
+          }),
+        },
+      }),
+    )
+
+    await expect(extract()).resolves.toMatchObject({
+      amount: 8.84,
+      items: [
+        { name: 'Milk', amount: 3.87 },
+        { name: 'Chocolate', amount: 2.19 },
+        { name: 'Wafer', amount: 0.59 },
+        { name: 'Candy', amount: 2.19 },
+      ],
+    })
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://ollama.test/api/generate',
+      'https://ollama.test/api/chat',
+      'https://ollama.test/api/chat',
+    ])
+    const first = JSON.parse(String(mockFetch.mock.calls[1][1]?.body))
+    const retry = JSON.parse(String(mockFetch.mock.calls[2][1]?.body))
+    expect(first).toHaveProperty(
+      'messages.1.content',
+      expect.stringContaining('3 x 1.29 [unit price]'),
+    )
+    expect(retry).toHaveProperty(
+      'messages.0.content',
+      expect.stringContaining('ID 2 was used more than once'),
+    )
+    expect(retry).not.toHaveProperty('messages.1.images')
+    expect(mockFetch.mock.calls[1][1]?.signal).toBe(
+      mockFetch.mock.calls[2][1]?.signal,
+    )
+  })
 
   it('stops without formatting when OCR truncates the text', async () => {
     mockFetch.mockResolvedValueOnce(
