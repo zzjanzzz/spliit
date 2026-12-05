@@ -331,8 +331,10 @@ OLLAMA_RECEIPT_OCR_LANGUAGES=deu+eng
 
 Spliit stores the receipt locally. With OCR enabled, it sends the photo and
 the recognized text together in one Ollama request. Spliit uses valid OCR
-price references from the response and can use amounts read from the image
-for lines OCR missed. When OCR is unavailable, Ollama scans the image alone.
+price references that agree with the charge or credit identified by Ollama.
+When a reference conflicts, Spliit uses a compatible amount from the photo
+or leaves the amount blank for review. When OCR is unavailable, Ollama scans
+the image alone.
 
 Set `OLLAMA_RECEIPT_VERIFY_TOTAL=true` to let Ollama reread the photo when the
 items are missing prices or their sum differs from the printed total. Both

@@ -91,7 +91,7 @@ export function layoutReceiptText(tsv: string) {
         const id = prices.size + 1
         prices.set(id, price)
         priceHits.push({ id, index, price })
-        return `${separator}${text} [price:${id}]`
+        return `${separator}${text} [${price < 0 ? 'credit' : 'price'}:${id}]`
       })
       .join('')
 
@@ -104,7 +104,7 @@ export function layoutReceiptText(tsv: string) {
       .replace(/\s*[-−]$/, '')
     if (!isReceiptDiscountLabel(name) || name.length > 200) return row
     discounts.set(hit.id, { name, amount: hit.price / 1000 })
-    return row.replace(`[price:${hit.id}]`, `[discount:${hit.id}]`)
+    return row.replace(`[credit:${hit.id}]`, `[discount:${hit.id}]`)
   })
 
   return { text: rows.join('\n'), prices, discounts }

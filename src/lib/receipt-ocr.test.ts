@@ -24,7 +24,7 @@ it('reconstructs separated price columns and preserves deposits and discounts', 
     [
       '4910000 | 40 | 14,80 [price:1]',
       'Bread',
-      'Deposit | - 1,50 [price:2]',
+      'Deposit | - 1,50 [credit:2]',
       'Total | 13,30 [price:3]',
     ].join('\n'),
   )
@@ -61,6 +61,6 @@ it('labels negative discount rows separately while keeping deposits and charges'
     [2, { name: 'Popust', amount: -0.35 }],
   ])
   expect(result.text).toContain('Sconto | 0,35- [discount:1]')
-  expect(result.text).toContain('Pfand | -1,00 [price:3]')
+  expect(result.text).toContain('Pfand | -1,00 [credit:3]')
   expect(result.text).toContain('Rabatt | 0,15 [price:4]')
 })

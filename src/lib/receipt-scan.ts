@@ -34,6 +34,7 @@ const receiptWithImageEvidenceSchema = receiptResponseSchema.extend({
     .array(
       z.strictObject({
         name: itemName,
+        kind: z.enum(['charge', 'credit']),
         priceId: priceReference.nullish(),
         amount: itemAmount.nullish(),
         discountIds: z.array(priceReference).max(MAX_RECEIPT_ITEMS).nullish(),
@@ -186,8 +187,8 @@ Return each product's line total after its own discounts. Keep the product name 
   const result = await requestReceipt(
     ollama,
     `${prompt}
-OCR preserves rows and marks gaps between columns with |. Use [price:N] as priceId only when it is the matching line total for that product. Use each label once. If OCR misread a price, return the amount you can verify in the photo instead.
-Return the total label as totalPriceId. For each [discount:N] clearly linked to one product, put N in that product's discountIds. Use the product's price before these marked discounts. Omit marked discounts from the items array because the app applies them once. Leave the ID unassigned for basket-wide or ambiguous discounts, which the app keeps as separate lines. For a product discount visible only in the photo, subtract it in the product's amount and omit priceId.`,
+OCR preserves rows and marks gaps between columns with |. Determine kind from the transaction on the photo before choosing a price: charge for a purchase, fee or charged deposit, credit for a return, refund or standalone discount. Map each charge to its own nonnegative [price:N] and each credit to its own negative [credit:N]. Put N in priceId only when it matches the item's printed line total. A negative amount near a purchased product is a separate adjustment. If OCR and the photo disagree, use the signed amount visible in the photo and omit priceId. Use each label once.
+Return the total label as totalPriceId. For each [discount:N] clearly linked to one product, put N in that product's discountIds. Use the product's price before these marked discounts. Omit marked discounts from the items array because the app applies them once. Leave the ID unassigned for basket-wide or ambiguous discounts, which the app keeps as separate lines. For a product discount with no [discount:N] label, subtract it in the product's amount and omit priceId.`,
     receiptWithImageEvidenceSchema,
     image,
     JSON.stringify({ receiptOcr: ocr.text.split('\n') }, null, 1),
@@ -215,34 +216,31 @@ Return the total label as totalPriceId. For each [discount:N] clearly linked to 
   const resolvedItems: (Receipt['items'][number] & { priceId?: number })[] = []
   for (const [
     index,
-    { name, priceId, amount, discountIds },
+    { name, kind, priceId, amount, discountIds },
   ] of items.entries()) {
+    const credit = kind === 'credit'
+    const matchesSign = (value: number) => (credit ? value < 0 : value >= 0)
     const isDiscountReference = priceId != null && ocr.discounts.has(priceId)
-    let grossAmount = amount ?? null
-    if (isDiscountReference) {
-      if (isReceiptDiscountLabel(name)) continue
-      // The product is still editable if the scan substituted a discount for
-      // its price. Use a valid base price read from the photo when supplied.
-      grossAmount = amount != null && amount > 0 ? amount : null
-    }
+    if (isDiscountReference && credit) continue
+    let grossAmount = amount != null && matchesSign(amount) ? amount : null
 
-    if (isReceiptDiscountLabel(name) && amount != null && amount < 0) {
+    if (credit && grossAmount != null && isReceiptDiscountLabel(name)) {
       // Match copied discounts one-to-one so equal discounts stay separate.
       const duplicate = [...copiedDiscounts].find(
-        ([, discount]) => discount.amount === amount,
+        ([, discount]) => discount.amount === grossAmount,
       )
       if (duplicate) {
         copiedDiscounts.delete(duplicate[0])
         continue
       }
-      resolvedItems.push({ name, amount })
+      resolvedItems.push({ name, amount: grossAmount })
       continue
     }
 
     let resolvedPriceId: number | undefined
     if (priceId != null && !used.has(priceId) && !isDiscountReference) {
       const price = ocr.prices.get(priceId)
-      if (price !== undefined) {
+      if (price !== undefined && matchesSign(price)) {
         grossAmount = price / 1000
         used.add(priceId)
         resolvedPriceId = priceId

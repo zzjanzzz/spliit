@@ -109,7 +109,7 @@ describe('extractExpenseInformationFromImage', () => {
       ],
     }
 
-    const ollamaResponse = (receipt: typeof receiptWithReturn) =>
+    const ollamaResponse = (receipt: unknown) =>
       Response.json({ message: { content: JSON.stringify(receipt) } })
 
     beforeEach(() => {
@@ -127,7 +127,16 @@ describe('extractExpenseInformationFromImage', () => {
         discounts: new Map(),
       })
       mockFetch
-        .mockResolvedValueOnce(ollamaResponse(wrongSign))
+        .mockResolvedValueOnce(
+          ollamaResponse({
+            ...wrongSign,
+            items: [
+              { ...wrongSign.items[0], kind: 'charge' },
+              { ...wrongSign.items[1], kind: 'charge' },
+              { ...wrongSign.items[2], kind: 'credit' },
+            ],
+          }),
+        )
         .mockResolvedValueOnce(
           ollamaResponse({ ...receiptWithReturn, title: 'Water' }),
         )
@@ -189,6 +198,15 @@ describe('extractExpenseInformationFromImage', () => {
   })
 
   describe('with local OCR enabled', () => {
+    const ocrReceipt = {
+      ...RECEIPT,
+      items: [
+        { ...RECEIPT.items[0], kind: 'charge' },
+        { ...RECEIPT.items[1], kind: 'charge' },
+        { ...RECEIPT.items[2], kind: 'credit' },
+      ],
+    }
+
     beforeEach(() => {
       env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'deu+eng'
       jest.mocked(readReceiptText).mockResolvedValue({
@@ -211,9 +229,15 @@ describe('extractExpenseInformationFromImage', () => {
               amount: 4.52,
               totalPriceId: 4,
               items: [
-                { name: 'Sandwich', priceId: 1, amount: 99, discountIds: [3] },
-                { name: 'Coffee', amount: 1.5 },
-                { name: 'Discount', priceId: 3 },
+                {
+                  name: 'Sandwich',
+                  kind: 'charge',
+                  priceId: 1,
+                  amount: 99,
+                  discountIds: [3],
+                },
+                { name: 'Coffee', kind: 'charge', amount: 1.5 },
+                { name: 'Discount', kind: 'credit', priceId: 3 },
               ],
             }),
           },
@@ -243,6 +267,54 @@ describe('extractExpenseInformationFromImage', () => {
       expect(body).toHaveProperty(
         'format.properties.items.items.properties.discountIds',
       )
+      expect(body).toHaveProperty(
+        'format.properties.items.items.properties.kind.enum',
+        ['charge', 'credit'],
+      )
+    })
+
+    it('keeps credits out of charge prices even when OCR misses the label', async () => {
+      jest.mocked(readReceiptText).mockResolvedValue({
+        text: [
+          'Crackers 2,40 [price:1]',
+          '-0,35 [credit:2]',
+          'Container deposit 0,25 [price:3]',
+        ].join('\n'),
+        prices: new Map([
+          [1, 2400],
+          [2, -350],
+          [3, 250],
+        ]),
+        discounts: new Map(),
+      })
+      mockFetch.mockResolvedValue(
+        Response.json({
+          message: {
+            content: JSON.stringify({
+              ...RECEIPT,
+              items: [
+                { name: 'Crackers', kind: 'charge', priceId: 2, amount: 2.4 },
+                { name: 'Juice', kind: 'charge', priceId: 2, amount: -0.35 },
+                { name: 'Container deposit', kind: 'charge', priceId: 3 },
+                { name: 'Container return', kind: 'credit', priceId: 2 },
+                { name: 'Voucher', kind: 'credit', priceId: 1, amount: -0.15 },
+              ],
+            }),
+          },
+        }),
+      )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+        ...RECEIPT,
+        items: [
+          { name: 'Crackers', amount: 2.4 },
+          { name: 'Juice', amount: null },
+          { name: 'Container deposit', amount: 0.25 },
+          { name: 'Container return', amount: -0.35 },
+          { name: 'Voucher', amount: -0.15 },
+        ],
+      })
+      expect(mockFetch).toHaveBeenCalledTimes(1)
     })
 
     it('applies each linked discount once and preserves the basket discount and refund', async () => {
@@ -254,7 +326,7 @@ describe('extractExpenseInformationFromImage', () => {
           'Coffee 1,50 [price:4]',
           'Discount -0,25 [discount:5]',
           'Discount on total -0,50 [discount:6]',
-          'Container return -0,25 [price:7]',
+          'Container return -0,25 [credit:7]',
           'Total 3,15 [price:8]',
         ].join('\n'),
         prices: new Map([
@@ -281,10 +353,20 @@ describe('extractExpenseInformationFromImage', () => {
               ...RECEIPT,
               totalPriceId: 8,
               items: [
-                { name: 'Sandwich', priceId: 1, discountIds: [2, 3, 2, 7] },
-                { name: 'Coffee', priceId: 4, discountIds: [5] },
-                { name: 'Discount', amount: -0.25 },
-                { name: 'Container return', priceId: 7 },
+                {
+                  name: 'Sandwich',
+                  kind: 'charge',
+                  priceId: 1,
+                  discountIds: [2, 3, 2, 7],
+                },
+                {
+                  name: 'Coffee',
+                  kind: 'charge',
+                  priceId: 4,
+                  discountIds: [5],
+                },
+                { name: 'Discount', kind: 'credit', amount: -0.25 },
+                { name: 'Container return', kind: 'credit', priceId: 7 },
               ],
             }),
           },
@@ -316,9 +398,15 @@ describe('extractExpenseInformationFromImage', () => {
               content: JSON.stringify({
                 ...RECEIPT,
                 items: [
-                  { name: 'Sandwich', amount: price, discountIds: [3] },
+                  {
+                    name: 'Sandwich',
+                    kind: 'charge',
+                    amount: price,
+                    discountIds: [3],
+                  },
                   {
                     name: 'Coffee',
+                    kind: 'charge',
                     amount: 1.5,
                     discountIds: coffeeDiscountIds,
                   },
@@ -349,7 +437,7 @@ describe('extractExpenseInformationFromImage', () => {
       env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = 128
       jest.mocked(readDocumentImage).mockResolvedValue(original)
       mockFetch.mockResolvedValue(
-        Response.json({ message: { content: JSON.stringify(RECEIPT) } }),
+        Response.json({ message: { content: JSON.stringify(ocrReceipt) } }),
       )
 
       await expect(
@@ -378,9 +466,9 @@ describe('extractExpenseInformationFromImage', () => {
                 ...RECEIPT,
                 totalPriceId: 4,
                 items: [
-                  { name: 'Sandwich', priceId: 1 },
-                  { name: 'Coffee', priceId, amount: 1.5 },
-                  { name: 'Discount', priceId: 3 },
+                  { name: 'Sandwich', kind: 'charge', priceId: 1 },
+                  { name: 'Coffee', kind: 'charge', priceId, amount: 1.5 },
+                  { name: 'Discount', kind: 'credit', priceId: 3 },
                 ],
               }),
             },
@@ -403,8 +491,8 @@ describe('extractExpenseInformationFromImage', () => {
               content: JSON.stringify({
                 ...RECEIPT,
                 items: [
-                  { name: 'Sandwich', priceId, amount: -0.25 },
-                  { name: 'Coffee', amount: 1.5 },
+                  { name: 'Sandwich', kind: 'charge', priceId, amount: -0.25 },
+                  { name: 'Coffee', kind: 'charge', amount: 1.5 },
                 ],
               }),
             },
@@ -426,7 +514,7 @@ describe('extractExpenseInformationFromImage', () => {
     it('counts an image-only discount once when OCR already found it', async () => {
       mockFetch.mockResolvedValue(
         Response.json({
-          message: { content: JSON.stringify(RECEIPT) },
+          message: { content: JSON.stringify(ocrReceipt) },
         }),
       )
       expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
@@ -452,8 +540,8 @@ describe('extractExpenseInformationFromImage', () => {
               ...RECEIPT,
               totalPriceId: 4,
               items: [
-                { name: 'Sandwich', priceId: 1 },
-                { name: 'Coffee', priceId: 3 },
+                { name: 'Sandwich', kind: 'charge', priceId: 1 },
+                { name: 'Coffee', kind: 'charge', priceId: 3 },
               ],
             }),
           },
@@ -475,8 +563,8 @@ describe('extractExpenseInformationFromImage', () => {
             content: JSON.stringify({
               ...RECEIPT,
               items: [
-                { name: 'Sandwich', priceId: 1 },
-                { name: 'Unresolved item', priceId: 99 },
+                { name: 'Sandwich', kind: 'charge', priceId: 1 },
+                { name: 'Unresolved item', kind: 'charge', priceId: 99 },
               ],
             }),
           },
