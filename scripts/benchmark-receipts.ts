@@ -111,6 +111,7 @@ async function main() {
               apiKey: env.OLLAMA_API_KEY,
               timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
               maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
+              verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
               ocrLanguages: ocr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
             },
           )

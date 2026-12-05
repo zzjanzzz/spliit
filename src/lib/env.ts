@@ -148,6 +148,10 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.coerce.number().int().min(1).max(600).default(120),
     ),
+    OLLAMA_RECEIPT_VERIFY_TOTAL: z.preprocess(
+      interpretEnvVarAsBool,
+      z.boolean(),
+    ),
     OLLAMA_API_KEY: z.string().trim().optional(),
     OPENAI_MODEL_CATEGORY_EXTRACT: z.preprocess(
       interpretBlankEnvVarAsUndefined,

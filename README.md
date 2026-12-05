@@ -334,6 +334,12 @@ the recognized text together in one Ollama request. Spliit uses valid OCR
 price references from the response and can use amounts read from the image
 for lines OCR missed. When OCR is unavailable, Ollama scans the image alone.
 
+Set `OLLAMA_RECEIPT_VERIFY_TOTAL=true` to let Ollama reread the photo when the
+items are missing prices or their sum differs from the printed total. Both
+requests share the configured timeout. The second runs only when the time left
+exceeds the first request's duration. Spliit uses the new items if they add up
+to the same printed total. Review the item prices and assignments before saving.
+
 Receipt photos and OCR text are untrusted model input. The scanner can return a
 bounded set of suggested expense fields. Spliit validates these fields and
 requires saving the expense separately. Set `OLLAMA_BASE_URL` to a trusted server

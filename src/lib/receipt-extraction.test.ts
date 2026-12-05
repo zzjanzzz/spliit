@@ -54,6 +54,7 @@ describe('extractExpenseInformationFromImage', () => {
     jest.mocked(readReceiptText).mockReset()
     env.OLLAMA_RECEIPT_OCR_LANGUAGES = undefined
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
+    env.OLLAMA_RECEIPT_VERIFY_TOTAL = false
     jest.spyOn(globalThis, 'fetch').mockImplementation(mockFetch)
     jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
   })
@@ -87,6 +88,103 @@ describe('extractExpenseInformationFromImage', () => {
         { role: 'system', content: expect.stringContaining('untrusted') },
         { role: 'user', images: [Buffer.from('image').toString('base64')] },
       ],
+    })
+  })
+
+  describe('with total verification enabled', () => {
+    const receiptWithReturn = {
+      ...RECEIPT,
+      amount: 2.8,
+      items: [
+        { name: 'Sparkling water', amount: 3.2 },
+        { name: 'Container deposit', amount: 0.1 },
+        { name: 'Container return', amount: -0.5 },
+      ],
+    }
+    const wrongSign = {
+      ...receiptWithReturn,
+      items: [
+        ...receiptWithReturn.items.slice(0, 2),
+        { name: 'Container return', amount: 0.5 },
+      ],
+    }
+
+    const ollamaResponse = (receipt: typeof receiptWithReturn) =>
+      Response.json({ message: { content: JSON.stringify(receipt) } })
+
+    beforeEach(() => {
+      env.OLLAMA_RECEIPT_VERIFY_TOTAL = true
+    })
+
+    it('uses the verified model items while keeping the original metadata', async () => {
+      env.OLLAMA_RECEIPT_OCR_LANGUAGES = 'eng'
+      jest.mocked(readReceiptText).mockResolvedValue({
+        text: 'Water 3.20 [price:1]\nReturn 0.50 [price:2]',
+        prices: new Map([
+          [1, 3200],
+          [2, 500],
+        ]),
+        discounts: new Map(),
+      })
+      mockFetch
+        .mockResolvedValueOnce(ollamaResponse(wrongSign))
+        .mockResolvedValueOnce(
+          ollamaResponse({ ...receiptWithReturn, title: 'Water' }),
+        )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        receiptWithReturn,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      const [[, first], [, verification]] = mockFetch.mock.calls
+      expect(verification?.signal).toBe(first?.signal)
+      expect(JSON.parse(String(verification?.body))).toHaveProperty(
+        'messages',
+        [
+          {
+            role: 'system',
+            content: expect.stringContaining(
+              'printed item totals and their signs',
+            ),
+          },
+          {
+            role: 'user',
+            content: 'Receipt image attached.',
+            images: [Buffer.from('image').toString('base64')],
+          },
+        ],
+      )
+    })
+
+    it('uses one request when the signed items already match the total', async () => {
+      mockFetch.mockResolvedValueOnce(ollamaResponse(receiptWithReturn))
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        receiptWithReturn,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the first result when the review fits a different total', async () => {
+      mockFetch
+        .mockResolvedValueOnce(ollamaResponse(wrongSign))
+        .mockResolvedValueOnce(ollamaResponse({ ...wrongSign, amount: 3.8 }))
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        wrongSign,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the first result when the second request times out', async () => {
+      mockFetch
+        .mockResolvedValueOnce(ollamaResponse(wrongSign))
+        .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
+        wrongSign,
+      )
+      expect(mockFetch).toHaveBeenCalledTimes(2)
     })
   })
 

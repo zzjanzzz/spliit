@@ -42,6 +42,7 @@ export async function extractExpenseInformationFromImage(
       timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
       ocrLanguages: useOcr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
+      verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
     })
     console.info('Receipt scan completed', metrics)
     return receipt
