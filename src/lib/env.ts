@@ -146,7 +146,7 @@ const envSchema = z
     ),
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: z.preprocess(
       interpretBlankEnvVarAsUndefined,
-      z.coerce.number().int().min(1).max(300).default(120),
+      z.coerce.number().int().min(1).max(600).default(120),
     ),
     OLLAMA_API_KEY: z.string().trim().optional(),
     OPENAI_MODEL_CATEGORY_EXTRACT: z.preprocess(

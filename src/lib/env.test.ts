@@ -82,3 +82,18 @@ describe('ENABLE_GROUP_DELETION', () => {
     ).toBe(true)
   })
 })
+
+describe('OLLAMA_RECEIPT_TIMEOUT_SECONDS', () => {
+  it('accepts a ten-minute timeout for queued scans', () => {
+    expect(
+      loadEnv({ OLLAMA_RECEIPT_TIMEOUT_SECONDS: '600' })
+        .OLLAMA_RECEIPT_TIMEOUT_SECONDS,
+    ).toBe(600)
+  })
+
+  it('rejects a timeout above the supported limit', () => {
+    expect(() => loadEnv({ OLLAMA_RECEIPT_TIMEOUT_SECONDS: '601' })).toThrow(
+      /OLLAMA_RECEIPT_TIMEOUT_SECONDS/,
+    )
+  })
+})

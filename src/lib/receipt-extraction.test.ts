@@ -9,7 +9,7 @@ jest.mock('./env', () => ({
   env: {
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'test-vision-model',
-    OLLAMA_RECEIPT_TIMEOUT_SECONDS: 300,
+    OLLAMA_RECEIPT_TIMEOUT_SECONDS: 600,
   },
 }))
 jest.mock('./featureFlags', () => ({
@@ -69,7 +69,7 @@ describe('extractExpenseInformationFromImage', () => {
     expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
       RECEIPT,
     )
-    expect(timeout).toHaveBeenCalledWith(300_000)
+    expect(timeout).toHaveBeenCalledWith(600_000)
     expect(readDocumentImage).toHaveBeenCalledWith(GROUP, ID)
     const [url, options] = mockFetch.mock.calls[0]
     expect(url).toBe('https://ollama.test/api/chat')

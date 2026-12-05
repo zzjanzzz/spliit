@@ -3,6 +3,7 @@ import { isReceiptDiscountLabel, readReceiptText } from '@/lib/receipt-ocr'
 import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import { readLimitedBody } from '@/lib/request-body'
 import sharp from 'sharp'
+import { Agent } from 'undici'
 import { z } from 'zod'
 
 const receiptMetadataSchema = z.strictObject({
@@ -83,6 +84,10 @@ type OllamaRequest = {
   timing: ScanTiming
 }
 
+// Node's default dispatcher stops waiting for headers after five minutes.
+// Let each receipt's AbortSignal enforce the configured deadline instead.
+const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
+
 async function requestReceipt<T extends z.ZodType>(
   ollama: OllamaRequest,
   content: string,
@@ -92,7 +97,7 @@ async function requestReceipt<T extends z.ZodType>(
 ): Promise<z.output<T>> {
   const started = performance.now()
   try {
-    const response = await fetch(ollama.endpoint, {
+    const request = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -115,11 +120,15 @@ async function requestReceipt<T extends z.ZodType>(
         ],
       }),
       signal: ollama.signal,
+      dispatcher: ollamaDispatcher,
       redirect: 'error',
       cache: 'no-store',
-    })
-    if (!response.ok)
+    } satisfies RequestInit & { dispatcher: Agent }
+    const response = await fetch(ollama.endpoint, request)
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined)
       throw new Error(`Ollama request failed (${response.status}).`)
+    }
 
     const body = await readLimitedBody(response, 256 * 1024)
     if (!body) throw new Error('Ollama response exceeds the scan size limit.')
