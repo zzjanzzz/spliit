@@ -23,10 +23,8 @@ import { useCurrentGroup } from '../current-group-context'
 
 export default function GroupExpensesPageClient({
   enableReceiptExtract,
-  enableReceiptOcr,
 }: {
   enableReceiptExtract: boolean
-  enableReceiptOcr: boolean
 }) {
   const t = useTranslations('Expenses')
   const { groupId } = useCurrentGroup()
@@ -55,9 +53,7 @@ export default function GroupExpensesPageClient({
         </div>
 
         <CardContent className="p-0 pt-2 pb-4 sm:pb-6 flex flex-col gap-4 relative">
-          {enableReceiptExtract && (
-            <ReceiptScanQueue enableReceiptOcr={enableReceiptOcr} />
-          )}
+          {enableReceiptExtract && <ReceiptScanQueue />}
           <ExpenseList />
         </CardContent>
       </Card>

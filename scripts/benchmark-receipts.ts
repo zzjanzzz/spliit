@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getCategories } from '@/lib/api'
-import { env, receiptOcrEnabled } from '@/lib/env'
+import { env } from '@/lib/env'
 import { prepareDocumentImage } from '@/lib/expense-document-storage'
 import { prisma } from '@/lib/prisma'
 import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
@@ -71,7 +71,9 @@ async function main() {
       'Usage: tsx --env-file=.env scripts/benchmark-receipts.ts corpus.json [model ...]',
     )
   if (!env.OLLAMA_BASE_URL) throw new Error('Set OLLAMA_BASE_URL in .env')
-  const endpoint = `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api/chat`
+  const ocrModel = env.OLLAMA_RECEIPT_OCR_MODEL
+  if (!ocrModel) throw new Error('Set OLLAMA_RECEIPT_OCR_MODEL in .env')
+  const apiBase = `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api`
   const models = requestedModels.length
     ? requestedModels
     : [env.OLLAMA_RECEIPT_MODEL]
@@ -83,85 +85,56 @@ async function main() {
   for (const model of models) {
     if (!model)
       throw new Error('Specify a model argument or set OLLAMA_RECEIPT_MODEL')
-    const summary = new Map<
-      boolean,
-      { exact: number; failed: number; times: number[] }
-    >()
+    let exact = 0
+    let failed = 0
+    const times: number[] = []
     for (const [index, sample] of corpus.entries()) {
       const fixture = path.resolve(path.dirname(filename), sample.image)
       const photo = await prepareDocumentImage(await readFile(fixture))
       if (!photo) throw new Error(`Unsupported receipt image: ${sample.image}`)
 
-      // Alternate the order so one mode does not always get a cold or warm model.
-      const modes = receiptOcrEnabled
-        ? index % 2
-          ? [false, true]
-          : [true, false]
-        : [false]
-      for (const ocr of modes) {
-        const totals = summary.get(ocr) ?? { exact: 0, failed: 0, times: [] }
-        summary.set(ocr, totals)
-        try {
-          const { receipt, metrics } = await scanReceipt(
-            photo.data,
-            categories,
-            {
-              endpoint,
-              model,
-              apiKey: env.OLLAMA_API_KEY,
-              timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
-              disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
-              maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
-              verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
-              ocrModel: ocr ? env.OLLAMA_RECEIPT_OCR_MODEL : undefined,
-              ocrLanguages: ocr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
-            },
-          )
-          const result = score(receipt, sample)
-          totals.exact += Number(result.exact)
-          totals.times.push(metrics.totalMs)
-          console.log(
-            JSON.stringify({
-              case: index + 1,
-              requestedOcr: ocr,
-              ...metrics,
-              ...result,
-            }),
-          )
-        } catch (error) {
-          totals.failed++
-          console.log(
-            JSON.stringify({
-              case: index + 1,
-              model,
-              requestedOcr: ocr,
-              error: error instanceof Error ? error.name : 'Unknown',
-            }),
-          )
-        }
+      try {
+        const { receipt, metrics } = await scanReceipt(photo.data, categories, {
+          apiBase,
+          model,
+          ocrModel,
+          apiKey: env.OLLAMA_API_KEY,
+          timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
+          disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
+          maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
+        })
+        const result = score(receipt, sample)
+        exact += Number(result.exact)
+        times.push(metrics.totalMs)
+        console.log(JSON.stringify({ case: index + 1, ...metrics, ...result }))
+      } catch (error) {
+        failed++
+        console.log(
+          JSON.stringify({
+            case: index + 1,
+            model,
+            ocrModel,
+            error: error instanceof Error ? error.name : 'Unknown',
+          }),
+        )
       }
     }
-    for (const [ocr, result] of summary) {
-      const times = result.times.sort((a, b) => a - b)
-      const middle = Math.floor(times.length / 2)
-      const medianMs =
-        times.length % 2
-          ? times[middle]
-          : times.length
-            ? (times[middle - 1] + times[middle]) / 2
-            : null
-      console.log(
-        JSON.stringify({
-          summary: true,
-          model,
-          requestedOcr: ocr,
-          receipts: corpus.length,
-          exact: result.exact,
-          failed: result.failed,
-          medianMs,
-        }),
-      )
-    }
+    times.sort((a, b) => a - b)
+    const middle = Math.floor(times.length / 2)
+    const medianMs = times.length
+      ? (times[middle] + times[Math.floor((times.length - 1) / 2)]) / 2
+      : null
+    console.log(
+      JSON.stringify({
+        summary: true,
+        model,
+        ocrModel,
+        receipts: corpus.length,
+        exact,
+        failed,
+        medianMs,
+      }),
+    )
   }
 }
 

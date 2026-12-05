@@ -8,23 +8,19 @@ import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
 export async function extractExpenseInformationFromImage(
   groupId: string,
   imageUrl: string,
-  useOcr = true,
 ): Promise<Receipt> {
   const { enableReceiptExtract } = await getRuntimeFeatureFlags()
   if (
     !enableReceiptExtract ||
     !env.OLLAMA_BASE_URL ||
+    !env.OLLAMA_RECEIPT_OCR_MODEL ||
     !env.OLLAMA_RECEIPT_MODEL
   ) {
     throw new Error('Receipt extraction is not configured.')
   }
 
   const document = typeof imageUrl === 'string' && parseDocumentUrl(imageUrl)
-  if (
-    !document ||
-    document.groupId !== groupId ||
-    typeof useOcr !== 'boolean'
-  ) {
+  if (!document || document.groupId !== groupId) {
     throw new Error('Invalid receipt image.')
   }
 
@@ -36,15 +32,13 @@ export async function extractExpenseInformationFromImage(
       getCategories(),
     ])
     const { receipt, metrics } = await scanReceipt(image, categories, {
-      endpoint: `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api/chat`,
+      apiBase: `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api`,
       model: env.OLLAMA_RECEIPT_MODEL,
       apiKey: env.OLLAMA_API_KEY,
       timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
       disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
-      ocrModel: useOcr ? env.OLLAMA_RECEIPT_OCR_MODEL : undefined,
-      ocrLanguages: useOcr ? env.OLLAMA_RECEIPT_OCR_LANGUAGES : undefined,
+      ocrModel: env.OLLAMA_RECEIPT_OCR_MODEL,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
-      verifyTotal: env.OLLAMA_RECEIPT_VERIFY_TOTAL,
     })
     console.info('Receipt scan completed', metrics)
     return receipt

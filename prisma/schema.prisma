@@ -40,7 +40,6 @@ model ReceiptScan {
   group      Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
   width      Int
   height     Int
-  useOcr     Boolean
   status     ReceiptScanStatus @default(QUEUED)
   createdAt  DateTime          @default(now())
   queuedAt   DateTime          @default(now())

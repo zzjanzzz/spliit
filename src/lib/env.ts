@@ -140,14 +140,6 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
-    OLLAMA_RECEIPT_OCR_LANGUAGES: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z
-        .string()
-        .trim()
-        .regex(/^[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*$/)
-        .optional(),
-    ),
     OLLAMA_RECEIPT_IMAGE_MAX_EDGE: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.coerce.number().int().positive().max(MAX_DOCUMENT_SIDE).optional(),
@@ -155,10 +147,6 @@ const envSchema = z
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.coerce.number().int().min(1).max(600).default(120),
-    ),
-    OLLAMA_RECEIPT_VERIFY_TOTAL: z.preprocess(
-      interpretEnvVarAsBool,
-      z.boolean(),
     ),
     OLLAMA_API_KEY: z.string().trim().optional(),
     OPENAI_MODEL_CATEGORY_EXTRACT: z.preprocess(
@@ -223,12 +211,14 @@ const envSchema = z
     }
     if (
       enableReceiptExtract &&
-      (!env.OLLAMA_BASE_URL || !env.OLLAMA_RECEIPT_MODEL)
+      (!env.OLLAMA_BASE_URL ||
+        !env.OLLAMA_RECEIPT_OCR_MODEL ||
+        !env.OLLAMA_RECEIPT_MODEL)
     ) {
       ctx.addIssue({
         code: ZodIssueCode.custom,
         message:
-          'Receipt scanning requires OLLAMA_BASE_URL and OLLAMA_RECEIPT_MODEL',
+          'Receipt scanning requires OLLAMA_BASE_URL, OLLAMA_RECEIPT_OCR_MODEL, and OLLAMA_RECEIPT_MODEL',
       })
     }
     if (enableCategoryExtract && !env.OPENAI_API_KEY) {
@@ -254,10 +244,6 @@ const envSchema = z
   })
 
 export const env = envSchema.parse(process.env)
-
-export const receiptOcrEnabled = Boolean(
-  env.OLLAMA_RECEIPT_OCR_MODEL || env.OLLAMA_RECEIPT_OCR_LANGUAGES,
-)
 
 // The base URL to use everywhere: the runtime override when set, otherwise the
 // value baked in at build time.

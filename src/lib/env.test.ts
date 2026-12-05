@@ -97,3 +97,17 @@ describe('OLLAMA_RECEIPT_TIMEOUT_SECONDS', () => {
     )
   })
 })
+
+it('requires both Ollama models when receipt scanning is enabled', () => {
+  const config = {
+    ENABLE_RECEIPT_EXTRACT: 'true',
+    OLLAMA_BASE_URL: 'https://ollama.example.com',
+    OLLAMA_RECEIPT_MODEL: 'formatter',
+  }
+  expect(() => loadEnv({ ...config, OLLAMA_RECEIPT_OCR_MODEL: '' })).toThrow(
+    /Receipt scanning requires/,
+  )
+  expect(() =>
+    loadEnv({ ...config, OLLAMA_RECEIPT_OCR_MODEL: 'glm-ocr' }),
+  ).not.toThrow()
+})

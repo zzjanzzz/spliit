@@ -18,11 +18,10 @@ type JobSummary = {
 }
 type ReceiptDraft = { id: string; items: SavedReceiptItems }
 type JobDetails = JobSummary & {
-  useOcr: boolean
   result: Receipt | null
   draft: ReceiptDraft | null
 }
-type ClaimedScan = JobKey & { useOcr: boolean; leaseUntil: Date }
+type ClaimedScan = JobKey & { leaseUntil: Date }
 
 const MAX_SCANS_PER_GROUP = 20
 const MAX_PENDING_SCANS = 30
@@ -56,8 +55,7 @@ export function enqueueReceiptScan({
   id,
   width,
   height,
-  useOcr,
-}: JobKey & { width: number; height: number; useOcr: boolean }) {
+}: JobKey & { width: number; height: number }) {
   return prisma.$transaction(async (tx) => {
     await lockQueue(tx)
     await checkActiveGroup(tx, groupId)
@@ -73,8 +71,8 @@ export function enqueueReceiptScan({
     }
     await checkQueueCapacity(tx)
     await tx.$executeRaw`
-      INSERT INTO "ReceiptScan" (id, "groupId", width, height, "useOcr")
-      VALUES (${id}, ${groupId}, ${width}, ${height}, ${useOcr})
+      INSERT INTO "ReceiptScan" (id, "groupId", width, height)
+      VALUES (${id}, ${groupId}, ${width}, ${height})
       ON CONFLICT (id) DO NOTHING
     `
   })
@@ -94,7 +92,7 @@ export function listReceiptScans(groupId: string) {
 export async function getReceiptScan({ groupId, id }: JobKey) {
   const [job] = await prisma.$queryRaw<JobDetails[]>`
     SELECT s.id, s.width, s.height, s.status::text AS status,
-           s."createdAt", s.result->>'title' AS title, s."useOcr", s.result, s.draft
+           s."createdAt", s.result->>'title' AS title, s.result, s.draft
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
     WHERE s."groupId" = ${groupId} AND s.id = ${id} AND g."deleteAt" IS NULL
   `
@@ -116,18 +114,14 @@ export async function saveReceiptDraft({
   return draft.id
 }
 
-export function retryReceiptScan({
-  groupId,
-  id,
-  useOcr,
-}: JobKey & { useOcr: boolean }) {
+export function retryReceiptScan({ groupId, id }: JobKey) {
   return prisma.$transaction(async (tx) => {
     await lockQueue(tx)
     await checkActiveGroup(tx, groupId)
     await checkQueueCapacity(tx)
     const updated = await tx.$executeRaw`
       UPDATE "ReceiptScan" SET status = 'QUEUED', "queuedAt" = CURRENT_TIMESTAMP,
-        "leaseUntil" = NULL, "useOcr" = ${useOcr}
+        "leaseUntil" = NULL
       WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
     `
     if (!updated) throw new TRPCError({ code: 'CONFLICT' })
@@ -187,7 +181,7 @@ export async function claimReceiptScan() {
         LIMIT 1
         FOR UPDATE OF s SKIP LOCKED
       )
-      RETURNING job.id, job."groupId", job."useOcr", job."leaseUntil"
+      RETURNING job.id, job."groupId", job."leaseUntil"
     `
     return job ?? null
   })

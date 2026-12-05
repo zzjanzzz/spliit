@@ -26,7 +26,6 @@ export async function startReceiptWorker() {
         const receipt = await extractExpenseInformationFromImage(
           job.groupId,
           imageUrl,
-          job.useOcr,
         ).catch(() => null)
         await finishReceiptScan(job, receipt)
         delay = 0

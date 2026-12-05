@@ -393,8 +393,7 @@
       "continue": "Weiter"
     },
     "Items": {
-      "scanWithoutOcr": "Ohne OCR erneut scannen",
-      "scanWithOcr": "Mit OCR erneut scannen",
+      "retryScan": "Beleg erneut scannen",
       "rescanEdits": "Ein neuer Scan ersetzt die Änderungen und Zuordnungen.",
       "replaceAndScan": "Durch neuen Scan ersetzen",
       "keepEdits": "Änderungen behalten",

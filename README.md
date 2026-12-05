@@ -305,55 +305,29 @@ call keeps being made.
 
 ### Create expense from receipt
 
-Enable receipt scanning and give Spliit the base URL of a reachable Ollama
-server and a vision-capable model installed on it. Use the base URL before
-`/api/chat`. Set `OLLAMA_API_KEY` if your server or reverse proxy requires
-bearer authentication. Spliit waits 120 seconds by default. For a slower
-server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a higher value up to 600.
+To enable receipt scanning, set the base URL of your Ollama server and the
+tags of two installed models. Set `OLLAMA_API_KEY` if your server or reverse
+proxy requires bearer authentication.
 
 ```.env
 ENABLE_RECEIPT_EXTRACT=true
 OLLAMA_BASE_URL=https://ollama.example.com
+OLLAMA_RECEIPT_OCR_MODEL=glm-ocr
 OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
 
-For a thinking-capable model, set `OLLAMA_RECEIPT_DISABLE_THINKING=true`
+Spliit stores the receipt locally and sends the image to the OCR model
+through `/api/generate`. It labels the printed amounts and sends only the
+transcript to the formatter through `/api/chat`. Spliit uses each printed
+price reference once and checks that the items add up to the referenced grand
+total. Failed scans can be retried or completed manually. Both calls share
+the receipt timeout, which defaults to 120 seconds. OCR uses up to one third
+of that time. For a slower server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a
+higher value up to 600.
+
+For a thinking-capable formatter, set `OLLAMA_RECEIPT_DISABLE_THINKING=true`
 to reserve more of the context window for the receipt output. The scan log
 reports `doneReason: 'length'` when Ollama stops at a token limit.
-
-For OCR with Ollama, pull `glm-ocr` on the Ollama server and set
-`OLLAMA_RECEIPT_OCR_MODEL=glm-ocr`. Spliit uses that model to transcribe the
-image through `/api/generate` and then sends the photo and transcription to
-`OLLAMA_RECEIPT_MODEL` for extraction. Both calls share the receipt timeout.
-OCR uses up to one third of that time. If transcription fails, the scan
-continues with the photo alone. Successful model OCR appears as
-`mode: 'image+model-ocr'` in the scan log.
-
-To use Tesseract for OCR, install it on the machine that runs
-Spliit and set `OLLAMA_RECEIPT_OCR_LANGUAGES` to the installed languages. For
-German and English on Debian:
-
-```sh
-sudo apt install tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng
-```
-
-```.env
-OLLAMA_RECEIPT_OCR_LANGUAGES=deu+eng
-```
-
-Spliit stores the receipt locally. When both OCR settings are present, Spliit
-uses the OCR model. In Tesseract mode, it sends the photo and
-the recognized text together in one Ollama request. Spliit uses valid OCR
-price references that agree with the charge or credit identified by Ollama.
-When a reference conflicts, Spliit uses a compatible amount from the photo
-or leaves the amount blank for review. When OCR is unavailable, Ollama scans
-the image alone.
-
-Set `OLLAMA_RECEIPT_VERIFY_TOTAL=true` to let Ollama reread the photo when the
-items are missing prices or their sum differs from the printed total. Both
-requests share the configured timeout. The second runs only when the time left
-exceeds the first request's duration. Spliit uses the new items if they add up
-to the same printed total. Review the item prices and assignments before saving.
 
 Receipt photos and OCR text are untrusted model input. The scanner can return a
 bounded set of suggested expense fields. Spliit validates these fields and
@@ -386,20 +360,17 @@ runs inside the long-lived Spliit Node process alongside PostgreSQL.
 
 #### Measure receipt accuracy and scan time
 
-When OCR is configured, the receipt dialog can rescan the same attachment
-with or without OCR. Saving the expense applies changes to its attachments.
-
-The Spliit server log reports local OCR time, Ollama request time, model-load
-time, input and output token counts, prompt processing time, and generation
-time when the Ollama server supplies those figures. Receipts and extracted
-text are excluded from these timing logs.
+The Spliit server log reports OCR time and Ollama request time. When Ollama
+supplies detailed timings, the log reports model-load time, input and output
+token counts, prompt processing time, and generation time. The `ocrTiming`
+field contains those figures for Ollama OCR. Receipts and extracted text are
+excluded from these timing logs.
 
 Optionally set `OLLAMA_RECEIPT_IMAGE_MAX_EDGE=1920` and restart Spliit to test
-smaller images for Ollama. Stored receipts and OCR keep the original upload
-resolution (up to 2560 px). Compare both resolutions before reducing the
-limit. Fine print on long receipts can need all available pixels.
+smaller images for Ollama OCR. The stored receipt keeps its upload resolution
+(up to 2560 px). Fine print on long receipts can need all available pixels.
 
-To compare models and OCR modes at a fixed resolution, create a local JSON
+To compare formatters using the same OCR model and image resolution, create a local JSON
 corpus with image paths relative to the manifest and manually verified prices:
 
 ```json
@@ -422,9 +393,8 @@ From the repository, with Spliit's usual `.env` and PostgreSQL running:
 npm exec -- tsx --env-file=.env scripts/benchmark-receipts.ts corpus.json spliit-gemma3 qwen3-vl:8b-instruct
 ```
 
-Use the model tags from your Ollama server. With OCR configured, the benchmark
-runs both modes for every receipt and reports exact matches and median
-successful scan time per model and mode. Product names must match after
+Use the model tags from your Ollama server. The benchmark reports exact matches
+and median successful scan time per formatter. Product names must match after
 normalizing case and whitespace. It checks each name and price, preserving
 duplicates, so swapped prices count as errors even if the total agrees. The
 benchmark reads categories from PostgreSQL and sends the supplied images to

@@ -1,5 +1,4 @@
 import { getGroup } from '@/lib/api'
-import { receiptOcrEnabled } from '@/lib/env'
 import { documentImageExists } from '@/lib/expense-document-storage'
 import {
   isDocumentFileId,
@@ -57,19 +56,11 @@ export const receiptsRouter = createTRPCRouter({
       if (!(await documentImageExists(input.groupId, input.id))) {
         throw new TRPCError({ code: 'NOT_FOUND' })
       }
-      await enqueueReceiptScan({
-        ...input,
-        useOcr: receiptOcrEnabled,
-      })
+      await enqueueReceiptScan(input)
     }),
   retry: receiptProcedure
-    .input(job.extend({ useOcr: z.boolean() }))
-    .mutation(({ input }) =>
-      retryReceiptScan({
-        ...input,
-        useOcr: input.useOcr && receiptOcrEnabled,
-      }),
-    ),
+    .input(job)
+    .mutation(({ input }) => retryReceiptScan(input)),
   discard: receiptProcedure
     .input(job)
     .mutation(({ input }) => discardReceiptScan(input)),

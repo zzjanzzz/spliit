@@ -255,11 +255,7 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
   )
 }
 
-export function ReceiptScanQueue({
-  enableReceiptOcr,
-}: {
-  enableReceiptOcr: boolean
-}) {
+export function ReceiptScanQueue() {
   const { groupId } = useCurrentGroup()
   const t = useTranslations('CreateFromReceipt')
   const locale = useLocale()
@@ -333,7 +329,6 @@ export function ReceiptScanQueue({
                 <ReviewReceiptButton
                   id={job.id}
                   startOpen={reopen === job.id}
-                  enableReceiptOcr={enableReceiptOcr}
                 />
               )}
               {job.status !== 'RUNNING' && (
@@ -359,11 +354,9 @@ export function ReceiptScanQueue({
 function ReviewReceiptButton({
   id,
   startOpen,
-  enableReceiptOcr,
 }: {
   id: string
   startOpen: boolean
-  enableReceiptOcr: boolean
 }) {
   const { groupId } = useCurrentGroup()
   const t = useTranslations('CreateFromReceipt')
@@ -396,7 +389,6 @@ function ReviewReceiptButton({
       (job.data.status === 'READY' || job.data.status === 'FAILED') ? (
         <ReceiptDialogContent
           source={{ job: job.data }}
-          enableReceiptOcr={enableReceiptOcr}
           onClose={() => setOpen(false)}
         />
       ) : (
@@ -435,7 +427,6 @@ export function EditSavedReceiptButton({
     >
       <ReceiptDialogContent
         source={{ expense }}
-        enableReceiptOcr={false}
         onClose={() => setOpen(false)}
       />
     </ReceiptDialog>
@@ -443,11 +434,9 @@ export function EditSavedReceiptButton({
 }
 
 function ReceiptDialogContent({
-  enableReceiptOcr,
   source,
   onClose,
 }: {
-  enableReceiptOcr: boolean
   source: ReviewSource
   onClose: () => void
 }) {
@@ -496,7 +485,7 @@ function ReceiptDialogContent({
     return receiptInfo?.amount?.toString() ?? ''
   })
   const [showUnassigned, setShowUnassigned] = useState(false)
-  const [rescanChoice, setRescanChoice] = useState<boolean | null>(null)
+  const [confirmRescan, setConfirmRescan] = useState(false)
   const retry = trpc.groups.receipts.retry.useMutation({
     onSuccess: () => {
       if (job)
@@ -517,8 +506,8 @@ function ReceiptDialogContent({
   const saveDraft = trpc.groups.receipts.saveDraft.useMutation()
   const saveSaved = trpc.groups.expenses.updateReceipt.useMutation()
   const pending = retry.isPending || saveDraft.isPending || saveSaved.isPending
-  const scan = (useOcr: boolean) => {
-    if (job) retry.mutate({ id: job.id, groupId, useOcr })
+  const scan = () => {
+    if (job) retry.mutate({ id: job.id, groupId })
   }
 
   if (!group || !currency) return null
@@ -603,9 +592,9 @@ function ReceiptDialogContent({
       )
     })
 
-  const requestRescan = (useOcr: boolean) => {
-    if (draftEdited) setRescanChoice(useOcr)
-    else scan(useOcr)
+  const requestRescan = () => {
+    if (draftEdited) setConfirmRescan(true)
+    else scan()
   }
 
   const receiptInfoCategory =
@@ -713,7 +702,7 @@ function ReceiptDialogContent({
               {t('Queue.adding')}
             </p>
           )}
-          {!pending && rescanChoice !== null && (
+          {!pending && confirmRescan && (
             <div
               className="space-y-2"
               role="group"
@@ -725,7 +714,7 @@ function ReceiptDialogContent({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => scan(rescanChoice)}
+                  onClick={scan}
                 >
                   {t('Items.replaceAndScan')}
                 </Button>
@@ -733,36 +722,22 @@ function ReceiptDialogContent({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => setRescanChoice(null)}
+                  onClick={() => setConfirmRescan(false)}
                 >
                   {t('Items.keepEdits')}
                 </Button>
               </div>
             </div>
           )}
-          {job && !pending && rescanChoice === null && (
-            <div className="flex flex-wrap gap-2">
-              {job?.status === 'FAILED' && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => requestRescan(job.useOcr)}
-                >
-                  {t('Items.retryScan')}
-                </Button>
-              )}
-              {enableReceiptOcr && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => requestRescan(!job.useOcr)}
-                >
-                  {t(job.useOcr ? 'Items.scanWithoutOcr' : 'Items.scanWithOcr')}
-                </Button>
-              )}
-            </div>
+          {job && !pending && !confirmRescan && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={requestRescan}
+            >
+              {t('Items.retryScan')}
+            </Button>
           )}
         </section>
         <fieldset disabled={pending} className="space-y-3">

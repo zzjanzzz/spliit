@@ -396,8 +396,6 @@
       "continue": "Continue"
     },
     "Items": {
-      "scanWithoutOcr": "Rescan without OCR",
-      "scanWithOcr": "Rescan with OCR",
       "rescanEdits": "A new scan replaces any edits and participant assignments.",
       "replaceAndScan": "Replace with new scan",
       "keepEdits": "Keep edits",
@@ -419,7 +417,7 @@
       "clearSelection": "Clear selection",
       "remove": "Remove item {number}",
       "add": "Add item",
-      "retryScan": "Retry receipt scan",
+      "retryScan": "Rescan receipt",
       "total": "Item total {amount}",
       "mismatch": "The items don’t match the receipt total. Check the total and add or correct any missing charges or discounts.",
       "incomplete": "Enter a name and a valid price, and assign participants to each item.",
