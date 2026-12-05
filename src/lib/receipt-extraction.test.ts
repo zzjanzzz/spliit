@@ -133,10 +133,13 @@ describe('extractExpenseInformationFromImage', () => {
       format: {
         additionalProperties: false,
         properties: {
-          totalPriceId: expect.any(Object),
+          totalPriceId: { type: 'integer', exclusiveMinimum: 0 },
           items: {
             type: 'array',
-            items: { properties: { priceId: expect.any(Object) } },
+            items: {
+              required: expect.arrayContaining(['priceId']),
+              properties: { priceId: { type: 'integer', exclusiveMinimum: 0 } },
+            },
           },
         },
       },
@@ -163,6 +166,9 @@ describe('extractExpenseInformationFromImage', () => {
       'Receipt scan completed',
       expect.objectContaining({
         mode: 'model-ocr+text',
+        ocrAmountReferences: 4,
+        formattedItems: 2,
+        pricedItems: 2,
         ocrTiming: expect.objectContaining({ generationMs: 6 }),
       }),
     )
