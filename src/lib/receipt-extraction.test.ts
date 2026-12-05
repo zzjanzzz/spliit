@@ -211,7 +211,7 @@ describe('extractExpenseInformationFromImage', () => {
               amount: 4.52,
               totalPriceId: 4,
               items: [
-                { name: 'Sandwich', priceId: 1, amount: 99 },
+                { name: 'Sandwich', priceId: 1, amount: 99, discountIds: [3] },
                 { name: 'Coffee', amount: 1.5 },
                 { name: 'Discount', priceId: 3 },
               ],
@@ -220,9 +220,13 @@ describe('extractExpenseInformationFromImage', () => {
         }),
       )
 
-      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual(
-        RECEIPT,
-      )
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+        ...RECEIPT,
+        items: [
+          { name: 'Sandwich', amount: 2.75 },
+          { name: 'Coffee', amount: 1.5 },
+        ],
+      })
       expect(readReceiptText).toHaveBeenCalledWith(
         Buffer.from('image'),
         'deu+eng',
@@ -236,7 +240,105 @@ describe('extractExpenseInformationFromImage', () => {
       expect(body).toHaveProperty('messages.1.images', [
         Buffer.from('image').toString('base64'),
       ])
+      expect(body).toHaveProperty(
+        'format.properties.items.items.properties.discountIds',
+      )
     })
+
+    it('applies each linked discount once and preserves the basket discount and refund', async () => {
+      jest.mocked(readReceiptText).mockResolvedValue({
+        text: [
+          'Sandwich 3,00 [price:1]',
+          'Discount -0,25 [discount:2]',
+          'Discount -0,10 [discount:3]',
+          'Coffee 1,50 [price:4]',
+          'Discount -0,25 [discount:5]',
+          'Discount on total -0,50 [discount:6]',
+          'Container return -0,25 [price:7]',
+          'Total 3,15 [price:8]',
+        ].join('\n'),
+        prices: new Map([
+          [1, 3000],
+          [2, -250],
+          [3, -100],
+          [4, 1500],
+          [5, -250],
+          [6, -500],
+          [7, -250],
+          [8, 3150],
+        ]),
+        discounts: new Map([
+          [2, { name: 'Discount', amount: -0.25 }],
+          [3, { name: 'Discount', amount: -0.1 }],
+          [5, { name: 'Discount', amount: -0.25 }],
+          [6, { name: 'Discount on total', amount: -0.5 }],
+        ]),
+      })
+      mockFetch.mockResolvedValue(
+        Response.json({
+          message: {
+            content: JSON.stringify({
+              ...RECEIPT,
+              totalPriceId: 8,
+              items: [
+                { name: 'Sandwich', priceId: 1, discountIds: [2, 3, 2, 7] },
+                { name: 'Coffee', priceId: 4, discountIds: [5] },
+                { name: 'Discount', amount: -0.25 },
+                { name: 'Container return', priceId: 7 },
+              ],
+            }),
+          },
+        }),
+      )
+
+      expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
+        ...RECEIPT,
+        amount: 3.15,
+        items: [
+          { name: 'Sandwich', amount: 2.65 },
+          { name: 'Coffee', amount: 1.25 },
+          { name: 'Discount on total', amount: -0.5 },
+          { name: 'Container return', amount: -0.25 },
+        ],
+      })
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      [3, [3]],
+      [0.2, []],
+    ])(
+      'keeps discounts separate for conflicting links or a negative net price',
+      async (price, coffeeDiscountIds) => {
+        mockFetch.mockResolvedValue(
+          Response.json({
+            message: {
+              content: JSON.stringify({
+                ...RECEIPT,
+                items: [
+                  { name: 'Sandwich', amount: price, discountIds: [3] },
+                  {
+                    name: 'Coffee',
+                    amount: 1.5,
+                    discountIds: coffeeDiscountIds,
+                  },
+                ],
+              }),
+            },
+          }),
+        )
+
+        expect(
+          await extractExpenseInformationFromImage(GROUP, IMAGE),
+        ).toMatchObject({
+          items: [
+            { name: 'Sandwich', amount: price },
+            { name: 'Coffee', amount: 1.5 },
+            { name: 'Discount', amount: -0.25 },
+          ],
+        })
+      },
+    )
 
     it('sends a smaller image to Ollama while OCR reads the stored original', async () => {
       const original = await sharp({

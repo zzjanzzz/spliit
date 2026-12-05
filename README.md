@@ -346,8 +346,10 @@ requires saving the expense separately. Set `OLLAMA_BASE_URL` to a trusted serve
 because that server receives the receipt photo and any OCR text.
 
 Review the extracted products and prices, correct the lines or add missing
-charges, then select who should cover each line. If you select more than one
-participant on a line, its cost is split evenly between them. The resulting
+charges, then select who should cover each line. Discounts Ollama links to a
+product reduce its price. Basket-wide and unassigned discounts stay as
+separate lines. If you select more than one participant on a line, its cost is
+split evenly between them. The resulting
 amounts prefill the expense's **By amount** split. Choose who actually paid the
 receipt on the expense form. Prices are interpreted in the group's currency.
 
@@ -392,9 +394,8 @@ corpus with image paths relative to the manifest and manually verified prices:
     "total": 4.25,
     "currency": "EUR",
     "items": [
-      { "name": "Sandwich", "amount": 3 },
-      { "name": "Coffee", "amount": 1.5 },
-      { "name": "Discount", "amount": -0.25 }
+      { "name": "Sandwich", "amount": 2.75 },
+      { "name": "Coffee", "amount": 1.5 }
     ]
   }
 ]
