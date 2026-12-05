@@ -52,7 +52,7 @@ const receipt = {
 }
 
 const formatted = {
-  amount: receipt.amount,
+  totalId: 8,
   categoryId: receipt.categoryId,
   currencyCode: receipt.currencyCode,
   date: receipt.date,
@@ -61,15 +61,14 @@ const formatted = {
   entries: [
     {
       kind: 'item',
-      source: '731140 1 3,00 A\nSandwich\nDiscount -0,25',
       name: 'Sandwich',
-      amount: 2.75,
+      amountId: 3,
+      discountIds: [4],
     },
     {
       kind: 'item',
-      source: '731149 1 1,50 B\nCoffee',
       name: 'Coffee',
-      amount: 1.5,
+      amountId: 7,
     },
   ],
 }
@@ -126,7 +125,9 @@ describe('extractExpenseInformationFromImage', () => {
       prompt: 'Text Recognition:',
       images: [Buffer.from('image').toString('base64')],
     })
-    const body = JSON.parse(String(chatRequest?.body))
+    const body = JSON.parse(String(chatRequest?.body)) as {
+      messages: { content: string }[]
+    }
     expect(body).toMatchObject({
       model: 'test-formatter',
       stream: false,
@@ -134,10 +135,10 @@ describe('extractExpenseInformationFromImage', () => {
         additionalProperties: false,
         properties: {
           itemLayout: { type: 'string' },
-          amount: expect.any(Object),
+          totalId: expect.any(Object),
           entries: {
             type: 'array',
-            items: { properties: { source: { type: 'string' } } },
+            items: { properties: { amountId: expect.any(Object) } },
           },
         },
       },
@@ -147,9 +148,18 @@ describe('extractExpenseInformationFromImage', () => {
       ],
     })
     expect(body).not.toHaveProperty('think')
-    expect(body).toHaveProperty('messages.1', {
-      role: 'user',
-      content: raw,
+    expect(JSON.parse(body.messages[1].content)).toEqual({
+      transcript: raw,
+      numbers: [
+        [1, 1, '731140'],
+        [2, 1, '1'],
+        [3, 1, '3,00'],
+        [4, 3, '-0,25'],
+        [5, 4, '731149'],
+        [6, 4, '1'],
+        [7, 4, '1,50'],
+        [8, 6, '4,25'],
+      ],
     })
     expect(timeout).toHaveBeenNthCalledWith(1, 600_000)
     expect(timeout).toHaveBeenNthCalledWith(2, 200_000)
@@ -184,25 +194,25 @@ describe('extractExpenseInformationFromImage', () => {
 
   it('keeps an unassigned discount in printed order and preserves signed returns', async () => {
     mockScan(
-      'Bread 3,10\nRabatt -0,25\nBottle return -0,40\nCake 2,00\nTotal 4,45',
+      'Bread 3,10\nRabatt -0,25\nBottle return - 0,40\nCake 2,69\nRabatt -0,67\nTotal 4,47',
       {
         ...formatted,
-        amount: 4.45,
+        totalId: 6,
         entries: [
-          { name: 'Bread', kind: 'item', amount: 3.1 },
-          { name: 'Rabatt', kind: 'item', amount: -0.25 },
-          { name: 'Bottle return', kind: 'item', amount: -0.4 },
-          { name: 'Cake', kind: 'item', amount: 2 },
+          { name: 'Bread', kind: 'item', amountId: 1 },
+          { name: 'Rabatt', kind: 'item', amountId: 2 },
+          { name: 'Bottle return', kind: 'item', amountId: 3 },
+          { name: 'Cake', kind: 'item', amountId: 4, discountIds: [5] },
         ],
       },
     )
     await expect(extract()).resolves.toMatchObject({
-      amount: 4.45,
+      amount: 4.47,
       items: [
         { name: 'Bread', amount: 3.1 },
         { name: 'Rabatt', amount: -0.25 },
         { name: 'Bottle return', amount: -0.4 },
-        { name: 'Cake', amount: 2 },
+        { name: 'Cake', amount: 2.02 },
       ],
     })
   })
@@ -220,12 +230,12 @@ describe('extractExpenseInformationFromImage', () => {
   it('keeps editable rows with unknown prices and preserves equal prices', async () => {
     mockScan('Milk 3.87\nChocolate 2.19\nCandy 2.19', {
       ...formatted,
-      amount: null,
+      totalId: null,
       entries: [
-        { name: 'Milk', kind: 'item', amount: 3.87 },
-        { name: 'Chocolate', kind: 'item', amount: 2.19 },
-        { name: 'Candy', kind: 'item', amount: 2.19 },
-        { name: 'Wafer', kind: 'item', amount: null },
+        { name: 'Milk', kind: 'item', amountId: 1 },
+        { name: 'Chocolate', kind: 'item', amountId: 2 },
+        { name: 'Candy', kind: 'item', amountId: 3 },
+        { name: 'Wafer', kind: 'item', amountId: 999 },
       ],
     })
     await expect(extract()).resolves.toMatchObject({
@@ -245,14 +255,14 @@ describe('extractExpenseInformationFromImage', () => {
       '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nSumme EUR 8.84\nGegeben KK MC 8.84',
       {
         ...formatted,
-        amount: 8.84,
+        totalId: 7,
         entries: [
-          { name: '3 x 1.29', kind: 'quantity_detail', amount: 3.87 },
-          { name: 'Milk', kind: 'item', amount: 3.87 },
-          { name: 'Chocolate', kind: 'item', amount: 2.19 },
-          { name: 'Wafer', kind: 'item', amount: 0.59 },
-          { name: 'Candy', kind: 'item', amount: 2.19 },
-          { name: 'Gegeben KK MC', kind: 'payment', amount: 8.84 },
+          { name: '3 x 1.29', kind: 'quantity_detail', amountId: 2 },
+          { name: 'Milk', kind: 'item', amountId: 3 },
+          { name: 'Chocolate', kind: 'item', amountId: 4 },
+          { name: 'Wafer', kind: 'item', amountId: 5 },
+          { name: 'Candy', kind: 'item', amountId: 6 },
+          { name: 'Gegeben KK MC', kind: 'payment', amountId: 8 },
         ],
       },
     )
