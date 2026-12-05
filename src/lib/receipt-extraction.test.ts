@@ -2,7 +2,6 @@
 import { env } from '@/lib/env'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { readReceiptText } from '@/lib/receipt-ocr'
-import { MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import sharp from 'sharp'
 import { extractExpenseInformationFromImage } from './receipt-extraction'
 
@@ -91,6 +90,16 @@ describe('extractExpenseInformationFromImage', () => {
         { role: 'user', images: [Buffer.from('image').toString('base64')] },
       ],
     })
+    expect(body).toHaveProperty('format.properties.items.items.properties', {
+      name: expect.any(Object),
+      amount: expect.any(Object),
+    })
+    expect(body).toHaveProperty(
+      'messages.0.content',
+      expect.stringContaining(
+        "Return each product's line total after its own discounts.",
+      ),
+    )
   })
 
   describe('with total verification enabled', () => {
@@ -594,94 +603,6 @@ describe('extractExpenseInformationFromImage', () => {
     await expect(
       extractExpenseInformationFromImage(GROUP, IMAGE),
     ).resolves.toEqual(receipt)
-  })
-
-  it('applies linked image discounts and keeps standalone credits', async () => {
-    mockFetch.mockResolvedValue(
-      Response.json({
-        message: {
-          content: JSON.stringify({
-            ...RECEIPT,
-            amount: 5.85,
-            items: [
-              { name: 'Soda', amount: 3.2 },
-              { name: 'Offer', amount: -0.35, discountFor: 1 },
-              { name: 'Chips', amount: 5 },
-              { name: 'Offer', amount: -0.5, discountFor: 3 },
-              { name: 'Voucher', amount: -0.5, discountFor: 3 },
-              { name: 'Basket coupon', amount: -0.5 },
-              { name: 'Deposit refund', amount: -0.5 },
-            ],
-          }),
-        },
-      }),
-    )
-
-    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
-      ...RECEIPT,
-      amount: 5.85,
-      items: [
-        { name: 'Soda', amount: 2.85 },
-        { name: 'Chips', amount: 4 },
-        { name: 'Basket coupon', amount: -0.5 },
-        { name: 'Deposit refund', amount: -0.5 },
-      ],
-    })
-    expect(mockFetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps discounts with invalid product references or excessive amounts for review', async () => {
-    const items = [
-      { name: 'Bag', amount: 0.5 },
-      { name: 'Offer', amount: -0.6 },
-      { name: 'Voucher', amount: -0.1 },
-      { name: 'Coupon', amount: -0.1 },
-    ]
-    mockFetch.mockResolvedValue(
-      Response.json({
-        message: {
-          content: JSON.stringify({
-            ...RECEIPT,
-            items: [
-              items[0],
-              { ...items[1], discountFor: 1 },
-              { ...items[2], discountFor: 99 },
-              { ...items[3], discountFor: 2 },
-            ],
-          }),
-        },
-      }),
-    )
-
-    expect(await extractExpenseInformationFromImage(GROUP, IMAGE)).toEqual({
-      ...RECEIPT,
-      items,
-    })
-  })
-
-  it('allows a linked discount even when the receipt has the maximum number of products', async () => {
-    const products = Array.from({ length: MAX_RECEIPT_ITEMS }, (_, index) => ({
-      name: `Product ${index + 1}`,
-      amount: 1,
-    }))
-    mockFetch.mockResolvedValue(
-      Response.json({
-        message: {
-          content: JSON.stringify({
-            ...RECEIPT,
-            amount: MAX_RECEIPT_ITEMS - 0.25,
-            items: [
-              ...products,
-              { name: 'Coupon', amount: -0.25, discountFor: MAX_RECEIPT_ITEMS },
-            ],
-          }),
-        },
-      }),
-    )
-
-    const receipt = await extractExpenseInformationFromImage(GROUP, IMAGE)
-    expect(receipt.items).toHaveLength(MAX_RECEIPT_ITEMS)
-    expect(receipt.items.at(-1)?.amount).toBe(0.75)
   })
 
   it('keeps the prices if the calendar date is invalid', async () => {
