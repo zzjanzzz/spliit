@@ -51,10 +51,27 @@ const receipt = {
   ],
 }
 
-const { items, ...metadata } = receipt
 const formatted = {
-  ...metadata,
-  entries: items.map((item) => ({ kind: 'item', ...item })),
+  amount: receipt.amount,
+  categoryId: receipt.categoryId,
+  currencyCode: receipt.currencyCode,
+  date: receipt.date,
+  title: receipt.title,
+  itemLayout: 'The price row precedes each product name.',
+  entries: [
+    {
+      kind: 'item',
+      source: '731140 1 3,00 A\nSandwich\nDiscount -0,25',
+      name: 'Sandwich',
+      amount: 2.75,
+    },
+    {
+      kind: 'item',
+      source: '731149 1 1,50 B\nCoffee',
+      name: 'Coffee',
+      amount: 1.5,
+    },
+  ],
 }
 
 describe('extractExpenseInformationFromImage', () => {
@@ -116,8 +133,12 @@ describe('extractExpenseInformationFromImage', () => {
       format: {
         additionalProperties: false,
         properties: {
+          itemLayout: { type: 'string' },
           amount: expect.any(Object),
-          entries: { type: 'array' },
+          entries: {
+            type: 'array',
+            items: { properties: { source: { type: 'string' } } },
+          },
         },
       },
       messages: [
@@ -219,14 +240,14 @@ describe('extractExpenseInformationFromImage', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('uses the formatter’s payment classification and preserves distinct items at the same price', async () => {
+  it('shows the formatter’s items and leaves quantity details and payments out of the split', async () => {
     mockScan(
       '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nSumme EUR 8.84\nGegeben KK MC 8.84',
       {
         ...formatted,
         amount: 8.84,
         entries: [
-          { name: 'Quantity breakdown', kind: 'other', amount: 1.29 },
+          { name: '3 x 1.29', kind: 'quantity_detail', amount: 3.87 },
           { name: 'Milk', kind: 'item', amount: 3.87 },
           { name: 'Chocolate', kind: 'item', amount: 2.19 },
           { name: 'Wafer', kind: 'item', amount: 0.59 },
