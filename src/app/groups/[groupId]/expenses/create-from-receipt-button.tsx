@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
+import type { Locale } from '@/i18n/request'
 import { useAnalytics } from '@/lib/analytics/context'
 import type { Currency } from '@/lib/currency'
 import {
@@ -75,6 +76,7 @@ import { useCurrentGroup } from '../current-group-context'
 import {
   ReceiptItemTranslation,
   ReceiptTranslationControls,
+  ReceiptTranslationLanguageSelect,
   useReceiptTranslation,
 } from './receipt-translation'
 
@@ -199,6 +201,8 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
   const [editFile, setEditFile] = useState<File | null>(null)
   const [retry, setRetry] = useState<{ file: File; upload?: ReceiptDocument }>()
   const [pending, setPending] = useState(false)
+  const [autoTranslate, setAutoTranslate] = useState(false)
+  const [translationLocale, setTranslationLocale] = useState<Locale>('de-DE')
   const fileInput = useRef<HTMLInputElement>(null)
   const selectImageButton = useRef<HTMLButtonElement>(null)
 
@@ -217,6 +221,7 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
         id: document.id,
         width: upload.width,
         height: upload.height,
+        translationLocale: autoTranslate ? translationLocale : undefined,
       })
       sendEvent(
         { event: 'expense: scan receipt', props: {} },
@@ -241,54 +246,82 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
     }
   }
 
+  const translationOptions = (
+    <div className="space-y-2">
+      <label className="flex w-fit items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={autoTranslate}
+          onChange={(event) => setAutoTranslate(event.currentTarget.checked)}
+          disabled={pending}
+        />
+        {t('Translation.automatic')}
+      </label>
+      {autoTranslate && (
+        <ReceiptTranslationLanguageSelect
+          language={translationLocale}
+          onChange={setTranslationLocale}
+          disabled={pending}
+        />
+      )}
+    </div>
+  )
+
   if (editFile) {
     return (
-      <DocumentImageEditor
-        file={editFile}
-        confirmLabel={t('Queue.add')}
-        onCancel={() => {
-          setEditFile(null)
-          requestAnimationFrame(() => selectImageButton.current?.focus())
-        }}
-        onConfirm={(file) => void queuePhoto(file)}
-      />
+      <div className="space-y-4">
+        {translationOptions}
+        <DocumentImageEditor
+          file={editFile}
+          confirmLabel={t('Queue.add')}
+          onCancel={() => {
+            setEditFile(null)
+            requestAnimationFrame(() => selectImageButton.current?.focus())
+          }}
+          onConfirm={(file) => void queuePhoto(file)}
+        />
+      </div>
     )
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <input
-        ref={fileInput}
-        type="file"
-        accept="image/jpeg,image/png"
-        hidden
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0]
-          event.currentTarget.value = ''
-          if (file) setEditFile(file)
-        }}
-      />
-      <Button
-        ref={selectImageButton}
-        onClick={() => fileInput.current?.click()}
-        disabled={pending}
-      >
-        {t('Dialog.selectImage')}
-      </Button>
-      {retry && (
+    <div className="space-y-4">
+      {translationOptions}
+      <div className="flex flex-wrap gap-2">
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) setEditFile(file)
+          }}
+        />
         <Button
-          variant="outline"
-          onClick={() => void queuePhoto(retry.file, retry.upload)}
+          ref={selectImageButton}
+          onClick={() => fileInput.current?.click()}
+          disabled={pending}
         >
-          {t('ErrorToast.retry')}
+          {t('Dialog.selectImage')}
         </Button>
-      )}
-      {pending && (
-        <p role="status" className="flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-          {t('Queue.uploading')}
-        </p>
-      )}
+        {retry && (
+          <Button
+            variant="outline"
+            onClick={() => void queuePhoto(retry.file, retry.upload)}
+          >
+            {t('ErrorToast.retry')}
+          </Button>
+        )}
+        {pending && (
+          <p role="status" className="flex items-center gap-2">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            {t('Queue.uploading')}
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -526,6 +559,9 @@ function ReceiptDialogContent({
         ? { groupId, source: { type: 'expense', id: expense.id } }
         : undefined,
     items.map(({ name }) => name),
+    job?.translationLocale
+      ? { language: job.translationLocale, items: receiptInfo?.translations }
+      : undefined,
   )
   const [receiptTotal, setReceiptTotal] = useState(() => {
     if (expense && currency)

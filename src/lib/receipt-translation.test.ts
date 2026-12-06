@@ -20,18 +20,26 @@ afterEach(() => jest.restoreAllMocks())
 
 it.each([
   {
+    useReceiptModel: false,
     translationModel: undefined,
     model: 'formatter',
     think: undefined,
   },
   {
+    useReceiptModel: false,
     translationModel: 'qwen3:4b',
     model: 'qwen3:4b',
     think: false,
   },
+  {
+    useReceiptModel: true,
+    translationModel: 'qwen3:4b',
+    model: 'formatter',
+    think: undefined,
+  },
 ])(
   'translates by index using $model and marks missing entries uncertain',
-  async ({ translationModel, model, think }) => {
+  async ({ useReceiptModel, translationModel, model, think }) => {
     const log = jest.spyOn(console, 'info').mockImplementation(() => {})
     jest.replaceProperty(
       env,
@@ -54,7 +62,9 @@ it.each([
     })
     const names = ['MLIJEKO 1L', 'KRUH', 'XX', 'Brot']
     const ocr = 'MALOPRODAJA\nMLIJEKO 1L 1,29'
-    await expect(translateReceiptNames(names, 'de-DE', ocr)).resolves.toEqual([
+    await expect(
+      translateReceiptNames(names, 'de-DE', ocr, { useReceiptModel }),
+    ).resolves.toEqual([
       { text: 'Milch, 1 l', uncertain: false },
       { text: null, uncertain: true },
       { text: null, uncertain: true },

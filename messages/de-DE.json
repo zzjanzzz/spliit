@@ -362,6 +362,7 @@
   },
   "CreateFromReceipt": {
     "Translation": {
+      "automatic": "Artikel nach dem Scan automatisch übersetzen",
       "language": "Zielsprache",
       "translate": "Artikel übersetzen",
       "loading": "Übersetzung läuft…",
@@ -400,7 +401,7 @@
       "alreadyQueued": "Der Beleg wurde zum Scannen eingereiht.",
       "status": {
         "QUEUED": "In Warteschlange",
-        "RUNNING": "Wird gescannt",
+        "RUNNING": "Wird verarbeitet",
         "READY": "Bereit zur Zuordnung",
         "FAILED": "Scan fehlgeschlagen"
       }

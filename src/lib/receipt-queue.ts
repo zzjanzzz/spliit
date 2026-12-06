@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@/generated/prisma/client'
+import type { Locale } from '@/i18n/request'
 import {
   claimDocumentAttachments,
   DocumentUnavailable,
@@ -9,6 +10,7 @@ import { documentUploadPath } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
 import type { SavedReceiptItems } from '@/lib/receipt-items'
 import type { Receipt } from '@/lib/receipt-scan'
+import type { ReceiptTranslationItem } from '@/lib/receipt-translation'
 import { TRPCError } from '@trpc/server'
 
 type ReceiptStatus = 'QUEUED' | 'RUNNING' | 'READY' | 'FAILED'
@@ -26,12 +28,17 @@ type ReceiptDraft = {
   items: SavedReceiptItems
   amount?: number | null
 }
+type ScanResult = Receipt & { translations?: ReceiptTranslationItem[] }
 type JobDetails = JobSummary & {
-  result: Receipt | null
+  result: ScanResult | null
   draft: ReceiptDraft | null
   ocrText: string | null
+  translationLocale: Locale | null
 }
-type ClaimedScan = JobKey & { leaseUntil: Date }
+type ClaimedScan = JobKey & {
+  leaseUntil: Date
+  translationLocale: Locale | null
+}
 
 const MAX_SCANS_PER_GROUP = 20
 const MAX_PENDING_SCANS = 30
@@ -65,7 +72,8 @@ export function enqueueReceiptScan({
   id,
   width,
   height,
-}: JobKey & { width: number; height: number }) {
+  translationLocale,
+}: JobKey & { width: number; height: number; translationLocale?: Locale }) {
   return prisma.$transaction(async (tx) => {
     await lockQueue(tx)
     await checkActiveGroup(tx, groupId)
@@ -90,8 +98,8 @@ export function enqueueReceiptScan({
       throw error
     }
     await tx.$executeRaw`
-      INSERT INTO "ReceiptScan" (id, "groupId", width, height)
-      VALUES (${id}, ${groupId}, ${width}, ${height})
+      INSERT INTO "ReceiptScan" (id, "groupId", width, height, "translationLocale")
+      VALUES (${id}, ${groupId}, ${width}, ${height}, ${translationLocale ?? null})
       ON CONFLICT (id) DO NOTHING
     `
   })
@@ -111,7 +119,7 @@ export function listReceiptScans(groupId: string) {
 export async function getReceiptScan({ groupId, id }: JobKey) {
   const [job] = await prisma.$queryRaw<JobDetails[]>`
     SELECT s.id, s.width, s.height, s.status::text AS status,
-           s."createdAt", s.result->>'title' AS title, s.result, s.draft, s."ocrText"
+           s."createdAt", s.result->>'title' AS title, s.result, s.draft, s."ocrText", s."translationLocale"
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
     WHERE s."groupId" = ${groupId} AND s.id = ${id} AND g."deleteAt" IS NULL
   `
@@ -192,7 +200,10 @@ export async function claimReceiptScan() {
     const [job] = await tx.$queryRaw<ClaimedScan[]>`
       UPDATE "ReceiptScan" job
       SET status = 'RUNNING',
-          "leaseUntil" = CURRENT_TIMESTAMP + make_interval(secs => ${env.OLLAMA_RECEIPT_TIMEOUT_SECONDS + 60}::double precision)
+          "leaseUntil" = CURRENT_TIMESTAMP + make_interval(secs =>
+            ${env.OLLAMA_RECEIPT_TIMEOUT_SECONDS}::double precision
+            * CASE WHEN job."translationLocale" IS NULL THEN 1 ELSE 2 END + 60
+          )
       WHERE job.id = (
         SELECT s.id FROM "ReceiptScan" s
         JOIN "Group" g ON g.id = s."groupId" AND g."deleteAt" IS NULL
@@ -206,7 +217,7 @@ export async function claimReceiptScan() {
         LIMIT 1
         FOR UPDATE OF s SKIP LOCKED
       )
-      RETURNING job.id, job."groupId", job."leaseUntil"
+      RETURNING job.id, job."groupId", job."leaseUntil", job."translationLocale"
     `
     return job ?? null
   })
@@ -214,7 +225,7 @@ export async function claimReceiptScan() {
 
 export async function finishReceiptScan(
   job: ClaimedScan,
-  receipt: Receipt | null,
+  receipt: ScanResult | null,
   ocrText: string | null,
 ) {
   // A worker that resumes after its lease expired must not overwrite a newer

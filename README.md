@@ -373,6 +373,9 @@ To use a separate model, run `ollama pull qwen3:4b` on the Ollama server and set
 `OLLAMA_RECEIPT_TRANSLATION_MODEL=qwen3:4b` in Spliit's `.env`. Requests to the
 dedicated translation model disable thinking. If the setting is empty,
 translations use `OLLAMA_RECEIPT_MODEL` and its thinking setting.
+When uploading a receipt, select **Automatically translate items after scanning**
+and choose a target language. The scan worker uses `OLLAMA_RECEIPT_MODEL` for
+this translation and shows it when you review the receipt.
 
 Both calls share the receipt timeout, which defaults to 120 seconds. OCR uses up to one third
 of that time. For a slower server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a

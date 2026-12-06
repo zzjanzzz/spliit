@@ -365,6 +365,7 @@
   },
   "CreateFromReceipt": {
     "Translation": {
+      "automatic": "Automatically translate items after scanning",
       "language": "Target language",
       "translate": "Translate items",
       "loading": "Translating…",
@@ -403,7 +404,7 @@
       "alreadyQueued": "This receipt is queued for scanning.",
       "status": {
         "QUEUED": "Queued",
-        "RUNNING": "Scanning",
+        "RUNNING": "Processing",
         "READY": "Ready to assign",
         "FAILED": "Scan failed"
       }

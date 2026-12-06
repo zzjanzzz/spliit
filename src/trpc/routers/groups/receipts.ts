@@ -125,7 +125,13 @@ export const receiptsRouter = createTRPCRouter({
       return saveReceiptDraft({ ...input, amount })
     }),
   enqueue: receiptProcedure
-    .input(job.extend({ width: dimension, height: dimension }))
+    .input(
+      job.extend({
+        width: dimension,
+        height: dimension,
+        translationLocale: z.enum(locales).optional(),
+      }),
+    )
     .mutation(async ({ input }) => {
       if (!(await documentImageExists(input.groupId, input.id))) {
         throw new TRPCError({ code: 'NOT_FOUND' })

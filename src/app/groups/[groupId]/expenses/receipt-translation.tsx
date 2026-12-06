@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { localeLabels, type Locale } from '@/i18n/request'
+import type { ReceiptTranslationItem } from '@/lib/receipt-translation'
 import { trpc } from '@/trpc/client'
 import type { AppRouter } from '@/trpc/routers/_app'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
@@ -21,8 +22,11 @@ type TranslatedItem =
 export function useReceiptTranslation(
   request: ReceiptTranslationSource | undefined,
   names: string[],
+  automatic?: { language: Locale; items?: ReceiptTranslationItem[] },
 ) {
-  const [language, setLanguage] = useState<Locale>('de-DE')
+  const [language, setLanguage] = useState<Locale>(
+    automatic?.language ?? 'de-DE',
+  )
   const mutation = trpc.groups.receipts.translate.useMutation()
   const submitted = mutation.variables
   const matches =
@@ -32,7 +36,11 @@ export function useReceiptTranslation(
     submitted.groupId === request.groupId &&
     submitted.source.type === request.source.type &&
     submitted.source.id === request.source.id
-  const translated = new Map<string, TranslatedItem>()
+  const automaticItems =
+    automatic?.language === language ? automatic.items : undefined
+  const translated = new Map<string, TranslatedItem>(
+    automaticItems?.map((item) => [item.name, item]),
+  )
   const results = mutation.data
   if (matches && results) {
     submitted.names.forEach((name, index) => {
@@ -49,7 +57,9 @@ export function useReceiptTranslation(
     language,
     setLanguage,
     pending: mutation.isPending,
-    complete: !!matches && mutation.isSuccess,
+    complete: !!automaticItems || (!!matches && mutation.isSuccess),
+    automaticFailed:
+      !matches && automatic?.language === language && !automaticItems,
     hasTranslations: itemNames.some((name) => {
       const text = translated.get(name)?.text
       return !!text && text !== name
@@ -69,6 +79,35 @@ export function useReceiptTranslation(
   }
 }
 
+export function ReceiptTranslationLanguageSelect({
+  language,
+  onChange,
+  disabled,
+}: {
+  language: Locale
+  onChange: (locale: Locale) => void
+  disabled?: boolean
+}) {
+  const t = useTranslations('CreateFromReceipt.Translation')
+  return (
+    <label className="flex w-fit flex-col gap-1 text-sm">
+      {t('language')}
+      <select
+        className="h-9 min-w-32 rounded-md border border-input bg-background px-2 focus-visible:outline-ring"
+        value={language}
+        onChange={(event) => onChange(event.target.value as Locale)}
+        disabled={disabled}
+      >
+        {Object.entries(localeLabels).map(([code, label]) => (
+          <option key={code} value={code}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 export function ReceiptTranslationControls({
   translation,
 }: {
@@ -80,23 +119,11 @@ export function ReceiptTranslationControls({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          {t('language')}
-          <select
-            className="h-9 min-w-32 rounded-md border border-input bg-background px-2 focus-visible:outline-ring"
-            value={translation.language}
-            onChange={(event) =>
-              translation.setLanguage(event.target.value as Locale)
-            }
-            disabled={translation.pending}
-          >
-            {Object.entries(localeLabels).map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ReceiptTranslationLanguageSelect
+          language={translation.language}
+          onChange={translation.setLanguage}
+          disabled={translation.pending}
+        />
         <Button
           type="button"
           size="sm"
@@ -130,10 +157,10 @@ export function ReceiptTranslationControls({
           )}
         </span>
       ) : null}
-      {translation.error && (
+      {(translation.error || translation.automaticFailed) && (
         <p role="alert" className="text-sm text-destructive">
           {t(
-            translation.error.data?.code === 'TOO_MANY_REQUESTS'
+            translation.error?.data?.code === 'TOO_MANY_REQUESTS'
               ? 'busy'
               : 'error',
           )}
