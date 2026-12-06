@@ -24,7 +24,9 @@ export async function translateReceiptNames(
   targetLocale: string,
   ocrText: string | null,
 ) {
-  if (!env.OLLAMA_BASE_URL || !env.OLLAMA_RECEIPT_MODEL)
+  const translationModel = env.OLLAMA_RECEIPT_TRANSLATION_MODEL
+  const model = translationModel ?? env.OLLAMA_RECEIPT_MODEL
+  if (!env.OLLAMA_BASE_URL || !model)
     throw new Error('Receipt translation is not configured.')
   const targetLanguage = new Intl.DisplayNames('en', { type: 'language' }).of(
     targetLocale,
@@ -41,11 +43,15 @@ export async function translateReceiptNames(
           ),
         },
         {
-          model: env.OLLAMA_RECEIPT_MODEL,
+          model,
           stream: false,
-          think: env.OLLAMA_RECEIPT_DISABLE_THINKING ? false : undefined,
+          think:
+            translationModel || env.OLLAMA_RECEIPT_DISABLE_THINKING
+              ? false
+              : undefined,
           format: z.toJSONSchema(translationSchema),
           options: {
+            num_thread: env.OLLAMA_RECEIPT_TRANSLATION_THREADS,
             temperature: 0,
             num_predict: Math.min(8192, 256 + 56 * names.length),
           },

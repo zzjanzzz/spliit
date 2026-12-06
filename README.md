@@ -369,6 +369,12 @@ Use **Translate items** and choose a target language in the receipt review or
 on a saved expense with receipt items. The formatter detects the source language
 from the names and the stored OCR text when available. Translations are shown
 alongside the original names and do not change the saved receipt or its split.
+To use a separate model, run `ollama pull qwen3:4b` on the Ollama server and set
+`OLLAMA_RECEIPT_TRANSLATION_MODEL=qwen3:4b` in Spliit's `.env`. Requests to the
+dedicated translation model disable thinking. If the setting is empty,
+translations use `OLLAMA_RECEIPT_MODEL` and its thinking setting.
+Set `OLLAMA_RECEIPT_TRANSLATION_THREADS=10` to request ten CPU threads for
+translations. The setting is optional and applies only to translation requests.
 
 Both calls share the receipt timeout, which defaults to 120 seconds. OCR uses up to one third
 of that time. For a slower server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a
