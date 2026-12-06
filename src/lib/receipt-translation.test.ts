@@ -40,15 +40,27 @@ it.each([false, true])(
       message: {
         content: JSON.stringify({
           items: [
-            { index: 3, description: 'Brot', uncertain: false },
-            { index: 2, description: null, uncertain: false },
-            { index: 0, description: 'Milch, 1 l', uncertain: false },
+            { sourceName: 'Brot', description: 'Brot', uncertain: false },
+            { sourceName: 'XX', description: null, uncertain: false },
+            {
+              sourceName: 'MLIJEKO 1L',
+              description: 'Milch, 1 l',
+              uncertain: false,
+            },
+            { sourceName: 'SIR', description: 'Käse', uncertain: false },
           ],
         }),
       },
     })
     const names = ['MLIJEKO 1L', 'KRUH', 'XX', 'Brot']
-    const ocr = 'MALOPRODAJA\nMLIJEKO 1L 1,29'
+    const printedMilk = 'MLIJEKO 1L PUNOMASNO 1,29'
+    const ocr = [
+      'MALOPRODAJA',
+      'KRUH 2,00',
+      'KRUH 2,00',
+      printedMilk,
+      'SIR 2,50',
+    ].join('\n')
     await expect(translateReceiptNames(names, 'de-DE', ocr)).resolves.toEqual([
       { text: 'Milch, 1 l', uncertain: false },
       { text: null, uncertain: true },
@@ -71,7 +83,14 @@ it.each([false, true])(
           },
           {
             role: 'user',
-            content: JSON.stringify({ names, ocrContext: ocr }),
+            content: JSON.stringify({
+              items: [
+                { name: 'MLIJEKO 1L', ocrLine: printedMilk },
+                { name: 'KRUH' },
+                { name: 'XX' },
+                { name: 'Brot' },
+              ],
+            }),
           },
         ],
       }),
