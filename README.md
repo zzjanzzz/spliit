@@ -23,7 +23,7 @@ Spliit is a free and open source alternative to Splitwise. You can either use th
 ### Possible incoming features
 
 - [ ] Ability to create recurring expenses [(#5)](https://github.com/spliit-app/spliit/issues/5)
-- [ ] Import expenses from Splitwise [(#22)](https://github.com/spliit-app/spliit/issues/22)
+- [x] Import Splitwise CSV exports into new groups from the admin dashboard
 
 ## Stack
 

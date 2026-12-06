@@ -103,6 +103,11 @@ export default async function AdminPage({
           <Button asChild>
             <Link href="/admin/groups/new">{t('create')}</Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link href="/admin/groups/import">
+              {t('SplitwiseImport.title')}
+            </Link>
+          </Button>
           <form method="post" action="/api/admin/session">
             <input type="hidden" name="intent" value="logout" />
             <Button type="submit" variant="outline">
