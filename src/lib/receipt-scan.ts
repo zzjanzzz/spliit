@@ -81,6 +81,7 @@ type ScanOptions = {
   apiKey?: string
   timeoutSeconds: number
   disableThinking?: boolean
+  keepModelsLoaded?: boolean
   ocrModel: string
   maxImageSide?: number
   preserveImageDetail?: boolean
@@ -94,10 +95,13 @@ type OllamaTiming = { ollamaMs: number } & Partial<
 
 async function transcribeReceipt(
   ollama: OllamaConnection,
-  model: string,
   image: Buffer,
   timeoutMs: number,
   timing: Partial<ReturnType<typeof modelTimings>>,
+  {
+    ocrModel,
+    keepModelsLoaded,
+  }: Pick<ScanOptions, 'ocrModel' | 'keepModelsLoaded'>,
 ) {
   const data = await requestOllama(
     {
@@ -109,11 +113,11 @@ async function transcribeReceipt(
       ]),
     },
     {
-      model,
+      model: ocrModel,
       prompt: 'Text Recognition:',
       images: [image.toString('base64')],
       stream: false,
-      keep_alive: 0,
+      keep_alive: keepModelsLoaded ? -1 : 0,
       options: { temperature: 0, num_predict: 4096 },
     },
   )
@@ -236,6 +240,7 @@ async function formatReceipt(
         {
           model: options.model,
           stream: false,
+          keep_alive: options.keepModelsLoaded ? -1 : undefined,
           think: options.disableThinking ? false : undefined,
           format: z.toJSONSchema(formattedReceiptSchema),
           options: { temperature: 0, num_predict: 8192 },
@@ -335,13 +340,7 @@ export async function scanReceipt(
       ocrImage = await prepareOcrImage(image, options).catch(() => {
         throw new ReceiptProcessingError('imageUnavailable')
       })
-      return transcribeReceipt(
-        ollama,
-        options.ocrModel,
-        ocrImage,
-        timeoutMs,
-        ocrTiming,
-      )
+      return transcribeReceipt(ollama, ocrImage, timeoutMs, ocrTiming, options)
     })
     ocrMs = Math.round(performance.now() - ocrStarted)
     ocrCharacters = transcript.length

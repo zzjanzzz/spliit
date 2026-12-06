@@ -81,6 +81,7 @@ export async function extractExpenseInformationFromImage(
       apiKey: env.OLLAMA_API_KEY,
       timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
       disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
+      keepModelsLoaded: env.OLLAMA_RECEIPT_KEEP_MODELS_LOADED,
       ocrModel,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
       preserveImageDetail,

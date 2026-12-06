@@ -110,6 +110,7 @@ describe('extractExpenseInformationFromImage', () => {
     mockFetch.mockReset()
     env.OLLAMA_RECEIPT_OCR_MODEL = 'glm-ocr'
     env.OLLAMA_RECEIPT_DISABLE_THINKING = false
+    env.OLLAMA_RECEIPT_KEEP_MODELS_LOADED = false
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
     jest.spyOn(console, 'info').mockImplementation(() => undefined)
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -130,6 +131,7 @@ describe('extractExpenseInformationFromImage', () => {
     expect(chatUrl).toBe('https://ollama.test/api/chat')
     expect(JSON.parse(String(ocrRequest?.body))).toMatchObject({
       model: 'glm-ocr',
+      keep_alive: 0,
       prompt: 'Text Recognition:',
       images: [testImage.toString('base64')],
     })
@@ -158,6 +160,7 @@ describe('extractExpenseInformationFromImage', () => {
       ],
     })
     expect(body).not.toHaveProperty('think')
+    expect(body).not.toHaveProperty('keep_alive')
     expect(JSON.parse(body.messages[1].content)).toEqual({
       receiptOcr: [
         '  731140 1 3,00 [price:1] A',
@@ -183,9 +186,10 @@ describe('extractExpenseInformationFromImage', () => {
     )
   })
 
-  it('limits only the OCR image size and can disable formatter thinking', async () => {
+  it('can resize OCR, disable formatter thinking, and keep both models loaded', async () => {
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = 128
     env.OLLAMA_RECEIPT_DISABLE_THINKING = true
+    env.OLLAMA_RECEIPT_KEEP_MODELS_LOADED = true
     const original = await sharp({
       create: { width: 480, height: 240, channels: 3, background: 'white' },
     })
@@ -196,11 +200,15 @@ describe('extractExpenseInformationFromImage', () => {
 
     await expect(extract()).resolves.toEqual(receipt)
     const [[, ocr], [, chat]] = mockFetch.mock.calls
-    const { images } = JSON.parse(String(ocr?.body)) as { images: string[] }
+    const ocrBody = JSON.parse(String(ocr?.body)) as { images: string[] }
     await expect(
-      sharp(Buffer.from(images[0], 'base64')).metadata(),
+      sharp(Buffer.from(ocrBody.images[0], 'base64')).metadata(),
     ).resolves.toMatchObject({ width: 128, height: 64 })
-    expect(JSON.parse(String(chat?.body))).toHaveProperty('think', false)
+    expect(ocrBody).toHaveProperty('keep_alive', -1)
+    expect(JSON.parse(String(chat?.body))).toMatchObject({
+      think: false,
+      keep_alive: -1,
+    })
   })
 
   it.each([

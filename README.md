@@ -382,6 +382,12 @@ For a thinking-capable formatter, set `OLLAMA_RECEIPT_DISABLE_THINKING=true`
 to reserve more of the context window for the receipt output. The scan log
 reports `doneReason: 'length'` when Ollama stops at a token limit.
 
+If the Ollama host has room for both models, set
+`OLLAMA_RECEIPT_KEEP_MODELS_LOADED=true` in Spliit's `.env` to keep the OCR and
+receipt models loaded after their first request. Set Ollama's
+`OLLAMA_MAX_LOADED_MODELS` to at least `2` to allow both to stay loaded.
+Other models use Ollama's normal keep-alive duration.
+
 Receipt photos and OCR text are untrusted model input. The scanner can return a
 bounded set of suggested expense fields. Spliit validates these fields and
 requires saving the expense separately. Set `OLLAMA_BASE_URL` to a trusted server

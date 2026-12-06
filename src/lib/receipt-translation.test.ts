@@ -8,6 +8,7 @@ jest.mock('./env', () => ({
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'formatter',
     OLLAMA_RECEIPT_DISABLE_THINKING: false,
+    OLLAMA_RECEIPT_KEEP_MODELS_LOADED: false,
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: 120,
   },
 }))
@@ -25,6 +26,11 @@ it.each([false, true])(
     jest.replaceProperty(
       env,
       'OLLAMA_RECEIPT_DISABLE_THINKING',
+      disableThinking,
+    )
+    jest.replaceProperty(
+      env,
+      'OLLAMA_RECEIPT_KEEP_MODELS_LOADED',
       disableThinking,
     )
     const request = jest.mocked(requestOllama)
@@ -55,6 +61,7 @@ it.each([false, true])(
       expect.objectContaining({
         model: 'formatter',
         think: disableThinking ? false : undefined,
+        keep_alive: disableThinking ? -1 : undefined,
         messages: [
           {
             role: 'system',

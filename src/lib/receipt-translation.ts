@@ -53,6 +53,7 @@ export async function translateReceiptNames(
         {
           model,
           stream: false,
+          keep_alive: env.OLLAMA_RECEIPT_KEEP_MODELS_LOADED ? -1 : undefined,
           think: env.OLLAMA_RECEIPT_DISABLE_THINKING ? false : undefined,
           format: z.toJSONSchema(translationSchema),
           options: {
