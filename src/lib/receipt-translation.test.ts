@@ -32,6 +32,7 @@ it.each([
 ])(
   'translates by index using $model and marks missing entries uncertain',
   async ({ translationModel, model, think }) => {
+    jest.spyOn(console, 'info').mockImplementation(() => {})
     jest.replaceProperty(
       env,
       'OLLAMA_RECEIPT_TRANSLATION_MODEL',
@@ -70,10 +71,7 @@ it.each([
           },
           {
             role: 'user',
-            content: JSON.stringify({
-              items: names.map((name, index) => ({ index, name })),
-              ocrContext: ocr,
-            }),
+            content: JSON.stringify({ names, ocrContext: ocr }),
           },
         ],
       }),

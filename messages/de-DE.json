@@ -366,6 +366,7 @@
       "translate": "Artikel übersetzen",
       "loading": "Übersetzung läuft…",
       "complete": "Artikelübersetzungen sind fertig.",
+      "noChanges": "Das Modell hat keine abweichenden Übersetzungen geliefert.",
       "error": "Die Artikel konnten nicht übersetzt werden. Versuche es erneut.",
       "busy": "Die Übersetzung ist gerade belegt oder das Limit wurde erreicht. Versuche es später erneut.",
       "uncertain": "Übersetzung unsicher"

@@ -50,6 +50,10 @@ export function useReceiptTranslation(
     setLanguage,
     pending: mutation.isPending,
     complete: !!matches && mutation.isSuccess,
+    hasTranslations: itemNames.some((name) => {
+      const text = translated.get(name)?.text
+      return !!text && text !== name
+    }),
     error: matches ? mutation.error : null,
     translate() {
       if (request && itemNames.length && !mutation.isPending)
@@ -109,8 +113,21 @@ export function ReceiptTranslationControls({
         </Button>
       </div>
       {translation.pending || translation.complete ? (
-        <span className="sr-only" role="status">
-          {t(translation.pending ? 'loading' : 'complete')}
+        <span
+          className={
+            translation.complete && !translation.hasTranslations
+              ? 'block text-sm text-muted-foreground'
+              : 'sr-only'
+          }
+          role="status"
+        >
+          {t(
+            translation.pending
+              ? 'loading'
+              : translation.hasTranslations
+                ? 'complete'
+                : 'noChanges',
+          )}
         </span>
       ) : null}
       {translation.error && (

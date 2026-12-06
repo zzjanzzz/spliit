@@ -369,6 +369,7 @@
       "translate": "Translate items",
       "loading": "Translating…",
       "complete": "Item translations ready.",
+      "noChanges": "The model returned no translations that differ from the original names.",
       "error": "Could not translate the items. Try again.",
       "busy": "Translation is busy or the request limit was reached. Try again later.",
       "uncertain": "Translation uncertain"

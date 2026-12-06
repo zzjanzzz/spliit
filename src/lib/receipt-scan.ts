@@ -1,5 +1,6 @@
 import type { Category } from '@/generated/prisma/browser'
 import {
+  modelTimings,
   ollamaMetricsSchema,
   ollamaResponseSchema,
   requestOllama,
@@ -51,19 +52,6 @@ const ocrResponseSchema = z.object({
   response: z.string(),
   done_reason: z.string().optional(),
 })
-
-function modelTimings(data: z.output<typeof ollamaMetricsSchema>) {
-  const ms = (ns?: number | null) =>
-    ns == null ? undefined : Math.round(ns / 1e6)
-  return {
-    doneReason: data.done_reason,
-    modelLoadMs: ms(data.load_duration),
-    promptTokens: data.prompt_eval_count ?? undefined,
-    promptMs: ms(data.prompt_eval_duration),
-    outputTokens: data.eval_count ?? undefined,
-    generationMs: ms(data.eval_duration),
-  }
-}
 
 function scanFailureDetails(error: unknown) {
   return {
