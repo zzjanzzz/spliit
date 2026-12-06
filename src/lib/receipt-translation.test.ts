@@ -7,7 +7,7 @@ jest.mock('./env', () => ({
   env: {
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'formatter',
-    OLLAMA_RECEIPT_TRANSLATION_MODEL: undefined,
+    OLLAMA_RECEIPT_DISABLE_THINKING: false,
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: 120,
   },
 }))
@@ -18,33 +18,14 @@ jest.mock('./ollama', () => ({
 
 afterEach(() => jest.restoreAllMocks())
 
-it.each([
-  {
-    useReceiptModel: false,
-    translationModel: undefined,
-    model: 'formatter',
-    think: undefined,
-  },
-  {
-    useReceiptModel: false,
-    translationModel: 'qwen3:4b',
-    model: 'qwen3:4b',
-    think: false,
-  },
-  {
-    useReceiptModel: true,
-    translationModel: 'qwen3:4b',
-    model: 'formatter',
-    think: undefined,
-  },
-])(
-  'translates by index using $model and marks missing entries uncertain',
-  async ({ useReceiptModel, translationModel, model, think }) => {
+it.each([false, true])(
+  'uses the receipt model with thinking disabled=%s and marks missing entries uncertain',
+  async (disableThinking) => {
     const log = jest.spyOn(console, 'info').mockImplementation(() => {})
     jest.replaceProperty(
       env,
-      'OLLAMA_RECEIPT_TRANSLATION_MODEL',
-      translationModel,
+      'OLLAMA_RECEIPT_DISABLE_THINKING',
+      disableThinking,
     )
     const request = jest.mocked(requestOllama)
     request.mockReset()
@@ -62,9 +43,7 @@ it.each([
     })
     const names = ['MLIJEKO 1L', 'KRUH', 'XX', 'Brot']
     const ocr = 'MALOPRODAJA\nMLIJEKO 1L 1,29'
-    await expect(
-      translateReceiptNames(names, 'de-DE', ocr, { useReceiptModel }),
-    ).resolves.toEqual([
+    await expect(translateReceiptNames(names, 'de-DE', ocr)).resolves.toEqual([
       { text: 'Milch, 1 l', uncertain: false },
       { text: null, uncertain: true },
       { text: null, uncertain: true },
@@ -74,8 +53,8 @@ it.each([
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: 'https://ollama.test/api/chat' }),
       expect.objectContaining({
-        model,
-        think,
+        model: 'formatter',
+        think: disableThinking ? false : undefined,
         messages: [
           {
             role: 'system',

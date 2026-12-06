@@ -338,7 +338,10 @@ export function ReceiptScanQueue() {
     {
       refetchInterval: ({ state }) =>
         state.data?.some(
-          ({ status }) => status === 'QUEUED' || status === 'RUNNING',
+          ({ status, translationStatus }) =>
+            status === 'QUEUED' ||
+            status === 'RUNNING' ||
+            translationStatus !== null,
         )
           ? 2000
           : 15000,
@@ -394,8 +397,15 @@ export function ReceiptScanQueue() {
                 role="status"
                 variant={job.status === 'FAILED' ? 'destructive' : 'secondary'}
               >
-                {t(`Queue.status.${job.status}`)}
+                {job.translationStatus === 'RUNNING'
+                  ? t('Translation.loading')
+                  : t(`Queue.status.${job.status}`)}
               </Badge>
+              {job.translationStatus === 'QUEUED' && (
+                <Badge role="status" variant="secondary">
+                  {t('Translation.queued')}
+                </Badge>
+              )}
               {reviewable && (
                 <ReviewReceiptButton
                   id={job.id}

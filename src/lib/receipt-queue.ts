@@ -48,7 +48,7 @@ const MAX_PENDING_SCANS = 30
 
 // Serialize admissions and claims across Node processes. The transaction holds
 // the lock briefly. The persisted lease protects the longer Ollama call.
-async function lockQueue(tx: Prisma.TransactionClient) {
+export async function lockReceiptQueue(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(1282759083)`
 }
 
@@ -78,7 +78,7 @@ export function enqueueReceiptScan({
   translationLocale,
 }: JobKey & { width: number; height: number; translationLocale?: Locale }) {
   return prisma.$transaction(async (tx) => {
-    await lockQueue(tx)
+    await lockReceiptQueue(tx)
     await checkActiveGroup(tx, groupId)
     const existing = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
@@ -109,9 +109,16 @@ export function enqueueReceiptScan({
 }
 
 export function listReceiptScans(groupId: string) {
-  return prisma.$queryRaw<JobSummary[]>`
+  return prisma.$queryRaw<
+    (JobSummary & { translationStatus: 'QUEUED' | 'RUNNING' | null })[]
+  >`
     SELECT s.id, s.width, s.height, s.status::text AS status,
-           s."createdAt", s.result->>'title' AS title
+           s."createdAt", s.result->>'title' AS title,
+           CASE WHEN s.status = 'RUNNING' AND s.diagnostics #>> '{translation,status}' = 'running' THEN 'RUNNING'
+             ELSE (SELECT j.status::text FROM "ReceiptTranslationJob" j
+               WHERE j."scanId" = s.id AND j.status IN ('QUEUED', 'RUNNING')
+               ORDER BY j.status DESC LIMIT 1)
+           END AS "translationStatus"
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
     WHERE s."groupId" = ${groupId} AND g."deleteAt" IS NULL
     ORDER BY s."createdAt" DESC, s.id
@@ -176,7 +183,7 @@ export function retryReceiptScan({
   preserveImageDetail?: boolean
 }) {
   return prisma.$transaction(async (tx) => {
-    await lockQueue(tx)
+    await lockReceiptQueue(tx)
     await checkActiveGroup(tx, groupId)
     await checkQueueCapacity(tx)
     const updated = await tx.$executeRaw`
@@ -197,22 +204,29 @@ export async function discardReceiptScan({ groupId, id }: JobKey) {
   if (!removed) throw new TRPCError({ code: 'CONFLICT' })
 }
 
-export async function consumeReceiptScan(
+export async function lockReceiptScanForExpense(
   tx: Prisma.TransactionClient,
   { groupId, id, draftId }: JobKey & { draftId?: string },
 ) {
-  const [removed] = await tx.$queryRaw<
-    { draft: ReceiptDraft | null; ocrText: string | null }[]
+  const [scan] = await tx.$queryRaw<
+    {
+      draft: ReceiptDraft | null
+      ocrText: string | null
+      translationLocale: Locale | null
+      result: ScanResult | null
+    }[]
   >`
-    DELETE FROM "ReceiptScan" WHERE "groupId" = ${groupId} AND id = ${id}
-      AND status IN ('READY', 'FAILED')
-    RETURNING draft, "ocrText"
+    SELECT draft, "ocrText", "translationLocale", result FROM "ReceiptScan"
+    WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
+    FOR UPDATE
   `
-  if (!removed || (draftId && removed.draft?.id !== draftId))
+  if (!scan || (draftId && scan.draft?.id !== draftId))
     throw new TRPCError({ code: 'CONFLICT' })
   return {
-    items: draftId && removed.draft!.items.length ? removed.draft!.items : null,
-    ocrText: removed.ocrText,
+    items: draftId && scan.draft?.items.length ? scan.draft.items : null,
+    ocrText: scan.ocrText,
+    translationLocale: scan.translationLocale,
+    translations: scan.result?.translations,
   }
 }
 
@@ -229,7 +243,7 @@ export async function claimReceiptScan() {
   if (!pending.available) return null
 
   return prisma.$transaction(async (tx) => {
-    await lockQueue(tx)
+    await lockReceiptQueue(tx)
     const [job] = await tx.$queryRaw<ClaimedScan[]>`
       UPDATE "ReceiptScan" job
       SET status = 'RUNNING', diagnostics = NULL,
@@ -244,6 +258,10 @@ export async function claimReceiptScan() {
            OR (s.status = 'RUNNING' AND s."leaseUntil" <= CURRENT_TIMESTAMP))
           AND NOT EXISTS (
             SELECT 1 FROM "ReceiptScan"
+            WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM "ReceiptTranslationJob"
             WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP
           )
         ORDER BY s."queuedAt", s.id

@@ -397,6 +397,7 @@
       "automatic": "Artikel nach dem Scan automatisch übersetzen",
       "language": "Zielsprache",
       "translate": "Artikel übersetzen",
+      "queued": "Übersetzung in Warteschlange",
       "loading": "Übersetzung läuft…",
       "complete": "Artikelübersetzungen sind fertig.",
       "noChanges": "Das Modell hat keine abweichenden Übersetzungen geliefert.",

@@ -5,7 +5,8 @@ import { localeLabels, type Locale } from '@/i18n/request'
 import type { ReceiptTranslationItem } from '@/lib/receipt-translation'
 import { trpc } from '@/trpc/client'
 import type { AppRouter } from '@/trpc/routers/_app'
-import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
+import { skipToken } from '@tanstack/react-query'
+import type { inferRouterInputs } from '@trpc/server'
 import { Languages, Loader2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
@@ -16,18 +17,41 @@ export type ReceiptTranslationSource = Pick<
   TranslationInput,
   'groupId' | 'source'
 >
-type TranslatedItem =
-  inferRouterOutputs<AppRouter>['groups']['receipts']['translate'][number]
+type TranslatedItem = Pick<ReceiptTranslationItem, 'text' | 'uncertain'>
 
 export function useReceiptTranslation(
   request: ReceiptTranslationSource | undefined,
   names: string[],
   automatic?: { language: Locale; items?: ReceiptTranslationItem[] },
 ) {
-  const [language, setLanguage] = useState<Locale>(
-    automatic?.language ?? 'de-DE',
+  const [selectedLanguage, setLanguage] = useState<Locale>()
+  const utils = trpc.useUtils()
+  const saved = trpc.groups.receipts.translation.useQuery(
+    request ? { ...request, targetLocale: selectedLanguage } : skipToken,
+    {
+      refetchInterval: ({ state }) => {
+        const status = state.data?.status
+        return status === 'QUEUED' || status === 'RUNNING' ? 2000 : false
+      },
+    },
   )
-  const mutation = trpc.groups.receipts.translate.useMutation()
+  const language =
+    selectedLanguage ??
+    saved.data?.targetLocale ??
+    automatic?.language ??
+    'de-DE'
+  const mutation = trpc.groups.receipts.translate.useMutation({
+    onSuccess: async (data, { groupId, source, targetLocale }) => {
+      await utils.groups.receipts.translation.cancel({ groupId, source })
+      utils.groups.receipts.translation.setData(
+        { groupId, source, targetLocale },
+        data,
+      )
+      utils.groups.receipts.translation.setData({ groupId, source }, data)
+      if (source.type === 'scan')
+        void utils.groups.receipts.list.invalidate({ groupId })
+    },
+  })
   const submitted = mutation.variables
   const matches =
     submitted &&
@@ -41,13 +65,11 @@ export function useReceiptTranslation(
   const translated = new Map<string, TranslatedItem>(
     automaticItems?.map((item) => [item.name, item]),
   )
-  const results = mutation.data
-  if (matches && results) {
-    submitted.names.forEach((name, index) => {
-      const item = results[index]
-      if (item) translated.set(name, item)
-    })
-  }
+  const translation = saved.data?.targetLocale === language ? saved.data : null
+  translation?.result?.forEach((item) => translated.set(item.name, item))
+  const status = translation?.status
+  const pending =
+    mutation.isPending || status === 'QUEUED' || status === 'RUNNING'
   const itemNames = [
     ...new Set(names.map((name) => name.trim()).filter(Boolean)),
   ]
@@ -56,17 +78,22 @@ export function useReceiptTranslation(
     enabled: !!request && itemNames.length > 0,
     language,
     setLanguage,
-    pending: mutation.isPending,
-    complete: !!automaticItems || (!!matches && mutation.isSuccess),
-    automaticFailed:
-      !matches && automatic?.language === language && !automaticItems,
+    pending,
+    running: status === 'RUNNING',
+    complete: status === 'READY' || (!translation && !!automaticItems),
+    failed:
+      status === 'FAILED' ||
+      (!translation &&
+        !matches &&
+        automatic?.language === language &&
+        !automaticItems),
     hasTranslations: itemNames.some((name) => {
       const text = translated.get(name)?.text
       return !!text && text !== name
     }),
-    error: matches ? mutation.error : null,
+    error: (matches ? mutation.error : null) ?? saved.error,
     translate() {
-      if (request && itemNames.length && !mutation.isPending)
+      if (request && itemNames.length && !pending)
         mutation.mutate({
           ...request,
           targetLocale: language,
@@ -115,6 +142,7 @@ export function ReceiptTranslationControls({
 }) {
   const t = useTranslations('CreateFromReceipt.Translation')
   if (!translation.enabled) return null
+  const pendingLabel = translation.running ? 'loading' : 'queued'
 
   return (
     <div className="space-y-2">
@@ -136,7 +164,7 @@ export function ReceiptTranslationControls({
           ) : (
             <Languages className="size-4" />
           )}
-          {t(translation.pending ? 'loading' : 'translate')}
+          {t(translation.pending ? pendingLabel : 'translate')}
         </Button>
       </div>
       {translation.pending || translation.complete ? (
@@ -150,14 +178,14 @@ export function ReceiptTranslationControls({
         >
           {t(
             translation.pending
-              ? 'loading'
+              ? pendingLabel
               : translation.hasTranslations
                 ? 'complete'
                 : 'noChanges',
           )}
         </span>
       ) : null}
-      {(translation.error || translation.automaticFailed) && (
+      {(translation.error || translation.failed) && (
         <p role="alert" className="text-sm text-destructive">
           {t(
             translation.error?.data?.code === 'TOO_MANY_REQUESTS'

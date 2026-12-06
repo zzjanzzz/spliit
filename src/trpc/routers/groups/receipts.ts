@@ -7,7 +7,6 @@ import {
   MAX_DOCUMENT_SIDE,
 } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
-import { prisma } from '@/lib/prisma'
 import { getReceiptAllocation, receiptItemsSchema } from '@/lib/receipt-items'
 import {
   discardReceiptScan,
@@ -18,7 +17,10 @@ import {
   saveReceiptDraft,
 } from '@/lib/receipt-queue'
 import { MAX_RECEIPT_ITEMS, MAX_RECEIPT_MINOR_UNITS } from '@/lib/receipt-split'
-import { translateReceiptNames } from '@/lib/receipt-translation'
+import {
+  enqueueReceiptTranslation,
+  getReceiptTranslation,
+} from '@/lib/receipt-translation-queue'
 import { reserveUsage } from '@/lib/security-usage'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
@@ -41,13 +43,19 @@ const translationSource = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('expense'), id: z.string().min(1).max(64) }),
 ])
-let translatingReceipt = false
-
 export const receiptsRouter = createTRPCRouter({
   list: receiptProcedure
     .input(group)
     .query(({ input }) => listReceiptScans(input.groupId)),
   get: receiptProcedure.input(job).query(({ input }) => getReceiptScan(input)),
+  translation: receiptProcedure
+    .input(
+      group.extend({
+        source: translationSource,
+        targetLocale: z.enum(locales).optional(),
+      }),
+    )
+    .query(({ input }) => getReceiptTranslation(input)),
   translate: receiptProcedure
     .input(
       group.extend({
@@ -59,44 +67,7 @@ export const receiptsRouter = createTRPCRouter({
           .max(MAX_RECEIPT_ITEMS),
       }),
     )
-    .mutation(async ({ input: { groupId, source, targetLocale, names } }) => {
-      let ocrText: string | null
-      if (source.type === 'scan') {
-        const scan = await getReceiptScan({ groupId, id: source.id })
-        if (scan.status !== 'READY' && scan.status !== 'FAILED') {
-          throw new TRPCError({ code: 'CONFLICT' })
-        }
-        ocrText = scan.ocrText
-      } else {
-        const expense = await prisma.expense.findFirst({
-          where: {
-            id: source.id,
-            groupId,
-            group: { deleteAt: null },
-            receipt: { isNot: null },
-          },
-          select: {
-            documents: {
-              where: { ocrText: { not: null } },
-              orderBy: { id: 'asc' },
-              take: 1,
-              select: { ocrText: true },
-            },
-          },
-        })
-        if (!expense) throw new TRPCError({ code: 'NOT_FOUND' })
-        ocrText = expense.documents[0]?.ocrText ?? null
-      }
-      if (translatingReceipt) throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
-      translatingReceipt = true
-      try {
-        if (!(await reserveUsage('translations', groupId)))
-          throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
-        return await translateReceiptNames(names, targetLocale, ocrText)
-      } finally {
-        translatingReceipt = false
-      }
-    }),
+    .mutation(({ input }) => enqueueReceiptTranslation(input)),
   saveDraft: receiptProcedure
     .input(
       job.extend({

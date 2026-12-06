@@ -366,13 +366,10 @@ formatted items and highlights any difference from the printed grand total.
 Unclear prices can be filled in manually. Failed scans can also be retried.
 
 Use **Translate items** and choose a target language in the receipt review or
-on a saved expense with receipt items. The formatter detects the source language
-from the names and the stored OCR text when available. Translations are shown
-alongside the original names and do not change the saved receipt or its split.
-To use a separate model, run `ollama pull qwen3:4b` on the Ollama server and set
-`OLLAMA_RECEIPT_TRANSLATION_MODEL=qwen3:4b` in Spliit's `.env`. Requests to the
-dedicated translation model disable thinking. If the setting is empty,
-translations use `OLLAMA_RECEIPT_MODEL` and its thinking setting.
+on a saved expense with receipt items. The translation runs in the background
+and its status is available when you reopen the receipt. Spliit stores results
+by language and shows them alongside the original names. Both automatic and
+on-demand translations use `OLLAMA_RECEIPT_MODEL` and its thinking setting.
 When uploading a receipt, select **Automatically translate items after scanning**
 and choose a target language. The scan worker uses `OLLAMA_RECEIPT_MODEL` for
 this translation and shows it when you review the receipt.

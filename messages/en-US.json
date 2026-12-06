@@ -400,6 +400,7 @@
       "automatic": "Automatically translate items after scanning",
       "language": "Target language",
       "translate": "Translate items",
+      "queued": "Translation queued",
       "loading": "Translating…",
       "complete": "Item translations ready.",
       "noChanges": "The model returned no translations that differ from the original names.",

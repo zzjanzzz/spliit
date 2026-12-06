@@ -19,7 +19,8 @@ import {
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
-import { consumeReceiptScan } from '@/lib/receipt-queue'
+import { lockReceiptScanForExpense } from '@/lib/receipt-queue'
+import { moveReceiptTranslations } from '@/lib/receipt-translation-queue'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
 
@@ -95,7 +96,7 @@ export async function createExpense(
   return prisma.$transaction(async (tx) => {
     await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId
-      ? await consumeReceiptScan(tx, {
+      ? await lockReceiptScanForExpense(tx, {
           groupId,
           id: receiptScanId,
           draftId: receiptDraftId,
@@ -166,7 +167,20 @@ export async function createExpense(
         notes: expenseFormValues.notes,
       },
     })
-    if (receiptItems) await saveExpenseReceipt(tx, expense.id, receiptItems)
+    if (receiptItems) {
+      await saveExpenseReceipt(tx, expense.id, receiptItems)
+      if (scan && receiptScanId) {
+        await moveReceiptTranslations(tx, {
+          groupId,
+          scanId: receiptScanId,
+          expenseId: expense.id,
+          targetLocale: scan.translationLocale,
+          automatic: scan.translations,
+        })
+      }
+    }
+    if (receiptScanId)
+      await tx.receiptScan.delete({ where: { id: receiptScanId, groupId } })
     return expense
   })
 }

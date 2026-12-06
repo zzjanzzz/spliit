@@ -23,6 +23,7 @@ model Group {
   expenses     Expense[]
   activities   Activity[]
   receiptScans ReceiptScan[]
+  receiptTranslationJobs ReceiptTranslationJob[]
   uploads DocumentUpload[]
   createdAt    DateTime      @default(now())
   deleteAt     DateTime?
@@ -78,6 +79,7 @@ model ReceiptScan {
   translationLocale   String?
   preserveImageDetail Boolean           @default(false)
   diagnostics         Json?
+  translationJobs     ReceiptTranslationJob[]
 
   @@index([groupId, createdAt])
   @@index([status, queuedAt])
@@ -131,6 +133,28 @@ model ExpenseReceipt {
   expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
   items     Json
   version   String
+  translationJobs ReceiptTranslationJob[]
+}
+
+model ReceiptTranslationJob {
+  id           String            @id
+  groupId      String
+  group        Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  scanId       String?
+  scan         ReceiptScan?      @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  expenseId    String?
+  expense      ExpenseReceipt?   @relation(fields: [expenseId], references: [expenseId], onDelete: Cascade)
+  targetLocale String
+  status       ReceiptScanStatus @default(QUEUED)
+  queuedAt     DateTime          @default(now())
+  leaseUntil   DateTime?         @db.Timestamptz(3)
+  names        Json
+  result       Json?
+
+  @@unique([scanId, targetLocale])
+  @@unique([expenseId, targetLocale])
+  @@index([status, queuedAt])
+  @@index([groupId, status])
 }
 
 model ExpenseDocument {

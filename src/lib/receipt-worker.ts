@@ -14,39 +14,37 @@ import {
   type TrackReceiptStage,
 } from '@/lib/receipt-scan-progress'
 import { translateReceiptNames } from '@/lib/receipt-translation'
+import {
+  claimReceiptTranslation,
+  finishReceiptTranslation,
+} from '@/lib/receipt-translation-queue'
 import { reserveUsage } from '@/lib/security-usage'
 
 const runtime = globalThis as typeof globalThis & {
   receiptWorkerStarted?: boolean
 }
 
-async function translateScannedItems(
+async function translateReceiptItems(
   groupId: string,
   names: string[],
   language: string,
   ocrText: string | null,
-  trackStage: TrackReceiptStage,
 ) {
   const uniqueNames = [
     ...new Set(names.map((name) => name.trim()).filter(Boolean)),
   ]
-  if (!uniqueNames.length) return
-  return trackStage('translation', env.OLLAMA_RECEIPT_MODEL, async () => {
-    if (!(await reserveUsage('translations', groupId)))
-      throw new ReceiptProcessingError('translationLimit')
-    const translations = await translateReceiptNames(
-      uniqueNames,
-      language,
-      ocrText,
-      {
-        useReceiptModel: true,
-      },
-    )
-    return translations.map((item, index) => ({
-      name: uniqueNames[index],
-      ...item,
-    }))
-  })
+  if (!uniqueNames.length) return []
+  if (!(await reserveUsage('translations', groupId)))
+    throw new ReceiptProcessingError('translationLimit')
+  const translations = await translateReceiptNames(
+    uniqueNames,
+    language,
+    ocrText,
+  )
+  return translations.map((item, index) => ({
+    name: uniqueNames[index],
+    ...item,
+  }))
 }
 
 export async function startReceiptWorker() {
@@ -102,14 +100,16 @@ export async function startReceiptWorker() {
           },
           { trackStage, preserveImageDetail: job.preserveImageDetail },
         ).catch(() => null)
+        const { translationLocale } = job
         const translations =
-          receipt && job.translationLocale
-            ? await translateScannedItems(
-                job.groupId,
-                receipt.items.map(({ name }) => name),
-                job.translationLocale,
-                ocrText,
-                trackStage,
+          receipt && translationLocale
+            ? await trackStage('translation', env.OLLAMA_RECEIPT_MODEL, () =>
+                translateReceiptItems(
+                  job.groupId,
+                  receipt.items.map(({ name }) => name),
+                  translationLocale,
+                  ocrText,
+                ),
               ).catch(() => undefined)
             : undefined
         await finishReceiptScan(
@@ -119,6 +119,18 @@ export async function startReceiptWorker() {
           diagnostics,
         )
         delay = 0
+      } else {
+        const translation = await claimReceiptTranslation()
+        if (translation) {
+          const items = await translateReceiptItems(
+            translation.groupId,
+            translation.names,
+            translation.targetLocale,
+            translation.ocrText,
+          ).catch(() => null)
+          await finishReceiptTranslation(translation, items)
+          delay = 0
+        }
       }
     } catch (error) {
       if (!databaseUnavailable) {
