@@ -1,5 +1,6 @@
 import { env } from '@/lib/env'
 import { modelTimings, ollamaResponseSchema, requestOllama } from '@/lib/ollama'
+import { ReceiptProcessingError } from '@/lib/receipt-scan-progress'
 import { MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import { z } from 'zod'
 
@@ -85,7 +86,7 @@ export async function translateReceiptNames(
       ),
     )
     if (response.done_reason === 'length')
-      throw new Error('Receipt translation reached its token limit.')
+      throw new ReceiptProcessingError('tokenLimit')
     const { items } = translationSchema.parse(
       JSON.parse(response.message.content),
     )
@@ -124,6 +125,7 @@ export async function translateReceiptNames(
       reason: error instanceof Error ? error.name : 'Unknown',
       elapsedMs: Math.round(performance.now() - started),
     })
+    if (useReceiptModel) throw error
     throw new Error('Receipt translation failed.')
   }
 }

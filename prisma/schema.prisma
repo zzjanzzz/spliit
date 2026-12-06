@@ -63,19 +63,21 @@ enum ReceiptScanStatus {
 }
 
 model ReceiptScan {
-  id                String            @id
-  groupId           String
-  group             Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  width             Int
-  height            Int
-  status            ReceiptScanStatus @default(QUEUED)
-  createdAt         DateTime          @default(now())
-  queuedAt          DateTime          @default(now())
-  leaseUntil        DateTime?         @db.Timestamptz(3)
-  result            Json?
-  draft             Json?
-  ocrText           String?
-  translationLocale String?
+  id                  String            @id
+  groupId             String
+  group               Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  width               Int
+  height              Int
+  status              ReceiptScanStatus @default(QUEUED)
+  createdAt           DateTime          @default(now())
+  queuedAt            DateTime          @default(now())
+  leaseUntil          DateTime?         @db.Timestamptz(3)
+  result              Json?
+  draft               Json?
+  ocrText             String?
+  translationLocale   String?
+  preserveImageDetail Boolean           @default(false)
+  diagnostics         Json?
 
   @@index([groupId, createdAt])
   @@index([status, queuedAt])

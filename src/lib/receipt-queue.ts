@@ -10,6 +10,7 @@ import { documentUploadPath } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
 import type { SavedReceiptItems } from '@/lib/receipt-items'
 import type { Receipt } from '@/lib/receipt-scan'
+import type { ReceiptScanDiagnostics } from '@/lib/receipt-scan-progress'
 import type { ReceiptTranslationItem } from '@/lib/receipt-translation'
 import { TRPCError } from '@trpc/server'
 
@@ -34,10 +35,12 @@ type JobDetails = JobSummary & {
   draft: ReceiptDraft | null
   ocrText: string | null
   translationLocale: Locale | null
+  preserveImageDetail: boolean
 }
 type ClaimedScan = JobKey & {
   leaseUntil: Date
   translationLocale: Locale | null
+  preserveImageDetail: boolean
 }
 
 const MAX_SCANS_PER_GROUP = 20
@@ -116,10 +119,33 @@ export function listReceiptScans(groupId: string) {
   `
 }
 
+export function listAdminReceiptScans() {
+  return prisma.$queryRaw<
+    {
+      id: string
+      groupName: string
+      status: ReceiptStatus
+      queuedAt: Date
+      diagnostics: ReceiptScanDiagnostics | null
+      translationRequested: boolean
+    }[]
+  >`
+    SELECT s.id, g.name AS "groupName", s.status::text AS status, s."queuedAt",
+           s.diagnostics, s."translationLocale" IS NOT NULL AS "translationRequested"
+    FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
+    WHERE g."deleteAt" IS NULL
+    ORDER BY CASE s.status WHEN 'RUNNING' THEN 0 WHEN 'QUEUED' THEN 1 ELSE 2 END,
+             CASE WHEN s.status = 'QUEUED' THEN s."queuedAt" END,
+             s."queuedAt" DESC, s.id
+    LIMIT 50
+  `
+}
+
 export async function getReceiptScan({ groupId, id }: JobKey) {
   const [job] = await prisma.$queryRaw<JobDetails[]>`
     SELECT s.id, s.width, s.height, s.status::text AS status,
-           s."createdAt", s.result->>'title' AS title, s.result, s.draft, s."ocrText", s."translationLocale"
+           s."createdAt", s.result->>'title' AS title, s.result, s.draft, s."ocrText",
+           s."translationLocale", s."preserveImageDetail"
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
     WHERE s."groupId" = ${groupId} AND s.id = ${id} AND g."deleteAt" IS NULL
   `
@@ -142,14 +168,21 @@ export async function saveReceiptDraft({
   return draft.id
 }
 
-export function retryReceiptScan({ groupId, id }: JobKey) {
+export function retryReceiptScan({
+  groupId,
+  id,
+  preserveImageDetail = false,
+}: JobKey & {
+  preserveImageDetail?: boolean
+}) {
   return prisma.$transaction(async (tx) => {
     await lockQueue(tx)
     await checkActiveGroup(tx, groupId)
     await checkQueueCapacity(tx)
     const updated = await tx.$executeRaw`
       UPDATE "ReceiptScan" SET status = 'QUEUED', "queuedAt" = CURRENT_TIMESTAMP,
-        "leaseUntil" = NULL
+        "leaseUntil" = NULL, diagnostics = NULL,
+        "preserveImageDetail" = ${preserveImageDetail}
       WHERE "groupId" = ${groupId} AND id = ${id} AND status IN ('READY', 'FAILED')
     `
     if (!updated) throw new TRPCError({ code: 'CONFLICT' })
@@ -199,7 +232,7 @@ export async function claimReceiptScan() {
     await lockQueue(tx)
     const [job] = await tx.$queryRaw<ClaimedScan[]>`
       UPDATE "ReceiptScan" job
-      SET status = 'RUNNING',
+      SET status = 'RUNNING', diagnostics = NULL,
           "leaseUntil" = CURRENT_TIMESTAMP + make_interval(secs =>
             ${env.OLLAMA_RECEIPT_TIMEOUT_SECONDS}::double precision
             * CASE WHEN job."translationLocale" IS NULL THEN 1 ELSE 2 END + 60
@@ -217,16 +250,28 @@ export async function claimReceiptScan() {
         LIMIT 1
         FOR UPDATE OF s SKIP LOCKED
       )
-      RETURNING job.id, job."groupId", job."leaseUntil", job."translationLocale"
+      RETURNING job.id, job."groupId", job."leaseUntil", job."translationLocale", job."preserveImageDetail"
     `
     return job ?? null
   })
+}
+
+export function updateReceiptScanDiagnostics(
+  job: ClaimedScan,
+  diagnostics: ReceiptScanDiagnostics,
+) {
+  return prisma.$executeRaw`
+    UPDATE "ReceiptScan" SET diagnostics = ${JSON.stringify(diagnostics)}::jsonb
+    WHERE id = ${job.id} AND "groupId" = ${job.groupId} AND status = 'RUNNING'
+      AND "leaseUntil" = ${job.leaseUntil}
+  `
 }
 
 export async function finishReceiptScan(
   job: ClaimedScan,
   receipt: ScanResult | null,
   ocrText: string | null,
+  diagnostics: ReceiptScanDiagnostics,
 ) {
   // A worker that resumes after its lease expired must not overwrite a newer
   // worker's result. Keep the last successful extraction on a failed rescan.
@@ -236,6 +281,7 @@ export async function finishReceiptScan(
     SET status = ${receipt ? 'READY' : 'FAILED'}::"ReceiptScanStatus",
         "leaseUntil" = NULL, result = COALESCE(${result}::jsonb, result),
         "ocrText" = COALESCE(${ocrText}, "ocrText"),
+        diagnostics = ${JSON.stringify(diagnostics)}::jsonb,
         draft = CASE WHEN ${receipt !== null} THEN NULL ELSE draft END
     WHERE id = ${job.id} AND "groupId" = ${job.groupId} AND status = 'RUNNING'
       AND "leaseUntil" = ${job.leaseUntil}

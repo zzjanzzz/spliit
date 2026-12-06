@@ -140,11 +140,13 @@ export const receiptsRouter = createTRPCRouter({
         throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
       await enqueueReceiptScan(input)
     }),
-  retry: receiptProcedure.input(job).mutation(async ({ input }) => {
-    if (!(await reserveUsage('scans', input.groupId)))
-      throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
-    return retryReceiptScan(input)
-  }),
+  retry: receiptProcedure
+    .input(job.extend({ preserveImageDetail: z.boolean().optional() }))
+    .mutation(async ({ input }) => {
+      if (!(await reserveUsage('scans', input.groupId)))
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
+      return retryReceiptScan(input)
+    }),
   discard: receiptProcedure
     .input(job)
     .mutation(({ input }) => discardReceiptScan(input)),

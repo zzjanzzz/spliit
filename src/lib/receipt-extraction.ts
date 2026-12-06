@@ -4,43 +4,88 @@ import { readDocumentImage } from '@/lib/expense-document-storage'
 import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { scanReceipt, type Receipt } from '@/lib/receipt-scan'
+import {
+  ReceiptProcessingError,
+  runUntracked,
+  type TrackReceiptStage,
+} from '@/lib/receipt-scan-progress'
 
 export async function extractExpenseInformationFromImage(
   groupId: string,
   imageUrl: string,
   onOcrText?: (text: string) => void,
+  {
+    trackStage = runUntracked,
+    preserveImageDetail = false,
+  }: {
+    trackStage?: TrackReceiptStage
+    preserveImageDetail?: boolean
+  } = {},
 ): Promise<Receipt> {
-  const { enableReceiptExtract } = await getRuntimeFeatureFlags()
-  if (
-    !enableReceiptExtract ||
-    !env.OLLAMA_BASE_URL ||
-    !env.OLLAMA_RECEIPT_OCR_MODEL ||
-    !env.OLLAMA_RECEIPT_MODEL
-  ) {
-    throw new Error('Receipt extraction is not configured.')
-  }
-
-  const document = typeof imageUrl === 'string' && parseDocumentUrl(imageUrl)
-  if (!document || document.groupId !== groupId) {
-    throw new Error('Invalid receipt image.')
-  }
+  const { image, categories, apiBase, model, ocrModel } = await trackStage(
+    'preparation',
+    undefined,
+    async () => {
+      const { enableReceiptExtract } = await getRuntimeFeatureFlags()
+      const {
+        OLLAMA_BASE_URL,
+        OLLAMA_RECEIPT_MODEL,
+        OLLAMA_RECEIPT_OCR_MODEL,
+      } = env
+      if (
+        !enableReceiptExtract ||
+        !OLLAMA_BASE_URL ||
+        !OLLAMA_RECEIPT_MODEL ||
+        !OLLAMA_RECEIPT_OCR_MODEL
+      )
+        throw new ReceiptProcessingError(
+          'configuration',
+          'Receipt extraction is not configured.',
+        )
+      const document =
+        typeof imageUrl === 'string' && parseDocumentUrl(imageUrl)
+      if (!document || document.groupId !== groupId)
+        throw new ReceiptProcessingError(
+          'imageUnavailable',
+          'Invalid receipt image.',
+        )
+      const group = await getGroup(groupId)
+      if (!group || group.deleteAt)
+        throw new ReceiptProcessingError(
+          'imageUnavailable',
+          'Invalid receipt image.',
+        )
+      const [image, categories] = await Promise.all([
+        readDocumentImage(document.groupId, document.id).catch(() => {
+          throw new ReceiptProcessingError(
+            'imageUnavailable',
+            'Receipt scan failed.',
+          )
+        }),
+        getCategories(),
+      ])
+      return {
+        image,
+        categories,
+        apiBase: `${OLLAMA_BASE_URL.replace(/\/+$/, '')}/api`,
+        model: OLLAMA_RECEIPT_MODEL,
+        ocrModel: OLLAMA_RECEIPT_OCR_MODEL,
+      }
+    },
+  )
 
   try {
-    const group = await getGroup(groupId)
-    if (!group || group.deleteAt) throw new Error('Invalid receipt image.')
-    const [image, categories] = await Promise.all([
-      readDocumentImage(document.groupId, document.id),
-      getCategories(),
-    ])
     const { receipt, metrics } = await scanReceipt(image, categories, {
-      apiBase: `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api`,
-      model: env.OLLAMA_RECEIPT_MODEL,
+      apiBase,
+      model,
       apiKey: env.OLLAMA_API_KEY,
       timeoutSeconds: env.OLLAMA_RECEIPT_TIMEOUT_SECONDS,
       disableThinking: env.OLLAMA_RECEIPT_DISABLE_THINKING,
-      ocrModel: env.OLLAMA_RECEIPT_OCR_MODEL,
+      ocrModel,
       maxImageSide: env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE,
+      preserveImageDetail,
       onOcrText,
+      trackStage,
     })
     console.info('Receipt scan completed', metrics)
     return receipt

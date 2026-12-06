@@ -37,6 +37,13 @@ export type OllamaConnection = {
   signal: AbortSignal
 }
 
+export class OllamaHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Ollama request failed (${status}).`)
+    this.name = 'OllamaHttpError'
+  }
+}
+
 // Use fetch and its dispatcher from the same Undici version. Each receipt's
 // AbortSignal enforces the deadline, including Ollama's time to send headers.
 const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
@@ -56,7 +63,7 @@ export async function requestOllama(ollama: OllamaConnection, payload: object) {
   })
   if (!response.ok) {
     void response.body?.cancel().catch(() => undefined)
-    throw new Error(`Ollama request failed (${response.status}).`)
+    throw new OllamaHttpError(response.status)
   }
 
   const body = await readLimitedBody(response, 256 * 1024)

@@ -413,6 +413,8 @@ same local storage and group cleanup rules as other attachments.
 
 Apply the Prisma migrations when upgrading an existing deployment. The queue
 runs inside the long-lived Spliit Node process alongside PostgreSQL.
+The admin dashboard shows the latest scan jobs with timings and errors for
+preparation, OCR, receipt formatting, and translation.
 
 #### Measure receipt accuracy and scan time
 
@@ -422,9 +424,12 @@ token counts, prompt processing time, and generation time. The `ocrTiming`
 field contains those figures for Ollama OCR. Receipts and extracted text are
 excluded from these timing logs.
 
-Optionally set `OLLAMA_RECEIPT_IMAGE_MAX_EDGE=1920` and restart Spliit to test
-smaller images for Ollama OCR. The stored receipt keeps its upload resolution
-(up to 2560 px). Fine print on long receipts can need all available pixels.
+Spliit uses a 2.5-megapixel target for the OCR copy. Automatic resizing keeps
+at least 1,000 pixels on the shorter edge whenever the upload provides them.
+For fine print, select **Keep more image detail on rescan** in the receipt
+review. This bypasses the pixel target. The optional
+`OLLAMA_RECEIPT_IMAGE_MAX_EDGE` setting still caps the long edge for every scan.
+The stored receipt is available at its upload resolution (up to 2560 px).
 
 To compare formatters using the same OCR model and image resolution, create a local JSON
 corpus with image paths relative to the manifest and manually verified prices:

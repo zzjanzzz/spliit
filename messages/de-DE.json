@@ -67,7 +67,39 @@
     "pagination": "Gruppenseiten",
     "previous": "Zurück",
     "next": "Weiter",
-    "link": "Admin"
+    "link": "Admin",
+    "ReceiptQueue": {
+      "title": "Beleg-Warteschlange",
+      "refresh": "Aktualisieren",
+      "empty": "Keine Belege in der Warteschlange.",
+      "error": "Die Beleg-Warteschlange konnte nicht geladen werden.",
+      "noDiagnostics": "Für diesen Scan sind keine Diagnosedaten verfügbar.",
+      "stage": {
+        "preparation": "Vorbereitung",
+        "ocr": "OCR",
+        "formatting": "Belegauswertung",
+        "translation": "Übersetzung"
+      },
+      "progress": {
+        "waiting": "Ausstehend",
+        "running": "Läuft",
+        "done": "Abgeschlossen",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Ausgelassen"
+      },
+      "failure": {
+        "configuration": "Die Ollama-Konfiguration ist unvollständig.",
+        "imageUnavailable": "Das Belegbild konnte nicht gelesen werden.",
+        "tokenLimit": "Das Modell hat das Kontext- oder Ausgabelimit erreicht.",
+        "emptyOcr": "Das OCR-Modell hat keinen Text erkannt.",
+        "transcriptTooLong": "Der OCR-Text überschreitet das Limit von Spliit.",
+        "invalidResponse": "Ollama hat eine ungültige Antwort geliefert.",
+        "timeout": "Die Anfrage hat das Zeitlimit erreicht.",
+        "ollamaHttp": "Ollama meldet HTTP {status}.",
+        "translationLimit": "Das Übersetzungslimit wurde erreicht.",
+        "unexpected": "Unerwarteter Fehler. Details stehen im Serverlog."
+      }
+    }
   },
   "Groups": {
     "myGroups": "Meine Gruppen",
@@ -429,6 +461,7 @@
     },
     "Items": {
       "retryScan": "Beleg erneut scannen",
+      "preserveImageDetail": "Beim erneuten Scan mehr Bilddetails behalten",
       "rescanEdits": "Ein neuer Scan ersetzt die Änderungen und Zuordnungen.",
       "replaceAndScan": "Durch neuen Scan ersetzen",
       "keepEdits": "Änderungen behalten",

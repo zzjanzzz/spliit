@@ -74,7 +74,39 @@
     "pagination": "Group pages",
     "previous": "Previous",
     "next": "Next",
-    "link": "Admin"
+    "link": "Admin",
+    "ReceiptQueue": {
+      "title": "Receipt queue",
+      "refresh": "Refresh",
+      "empty": "No receipts in the queue.",
+      "error": "Could not load the receipt queue.",
+      "noDiagnostics": "No diagnostics are available for this scan.",
+      "stage": {
+        "preparation": "Preparation",
+        "ocr": "OCR",
+        "formatting": "Receipt formatting",
+        "translation": "Translation"
+      },
+      "progress": {
+        "waiting": "Waiting",
+        "running": "Running",
+        "done": "Complete",
+        "failed": "Failed",
+        "skipped": "Skipped"
+      },
+      "failure": {
+        "configuration": "The Ollama configuration is incomplete.",
+        "imageUnavailable": "The receipt image could not be read.",
+        "tokenLimit": "The model reached its context or output limit.",
+        "emptyOcr": "The OCR model found no text.",
+        "transcriptTooLong": "The OCR text exceeds Spliit's limit.",
+        "invalidResponse": "Ollama returned an invalid response.",
+        "timeout": "The request reached its time limit.",
+        "ollamaHttp": "Ollama returned HTTP {status}.",
+        "translationLimit": "The translation limit was reached.",
+        "unexpected": "Unexpected error. See the server log for details."
+      }
+    }
   },
   "Groups": {
     "myGroups": "My groups",
@@ -431,6 +463,7 @@
       "continue": "Continue"
     },
     "Items": {
+      "preserveImageDetail": "Keep more image detail on rescan",
       "rescanEdits": "A new scan replaces any edits and participant assignments.",
       "replaceAndScan": "Replace with new scan",
       "keepEdits": "Keep edits",

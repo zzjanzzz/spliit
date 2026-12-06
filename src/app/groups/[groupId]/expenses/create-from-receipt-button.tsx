@@ -577,6 +577,9 @@ function ReceiptDialogContent({
   })
   const [showUnassigned, setShowUnassigned] = useState(false)
   const [confirmRescan, setConfirmRescan] = useState(false)
+  const [preserveImageDetail, setPreserveImageDetail] = useState(
+    job?.preserveImageDetail ?? false,
+  )
   const retry = trpc.groups.receipts.retry.useMutation({
     onSuccess: () => {
       if (job)
@@ -598,7 +601,7 @@ function ReceiptDialogContent({
   const saveSaved = trpc.groups.expenses.updateReceipt.useMutation()
   const pending = retry.isPending || saveDraft.isPending || saveSaved.isPending
   const scan = () => {
-    if (job) retry.mutate({ id: job.id, groupId })
+    if (job) retry.mutate({ id: job.id, groupId, preserveImageDetail })
   }
 
   if (!group || !currency) return null
@@ -798,6 +801,19 @@ function ReceiptDialogContent({
             <p role="status" className="text-sm text-muted-foreground">
               {t('Queue.adding')}
             </p>
+          )}
+          {job && !pending && (
+            <label className="flex w-fit items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary"
+                checked={preserveImageDetail}
+                onChange={(event) =>
+                  setPreserveImageDetail(event.currentTarget.checked)
+                }
+              />
+              {t('Items.preserveImageDetail')}
+            </label>
           )}
           {!pending && confirmRescan && (
             <div

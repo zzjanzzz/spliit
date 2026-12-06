@@ -6,6 +6,12 @@ import {
   requestOllama,
   type OllamaConnection,
 } from '@/lib/ollama'
+import {
+  ReceiptProcessingError,
+  receiptScanFailure,
+  runUntracked,
+  type TrackReceiptStage,
+} from '@/lib/receipt-scan-progress'
 import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
 import sharp from 'sharp'
 import { z } from 'zod'
@@ -47,6 +53,8 @@ export type Receipt = z.output<typeof receiptMetadataSchema> & {
   items: { name: string; amount: number | null }[]
 }
 const MAX_OCR_TEXT_LENGTH = 8_000
+const OCR_PIXEL_BUDGET = 2_500_000
+const OCR_MIN_SHORT_EDGE = 1_000
 
 const ocrResponseSchema = z.object({
   response: z.string(),
@@ -56,6 +64,7 @@ const ocrResponseSchema = z.object({
 function scanFailureDetails(error: unknown) {
   return {
     reason: error instanceof Error ? error.name : 'Unknown',
+    ...receiptScanFailure(error),
     ...(error instanceof z.ZodError && {
       // Validation messages and inputs may contain private receipt text.
       issues: error.issues.slice(0, 8).map(({ path, code }) => ({
@@ -74,7 +83,9 @@ type ScanOptions = {
   disableThinking?: boolean
   ocrModel: string
   maxImageSide?: number
+  preserveImageDetail?: boolean
   onOcrText?: (text: string) => void
+  trackStage?: TrackReceiptStage
 }
 
 type OllamaTiming = { ollamaMs: number } & Partial<
@@ -110,10 +121,11 @@ async function transcribeReceipt(
   const metrics = ollamaMetricsSchema.safeParse(data)
   if (metrics.success) Object.assign(timing, modelTimings(metrics.data))
   if (result.done_reason === 'length')
-    throw new Error('Ollama OCR reached its token limit.')
+    throw new ReceiptProcessingError('tokenLimit')
   const transcript = result.response
-  if (!transcript.trim() || transcript.length > MAX_OCR_TEXT_LENGTH)
-    throw new Error('Ollama OCR returned an unusable transcription.')
+  if (!transcript.trim()) throw new ReceiptProcessingError('emptyOcr')
+  if (transcript.length > MAX_OCR_TEXT_LENGTH)
+    throw new ReceiptProcessingError('transcriptTooLong')
   return transcript
 }
 
@@ -248,16 +260,38 @@ Choose a category ID from: ${categories.map(({ id, name }) => `${id}:${name}`).j
       ),
     )
     Object.assign(timing, modelTimings(data))
-    const result = formattedReceiptSchema.parse(
-      JSON.parse(data.message.content),
-    )
-    if (data.done_reason === 'length') {
-      throw new Error('Ollama receipt formatter reached its token limit.')
-    }
-    return result
+    if (data.done_reason === 'length')
+      throw new ReceiptProcessingError('tokenLimit')
+    return formattedReceiptSchema.parse(JSON.parse(data.message.content))
   } finally {
     timing.ollamaMs = Math.round(performance.now() - started)
   }
+}
+
+async function prepareOcrImage(
+  image: Buffer,
+  { maxImageSide, preserveImageDetail }: ScanOptions,
+) {
+  const source = sharp(image)
+  const { width, height } = await source.metadata()
+  const longEdge = Math.max(width, height)
+  const shortEdge = Math.min(width, height)
+  // Keep the readable width of narrow receipts even if they exceed the pixel budget.
+  const scale = preserveImageDetail
+    ? 1
+    : Math.min(
+        1,
+        Math.max(
+          Math.sqrt(OCR_PIXEL_BUDGET / (width * height)),
+          OCR_MIN_SHORT_EDGE / shortEdge,
+        ),
+      )
+  const edge = Math.min(maxImageSide ?? longEdge, Math.ceil(longEdge * scale))
+  if (edge >= longEdge) return image
+  return source
+    .resize(edge, edge, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
+    .toBuffer()
 }
 
 export async function scanReceipt(
@@ -266,20 +300,8 @@ export async function scanReceipt(
   options: ScanOptions,
 ) {
   const started = performance.now()
+  const trackStage = options.trackStage ?? runUntracked
   let ocrImage = image
-  if (options.maxImageSide) {
-    const source = sharp(image)
-    const { width, height } = await source.metadata()
-    if (Math.max(width ?? 0, height ?? 0) > options.maxImageSide) {
-      ocrImage = await source
-        .resize(options.maxImageSide, options.maxImageSide, {
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality: 90 })
-        .toBuffer()
-    }
-  }
 
   const timeoutMs = options.timeoutSeconds * 1000
   const ollama = {
@@ -293,13 +315,14 @@ export async function scanReceipt(
     model: options.model,
     ocrModel: options.ocrModel,
     mode: 'model-ocr+text',
-    imageBytes: ocrImage.length,
   }
   const ocrStarted = performance.now()
   let ocrMs: number | undefined
   let ocrCharacters = 0
   const metrics = () => ({
     ...scan,
+    imageBytes: ocrImage.length,
+    resizedForOcr: ocrImage !== image,
     ocrMs: ocrMs ?? Math.round(performance.now() - ocrStarted),
     ocrCharacters,
     ocrTiming,
@@ -308,24 +331,25 @@ export async function scanReceipt(
   })
 
   try {
-    const transcript = await transcribeReceipt(
-      ollama,
-      options.ocrModel,
-      ocrImage,
-      timeoutMs,
-      ocrTiming,
-    )
+    const transcript = await trackStage('ocr', options.ocrModel, async () => {
+      ocrImage = await prepareOcrImage(image, options).catch(() => {
+        throw new ReceiptProcessingError('imageUnavailable')
+      })
+      return transcribeReceipt(
+        ollama,
+        options.ocrModel,
+        ocrImage,
+        timeoutMs,
+        ocrTiming,
+      )
+    })
     ocrMs = Math.round(performance.now() - ocrStarted)
     ocrCharacters = transcript.length
     // PostgreSQL TEXT cannot store NUL characters.
     options.onOcrText?.(transcript.replaceAll('\0', ''))
     const { lines, amounts, unitPrices } = labelReceiptAmounts(transcript)
-    const formatted = await formatReceipt(
-      lines,
-      categories,
-      ollama,
-      options,
-      formatterTiming,
+    const formatted = await trackStage('formatting', options.model, () =>
+      formatReceipt(lines, categories, ollama, options, formatterTiming),
     )
     const printedAmount = (id: number) => amounts.get(id) ?? null
     const total = printedAmount(formatted.totalPriceId)

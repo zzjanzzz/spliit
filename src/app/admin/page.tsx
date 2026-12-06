@@ -4,10 +4,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { hasAdminSession } from '@/lib/admin-session'
 import { effectiveBaseUrl, env } from '@/lib/env'
+import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { getFormatter, getTranslations } from 'next-intl/server'
 import Link from 'next/link'
+import { AdminReceiptQueue } from './receipt-queue'
 
 const pageSize = 25
 
@@ -82,6 +84,7 @@ export default async function AdminPage({
   }
 
   const format = await getFormatter()
+  const { enableReceiptExtract } = await getRuntimeFeatureFlags()
   const currentPage =
     typeof page === 'string' && /^[1-9]\d{0,3}$/.test(page) ? Number(page) : 1
   const groups = await prisma.group.findMany({
@@ -167,6 +170,7 @@ export default async function AdminPage({
           )}
         </nav>
       ) : null}
+      {enableReceiptExtract && <AdminReceiptQueue />}
     </main>
   )
 }

@@ -75,6 +75,7 @@ const formatted = {
 describe('extractExpenseInformationFromImage', () => {
   const mockFetch = jest.mocked(fetch)
   const extract = () => extractExpenseInformationFromImage(GROUP, IMAGE)
+  let testImage: Awaited<ReturnType<typeof readDocumentImage>>
 
   function mockScan(
     ocrText = transcript,
@@ -97,6 +98,14 @@ describe('extractExpenseInformationFromImage', () => {
       )
   }
 
+  beforeAll(async () => {
+    testImage = await sharp({
+      create: { width: 32, height: 64, channels: 3, background: 'white' },
+    })
+      .jpeg()
+      .toBuffer()
+  })
+
   beforeEach(() => {
     mockFetch.mockReset()
     env.OLLAMA_RECEIPT_OCR_MODEL = 'glm-ocr'
@@ -104,7 +113,7 @@ describe('extractExpenseInformationFromImage', () => {
     env.OLLAMA_RECEIPT_IMAGE_MAX_EDGE = undefined
     jest.spyOn(console, 'info').mockImplementation(() => undefined)
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    jest.mocked(readDocumentImage).mockResolvedValue(Buffer.from('image'))
+    jest.mocked(readDocumentImage).mockResolvedValue(testImage)
   })
 
   afterEach(() => jest.restoreAllMocks())
@@ -122,7 +131,7 @@ describe('extractExpenseInformationFromImage', () => {
     expect(JSON.parse(String(ocrRequest?.body))).toMatchObject({
       model: 'glm-ocr',
       prompt: 'Text Recognition:',
-      images: [Buffer.from('image').toString('base64')],
+      images: [testImage.toString('base64')],
     })
     const body = JSON.parse(String(chatRequest?.body)) as {
       messages: { content: string }[]
@@ -193,6 +202,54 @@ describe('extractExpenseInformationFromImage', () => {
     ).resolves.toMatchObject({ width: 128, height: 64 })
     expect(JSON.parse(String(chat?.body))).toHaveProperty('think', false)
   })
+
+  it.each([
+    {
+      width: 1920,
+      height: 1920,
+      preserveImageDetail: false,
+      expected: [1582, 1582],
+    },
+    {
+      width: 1000,
+      height: 2560,
+      preserveImageDetail: false,
+      expected: [1000, 2560],
+    },
+    {
+      width: 1920,
+      height: 1920,
+      preserveImageDetail: true,
+      expected: [1920, 1920],
+    },
+  ])(
+    'prepares an OCR copy of $width × $height with detail mode $preserveImageDetail',
+    async ({ width, height, preserveImageDetail, expected }) => {
+      const original = await sharp({
+        create: { width, height, channels: 3, background: 'white' },
+      })
+        .jpeg()
+        .toBuffer()
+      jest.mocked(readDocumentImage).mockResolvedValue(original)
+      mockScan()
+
+      await expect(
+        extractExpenseInformationFromImage(GROUP, IMAGE, undefined, {
+          preserveImageDetail,
+        }),
+      ).resolves.toEqual(receipt)
+      const { images } = JSON.parse(
+        String(mockFetch.mock.calls[0][1]?.body),
+      ) as { images: string[] }
+      const sentImage = Buffer.from(images[0], 'base64')
+      await expect(sharp(sentImage).metadata()).resolves.toMatchObject({
+        width: expected[0],
+        height: expected[1],
+      })
+      if (expected[0] === width && expected[1] === height)
+        expect(sentImage).toEqual(original)
+    },
+  )
 
   it('keeps an unassigned discount in printed order and preserves signed returns', async () => {
     mockScan(
@@ -312,6 +369,10 @@ describe('extractExpenseInformationFromImage', () => {
     )
     await expect(extract()).rejects.toThrow('Receipt scan failed.')
     expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(console.warn).toHaveBeenCalledWith(
+      'Receipt scan failed',
+      expect.objectContaining({ failure: 'tokenLimit' }),
+    )
   })
 
   it('passes the complete OCR transcription to the worker if formatting fails', async () => {
