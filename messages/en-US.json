@@ -23,6 +23,19 @@
     "builtBy": "Built by <author>Sebastien Castiel</author> and <source>contributors</source>"
   },
   "Expenses": {
+    "Trash": {
+      "title": "Trash",
+      "back": "Back to expenses",
+      "retention": "Deleted expenses can be restored for seven days.",
+      "loading": "Loading trash…",
+      "loadError": "Could not load the trash.",
+      "restoreError": "Could not restore this expense. Its recovery period may have ended.",
+      "empty": "The trash is empty.",
+      "expires": "Can be restored until {date}",
+      "restore": "Restore",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "title": "Expenses",
     "description": "Here are the expenses that you created for your group.",
     "create": "Create expense",
@@ -353,7 +366,7 @@
     "DeletePopup": {
       "label": "Delete",
       "title": "Delete this expense?",
-      "description": "Do you really want to delete this expense? This action is irreversible.",
+      "description": "This expense will move to the trash, where it can be restored for seven days.",
       "yes": "Yes",
       "cancel": "Cancel"
     },
@@ -632,6 +645,33 @@
     "expenseCreated": "Expense <em>{expense}</em> created by <strong>{participant}</strong>.",
     "expenseUpdated": "Expense <em>{expense}</em> updated by <strong>{participant}</strong>.",
     "expenseDeleted": "Expense <em>{expense}</em> deleted by <strong>{participant}</strong>.",
+    "expenseTrashed": "<strong>{participant}</strong> moved expense <em>{expense}</em> to the trash.",
+    "expenseRestored": "<strong>{participant}</strong> restored expense <em>{expense}</em> from the trash.",
+    "changeCount": "Show {count, plural, one {# change} other {# changes}}",
+    "before": "Before",
+    "after": "After",
+    "yes": "Yes",
+    "no": "No",
+    "documentChanges": "{added} added, {removed} removed",
+    "recurrenceAnchor": "{date} (scheduled day of month: {day})",
+    "Fields": {
+      "title": "Title",
+      "notes": "Notes",
+      "date": "Expense date",
+      "amount": "Amount",
+      "originalAmount": "Original amount",
+      "originalCurrency": "Original currency",
+      "exchangeRate": "Exchange rate",
+      "category": "Category",
+      "payer": "Paid by",
+      "splitMode": "Split method",
+      "shares": "Shares",
+      "recurrenceRule": "Recurrence",
+      "recurrenceSchedule": "Next occurrence",
+      "reimbursement": "Reimbursement",
+      "documents": "Attachments",
+      "receiptItems": "Receipt items"
+    },
     "Groups": {
       "today": "Today",
       "yesterday": "Yesterday",

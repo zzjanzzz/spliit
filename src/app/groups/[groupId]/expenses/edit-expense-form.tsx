@@ -90,6 +90,7 @@ export function EditExpenseForm({
             participantId,
           })
           utils.groups.expenses.invalidate()
+          utils.groups.activities.invalidate()
           utils.groups.stats.invalidate()
           router.push(`/groups/${group.id}`)
         }}
@@ -100,6 +101,7 @@ export function EditExpenseForm({
             participantId,
           })
           utils.groups.expenses.invalidate()
+          utils.groups.activities.invalidate()
           utils.groups.stats.invalidate()
           router.push(`/groups/${group.id}`)
         }}

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { ActivityType, type Prisma } from '@/generated/prisma/client'
+import type { Prisma } from '@/generated/prisma/client'
+import {
+  logExpenseChanges,
+  readExpenseChangesSnapshot,
+} from '@/lib/expense-activity'
 import { prisma } from '@/lib/prisma'
-import { randomId } from '@/lib/random'
 import {
   getReceiptAllocation,
   matchesReceiptAllocation,
@@ -18,7 +21,7 @@ export async function getExpenseReceipt(
     { items: SavedReceiptItems; version: string }[]
   >`
     SELECT r.items, r.version FROM "ExpenseReceipt" r JOIN "Expense" e ON e.id = r."expenseId"
-    WHERE e."groupId" = ${groupId} AND e.id = ${expenseId}
+    WHERE e."groupId" = ${groupId} AND e.id = ${expenseId} AND e."trashedAt" IS NULL
   `
   return receipt ?? null
 }
@@ -41,7 +44,7 @@ export async function lockExpenseForReceipt(
   expenseId: string,
 ) {
   const [expense] = await tx.$queryRaw<{ title: string; amount: number }[]>`
-    SELECT title, amount FROM "Expense" WHERE "groupId" = ${groupId} AND id = ${expenseId} FOR UPDATE
+    SELECT title, amount FROM "Expense" WHERE "groupId" = ${groupId} AND id = ${expenseId} AND "trashedAt" IS NULL FOR UPDATE
   `
   if (!expense) throw new TRPCError({ code: 'NOT_FOUND' })
   return expense
@@ -90,6 +93,7 @@ export function updateExpenseReceipt({
       group.participants.map(({ id }) => id),
     )
     if (!allocation) throw new TRPCError({ code: 'BAD_REQUEST' })
+    const before = await readExpenseChangesSnapshot(tx, groupId, expenseId)
     await tx.expensePaidFor.deleteMany({ where: { expenseId } })
     await tx.expense.update({
       where: { id: expenseId, groupId },
@@ -112,15 +116,12 @@ export function updateExpenseReceipt({
       },
     })
     await saveExpenseReceipt(tx, expenseId, items)
-    await tx.activity.create({
-      data: {
-        id: randomId(),
-        groupId,
-        expenseId,
-        participantId,
-        activityType: ActivityType.UPDATE_EXPENSE,
-        data: expense.title,
-      },
+    await logExpenseChanges(tx, {
+      groupId,
+      expenseId,
+      participantId,
+      title: expense.title,
+      before,
     })
   })
 }

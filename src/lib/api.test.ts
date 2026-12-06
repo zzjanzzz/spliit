@@ -9,6 +9,7 @@ import { ExpenseFormValues } from './schemas'
 
 jest.mock('./prisma', () => ({
   prisma: {
+    $queryRaw: jest.fn(),
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
     expense: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
@@ -30,15 +31,18 @@ describe('expense group boundary', () => {
     await expect(getExpense('group-1', 'expense-1')).resolves.toBeNull()
     expect(prisma.expense.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'expense-1', groupId: 'group-1' },
+        where: { id: 'expense-1', groupId: 'group-1', trashedAt: null },
       }),
     )
   })
 
   it('skips deletion and activity when the expense is absent from the group', async () => {
-    jest.mocked(prisma.expense.findUnique).mockResolvedValue(null)
+    jest.mocked(prisma.$queryRaw).mockResolvedValueOnce([])
+    jest
+      .mocked(prisma.$transaction)
+      .mockImplementationOnce((async (callback: (tx: unknown) => unknown) =>
+        callback(prisma)) as never)
     await expect(deleteExpense('group-1', 'expense-1')).resolves.toBe(false)
-    expect(prisma.$transaction).not.toHaveBeenCalled()
     expect(prisma.activity.create).not.toHaveBeenCalled()
   })
 })
@@ -76,6 +80,7 @@ describe('getGroupExpenses', () => {
     }))
     const transaction = {
       $executeRaw: jest.fn().mockResolvedValue(0),
+      $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
       expense: { create: createExpense },
       expenseDocument: { findMany: jest.fn().mockResolvedValue([document]) },
       recurringExpenseLink: { update: jest.fn() },
@@ -162,6 +167,7 @@ describe('createRecurringExpenses', () => {
     }))
     const updateLink = jest.fn()
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
       expense: { create: createExpense },
       recurringExpenseLink: { update: updateLink },
     }
@@ -286,6 +292,16 @@ describe('updateExpense', () => {
     }) as ExpenseFormValues
 
   async function linkUpdate(values: ExpenseFormValues) {
+    jest
+      .mocked(prisma.$transaction)
+      .mockImplementationOnce((async (callback: (tx: unknown) => unknown) =>
+        callback(prisma)) as never)
+    jest
+      .mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([existingExpense])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ snapshot: { title: existingExpense.title } }])
+      .mockResolvedValueOnce([{ snapshot: { title: values.title } }])
     jest.mocked(prisma.group.findUnique).mockResolvedValue({
       id: 'group-1',
       participants: [{ id: 'participant-1' }],
@@ -293,6 +309,9 @@ describe('updateExpense', () => {
     jest
       .mocked(prisma.expense.findUnique)
       .mockResolvedValue(existingExpense as never)
+    jest
+      .mocked(prisma.expense.update)
+      .mockResolvedValue({ ...existingExpense, title: values.title } as never)
     await updateExpense('group-1', 'expense-1', values)
     return jest.mocked(prisma.expense.update).mock.calls[0][0].data
       .recurringExpenseLink
@@ -318,6 +337,11 @@ describe('updateExpense', () => {
     const link = await linkUpdate(formValues({ title: 'New rent' }))
 
     expect(link).toEqual({ delete: false })
+    expect(prisma.activity.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        changes: [{ field: 'title', before: 'Rent', after: 'New rent' }],
+      }),
+    })
   })
 
   it('only deletes the link when the rule is switched to NONE', async () => {

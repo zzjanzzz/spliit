@@ -8,6 +8,7 @@ import {
 import { env } from '@/lib/env'
 import { deleteDocumentImage } from '@/lib/expense-document-storage'
 import { isDocumentFileId, isDocumentGroupId } from '@/lib/expense-document-url'
+import { purgeExpiredExpenses } from '@/lib/expense-trash'
 import { prisma } from '@/lib/prisma'
 
 async function purgeUnreferencedUploads() {
@@ -111,6 +112,7 @@ export function startDocumentCleanup() {
   runtime.documentCleanupStarted = true
   async function run() {
     try {
+      await purgeExpiredExpenses()
       await purgeUnreferencedUploads()
       await reconcileLegacyFiles()
       await prisma.securityUsage.deleteMany({

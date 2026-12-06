@@ -7,6 +7,10 @@ import {
 } from '@/generated/prisma/client'
 import { claimDocumentAttachments, lockDocuments } from '@/lib/document-access'
 import {
+  logExpenseChanges,
+  readExpenseChangesSnapshot,
+} from '@/lib/expense-activity'
+import {
   documentUploadPath,
   parseDocumentUrl,
 } from '@/lib/expense-document-url'
@@ -23,6 +27,7 @@ import { lockReceiptScanForExpense } from '@/lib/receipt-queue'
 import { moveReceiptTranslations } from '@/lib/receipt-translation-queue'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
+import { TRPCError } from '@trpc/server'
 
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
@@ -190,26 +195,31 @@ export async function deleteExpense(
   expenseId: string,
   participantId?: string,
 ) {
-  const existingExpense = await getExpense(groupId, expenseId)
-  if (!existingExpense) return false
-
-  await prisma.$transaction(async (transaction) => {
-    await transaction.expenseDocument.deleteMany({
-      where: { expenseId, Expense: { groupId } },
-    })
-    await transaction.expense.delete({ where: { id: expenseId, groupId } })
+  return prisma.$transaction(async (transaction) => {
+    const [trashed] = await transaction.$queryRaw<{ title: string }[]>`
+      UPDATE "Expense" e SET "trashedAt" = CURRENT_TIMESTAMP
+      FROM "Group" g
+      WHERE e.id = ${expenseId} AND e."groupId" = ${groupId} AND e."trashedAt" IS NULL
+        AND g.id = e."groupId" AND g."deleteAt" IS NULL
+      RETURNING e.title
+    `
+    if (!trashed) return false
+    await transaction.$executeRaw`
+      UPDATE "ReceiptTranslationJob" SET status = 'CANCELLED'
+      WHERE "expenseId" = ${expenseId} AND "groupId" = ${groupId} AND status IN ('QUEUED', 'RUNNING')
+    `
     await transaction.activity.create({
       data: {
         id: randomId(),
         groupId,
         participantId,
         expenseId,
-        activityType: ActivityType.DELETE_EXPENSE,
-        data: existingExpense.title,
+        activityType: ActivityType.TRASH_EXPENSE,
+        data: trashed.title,
       },
     })
+    return true
   })
-  return true
 }
 
 // Instead of deleting a group and all its data right away, it is scheduled for
@@ -299,11 +309,15 @@ export async function updateExpense(
   participantId?: string,
   transaction?: Prisma.TransactionClient,
 ): Promise<Expense> {
-  const database = transaction ?? prisma
+  if (!transaction)
+    return prisma.$transaction((tx) =>
+      updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
+    )
+  const database = transaction
   const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
 
-  if (transaction) await lockExpenseForReceipt(transaction, groupId, expenseId)
+  await lockExpenseForReceipt(transaction, groupId, expenseId)
   const existingExpense = await getExpense(groupId, expenseId, database)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
 
@@ -323,32 +337,20 @@ export async function updateExpense(
   )
   validateDocumentGroups(newDocuments, groupId)
   if (newDocuments.length) {
-    if (!transaction)
-      return prisma.$transaction((tx) =>
-        updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
-      )
     await claimDocumentAttachments(transaction, groupId, newDocuments)
   }
-  if (transaction) {
-    const receipt = await getExpenseReceipt(groupId, expenseId, transaction)
-    if (receipt)
-      requireMatchingReceipt(
-        receipt.items,
-        group.participants.map(({ id }) => id),
-        expenseFormValues,
-      )
-  }
-
-  await database.activity.create({
-    data: {
-      id: randomId(),
-      groupId,
-      participantId,
-      expenseId,
-      activityType: ActivityType.UPDATE_EXPENSE,
-      data: expenseFormValues.title,
-    },
-  })
+  const receipt = await getExpenseReceipt(groupId, expenseId, transaction)
+  if (receipt)
+    requireMatchingReceipt(
+      receipt.items,
+      group.participants.map(({ id }) => id),
+      expenseFormValues,
+    )
+  const before = await readExpenseChangesSnapshot(
+    transaction,
+    groupId,
+    expenseId,
+  )
 
   const isDeleteRecurrenceExpenseLink =
     existingExpense.recurrenceRule !== RecurrenceRule.NONE &&
@@ -389,7 +391,7 @@ export async function updateExpense(
     updatedAnchorDay,
   )
 
-  return database.expense.update({
+  const updated = await database.expense.update({
     where: { id: expenseId, groupId },
     data: {
       expenseDate: expenseFormValues.expenseDate,
@@ -472,6 +474,14 @@ export async function updateExpense(
       notes: expenseFormValues.notes,
     },
   })
+  await logExpenseChanges(transaction, {
+    groupId,
+    expenseId,
+    participantId,
+    title: updated.title,
+    before,
+  })
+  return updated
 }
 
 export async function updateGroup(
@@ -479,42 +489,69 @@ export async function updateGroup(
   groupFormValues: GroupFormValues,
   participantId?: string,
 ) {
-  const existingGroup = await getGroup(groupId)
-  if (!existingGroup) throw new Error('Invalid group ID')
-
-  await logActivity(groupId, ActivityType.UPDATE_GROUP, {
-    participantId,
-  })
-
-  return prisma.group.update({
-    where: { id: groupId },
-    data: {
-      name: groupFormValues.name,
-      information: groupFormValues.information,
-      currency: groupFormValues.currency,
-      currencyCode: groupFormValues.currencyCode,
-      participants: {
-        deleteMany: existingGroup.participants.filter(
-          (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
-        ),
-        updateMany: groupFormValues.participants
-          .filter((participant) => participant.id !== undefined)
-          .map((participant) => ({
-            where: { id: participant.id },
-            data: {
-              name: participant.name,
-            },
-          })),
-        createMany: {
-          data: groupFormValues.participants
-            .filter((participant) => participant.id === undefined)
+  return prisma.$transaction(async (tx) => {
+    const existingGroup = await getGroup(groupId, tx)
+    if (!existingGroup) throw new Error('Invalid group ID')
+    const removed = existingGroup.participants.filter(
+      (participant) =>
+        !groupFormValues.participants.some(({ id }) => id === participant.id),
+    )
+    if (removed.length) {
+      const ids = removed.map(({ id }) => id)
+      await tx.$queryRaw`SELECT id FROM "Participant" WHERE "groupId" = ${groupId} AND id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`
+      const inUse = await tx.participant.findFirst({
+        where: {
+          groupId,
+          id: { in: ids },
+          OR: [
+            { expensesPaidBy: { some: {} } },
+            { expensesPaidFor: { some: {} } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (inUse)
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'A participant is linked to an expense.',
+        })
+    }
+    await tx.activity.create({
+      data: {
+        id: randomId(),
+        groupId,
+        participantId,
+        activityType: ActivityType.UPDATE_GROUP,
+      },
+    })
+    return tx.group.update({
+      where: { id: groupId },
+      data: {
+        name: groupFormValues.name,
+        information: groupFormValues.information,
+        currency: groupFormValues.currency,
+        currencyCode: groupFormValues.currencyCode,
+        participants: {
+          deleteMany: removed.map(({ id }) => ({ id })),
+          updateMany: groupFormValues.participants
+            .filter((participant) => participant.id !== undefined)
             .map((participant) => ({
-              id: randomId(),
-              name: participant.name,
+              where: { id: participant.id },
+              data: {
+                name: participant.name,
+              },
             })),
+          createMany: {
+            data: groupFormValues.participants
+              .filter((participant) => participant.id === undefined)
+              .map((participant) => ({
+                id: randomId(),
+                name: participant.name,
+              })),
+          },
         },
       },
-    },
+    })
   })
 }
 
@@ -562,6 +599,7 @@ export async function getGroupExpenses(
     },
     where: {
       groupId,
+      trashedAt: null,
       // Search matches the title or the notes (#601).
       OR: options?.filter
         ? [
@@ -577,7 +615,7 @@ export async function getGroupExpenses(
 }
 
 export async function getGroupExpenseCount(groupId: string) {
-  return prisma.expense.count({ where: { groupId } })
+  return prisma.expense.count({ where: { groupId, trashedAt: null } })
 }
 
 /**
@@ -603,6 +641,7 @@ export async function getActiveRecurringExpenses(groupId: string) {
     },
     where: {
       groupId,
+      trashedAt: null,
       isReimbursement: false,
       recurrenceRule: { not: RecurrenceRule.NONE },
       recurringExpenseLink: { is: { nextExpenseCreatedAt: null } },
@@ -617,7 +656,7 @@ export async function getExpense(
   database: Prisma.TransactionClient = prisma,
 ) {
   return database.expense.findUnique({
-    where: { id: expenseId, groupId },
+    where: { id: expenseId, groupId, trashedAt: null },
     include: {
       paidBy: true,
       paidFor: true,
@@ -645,6 +684,7 @@ export async function getActivities(
   const expenses = await prisma.expense.findMany({
     where: {
       groupId,
+      trashedAt: null,
       id: { in: expenseIds },
     },
   })
@@ -696,6 +736,7 @@ async function createRecurringExpenses(groupId: string) {
     await prisma.recurringExpenseLink.findMany({
       where: {
         groupId,
+        currentFrameExpense: { trashedAt: null },
         nextExpenseCreatedAt: null,
         nextExpenseDate: {
           lte: utcDateFromLocal,
@@ -755,6 +796,11 @@ async function createRecurringExpenses(groupId: string) {
       // just in case two clients are processing the same RecurringExpenseLink at the same time
       const newExpense = await prisma
         .$transaction(async (transaction) => {
+          await lockExpenseForReceipt(
+            transaction,
+            groupId,
+            currentExpenseRecord.id,
+          )
           if (documents.length) await lockDocuments(transaction)
           const currentDocuments = documents.length
             ? await transaction.expenseDocument.findMany({

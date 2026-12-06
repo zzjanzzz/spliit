@@ -16,6 +16,19 @@
     "builtBy": "Erstellt von <author>Sebastien Castiel</author> und <source>Mitwirkenden</source>"
   },
   "Expenses": {
+    "Trash": {
+      "title": "Papierkorb",
+      "back": "Zu den Ausgaben",
+      "retention": "Gelöschte Ausgaben können innerhalb von sieben Tagen wiederhergestellt werden.",
+      "loading": "Papierkorb wird geladen …",
+      "loadError": "Der Papierkorb konnte nicht geladen werden.",
+      "restoreError": "Die Ausgabe konnte nicht wiederhergestellt werden. Sie ist möglicherweise bereits abgelaufen.",
+      "empty": "Der Papierkorb ist leer.",
+      "expires": "Wiederherstellbar bis {date}",
+      "restore": "Wiederherstellen",
+      "previous": "Zurück",
+      "next": "Weiter"
+    },
     "title": "Ausgaben",
     "description": "Hier sind die Ausgaben, die du für deine Gruppe erstellt hast.",
     "create": "Ausgabe hinzufügen",
@@ -327,7 +340,7 @@
     "DeletePopup": {
       "label": "Löschen",
       "title": "Diese Ausgabe löschen?",
-      "description": "Willst du diese Ausgabe wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "description": "Die Ausgabe wird in den Papierkorb verschoben und kann sieben Tage lang wiederhergestellt werden.",
       "yes": "Ja",
       "cancel": "Abbrechen"
     },
@@ -614,6 +627,33 @@
     "expenseCreated": "Ausgabe <em>{expense}</em> erstellt von <strong>{participant}</strong>.",
     "expenseUpdated": "Ausgabe <em>{expense}</em> geändert von <strong>{participant}</strong>.",
     "expenseDeleted": "Ausgabe <em>{expense}</em> gelöscht von <strong>{participant}</strong>.",
+    "expenseTrashed": "<strong>{participant}</strong> hat die Ausgabe <em>{expense}</em> in den Papierkorb verschoben.",
+    "expenseRestored": "<strong>{participant}</strong> hat die Ausgabe <em>{expense}</em> aus dem Papierkorb wiederhergestellt.",
+    "changeCount": "{count, plural, one {# Änderung} other {# Änderungen}} anzeigen",
+    "before": "Vorher",
+    "after": "Nachher",
+    "yes": "Ja",
+    "no": "Nein",
+    "documentChanges": "{added} hinzugefügt, {removed} entfernt",
+    "recurrenceAnchor": "{date} (fester Monatstag: {day})",
+    "Fields": {
+      "title": "Titel",
+      "notes": "Notizen",
+      "date": "Ausgabendatum",
+      "amount": "Betrag",
+      "originalAmount": "Betrag in Originalwährung",
+      "originalCurrency": "Originalwährung",
+      "exchangeRate": "Wechselkurs",
+      "category": "Kategorie",
+      "payer": "Bezahlt von",
+      "splitMode": "Aufteilungsart",
+      "shares": "Anteile",
+      "recurrenceRule": "Wiederholung",
+      "recurrenceSchedule": "Nächster Wiederholungstermin",
+      "reimbursement": "Erstattung",
+      "documents": "Anhänge",
+      "receiptItems": "Belegpositionen"
+    },
     "Groups": {
       "today": "Heute",
       "yesterday": "Gestern",

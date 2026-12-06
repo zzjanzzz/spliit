@@ -1350,6 +1350,7 @@ function ReceiptDialogContent({
                   expenseId: expense.id,
                 })
                 void utils.groups.expenses.list.invalidate({ groupId })
+                void utils.groups.activities.invalidate()
                 void utils.groups.stats.invalidate()
                 toast({ title: t('Saved.updated') })
                 return

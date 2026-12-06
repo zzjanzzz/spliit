@@ -26,6 +26,7 @@ export async function GET(
       currency: true,
       currencyCode: true,
       expenses: {
+        where: { trashedAt: null },
         take: MAX_EXPORT_EXPENSES + 1,
         select: {
           id: true,
@@ -59,6 +60,7 @@ export async function GET(
           id: true,
           time: true,
           activityType: true,
+          changes: true,
           participantId: true,
           expenseId: true,
           data: true,

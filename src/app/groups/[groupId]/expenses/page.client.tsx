@@ -16,7 +16,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { TrackPage } from '@/lib/analytics/track-page'
-import { Plus } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useCurrentGroup } from '../current-group-context'
@@ -40,6 +40,15 @@ export default function GroupExpensesPageClient({
           </CardHeader>
           <CardHeader className="p-4 sm:p-6 flex flex-row space-y-0 gap-2">
             <ExportButton groupId={groupId} />
+            <Button asChild size="icon" variant="outline">
+              <Link
+                href={`/groups/${groupId}/expenses/trash`}
+                title={t('Trash.title')}
+                aria-label={t('Trash.title')}
+              >
+                <Trash2 className="size-4" />
+              </Link>
+            </Button>
             {enableReceiptExtract && <CreateFromReceiptButton />}
             <Button asChild size="icon">
               <Link

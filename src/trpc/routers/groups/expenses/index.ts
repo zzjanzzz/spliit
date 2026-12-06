@@ -1,4 +1,5 @@
 import { updateExpenseReceipt } from '@/lib/expense-receipt'
+import { listTrashedExpenses, restoreTrashedExpense } from '@/lib/expense-trash'
 import { receiptItemsSchema } from '@/lib/receipt-items'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 import { createGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/create.procedure'
@@ -25,4 +26,31 @@ export const groupExpensesRouter = createTRPCRouter({
     )
     .mutation(({ input }) => updateExpenseReceipt(input)),
   delete: deleteGroupExpenseProcedure,
+  trash: baseProcedure
+    .input(
+      z.object({
+        groupId: z.string().min(1).max(64),
+        page: z.number().int().min(0).max(9999),
+      }),
+    )
+    .query(async ({ input: { groupId, page } }) => {
+      const size = 25
+      const rows = await listTrashedExpenses(groupId, page * size, size + 1)
+      return { expenses: rows.slice(0, size), hasNextPage: rows.length > size }
+    }),
+  restore: baseProcedure
+    .input(
+      z.object({
+        groupId: z.string().min(1).max(64),
+        expenseId: z.string().min(1).max(64),
+        participantId: z.string().max(64).optional(),
+      }),
+    )
+    .mutation(({ input }) =>
+      restoreTrashedExpense(
+        input.groupId,
+        input.expenseId,
+        input.participantId,
+      ),
+    ),
 })

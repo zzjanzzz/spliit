@@ -42,6 +42,7 @@ export async function getReceiptTranslation({
       AND (j."scanId" = ${source.type === 'scan' ? source.id : null}
         OR j."expenseId" = ${source.type === 'expense' ? source.id : null})
       AND (${targetLocale ?? null}::text IS NULL OR j."targetLocale" = ${targetLocale ?? null})
+      AND (j."expenseId" IS NULL OR EXISTS (SELECT 1 FROM "Expense" e WHERE e.id = j."expenseId" AND e."trashedAt" IS NULL))
     ORDER BY j."queuedAt" DESC, j.id
     LIMIT 1
   `
@@ -68,8 +69,8 @@ export function enqueueReceiptTranslation({
         : await tx.$queryRaw<{ status: string }[]>`
           SELECT 'READY' AS status FROM "ExpenseReceipt" r JOIN "Expense" e ON e.id = r."expenseId"
           JOIN "Group" g ON g.id = e."groupId"
-          WHERE r."expenseId" = ${expenseId} AND e."groupId" = ${groupId} AND g."deleteAt" IS NULL
-          FOR UPDATE OF r
+          WHERE r."expenseId" = ${expenseId} AND e."groupId" = ${groupId} AND e."trashedAt" IS NULL AND g."deleteAt" IS NULL
+          FOR UPDATE OF e
         `
     if (!parent) throw new TRPCError({ code: 'NOT_FOUND' })
     if (
@@ -168,7 +169,8 @@ export async function claimReceiptTranslation() {
         SELECT j.id FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
         LEFT JOIN "ReceiptScan" s ON s.id = j."scanId"
         WHERE g."deleteAt" IS NULL AND (j."scanId" IS NULL OR s.status IN ('READY', 'FAILED', 'CANCELLED'))
-              AND j.status = 'QUEUED'
+          AND (j."expenseId" IS NULL OR EXISTS (SELECT 1 FROM "Expense" e WHERE e.id = j."expenseId" AND e."trashedAt" IS NULL))
+          AND j.status = 'QUEUED'
           AND NOT EXISTS (SELECT 1 FROM "ReceiptScan" WHERE status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" > CURRENT_TIMESTAMP)
           AND NOT EXISTS (SELECT 1 FROM "ReceiptTranslationJob" WHERE status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" > CURRENT_TIMESTAMP)
         ORDER BY j."queuedAt", j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
