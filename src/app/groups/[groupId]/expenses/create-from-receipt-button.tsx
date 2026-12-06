@@ -338,9 +338,10 @@ export function ReceiptScanQueue() {
     {
       refetchInterval: ({ state }) =>
         state.data?.some(
-          ({ status, translationStatus }) =>
+          ({ status, translationStatus, cancelling }) =>
             status === 'QUEUED' ||
             status === 'RUNNING' ||
+            cancelling ||
             translationStatus !== null,
         )
           ? 2000
@@ -351,6 +352,16 @@ export function ReceiptScanQueue() {
     onSuccess: () => utils.groups.receipts.list.invalidate({ groupId }),
     onError: () =>
       toast({ title: t('Queue.discardError'), variant: 'destructive' }),
+  })
+  const cancel = trpc.groups.receipts.cancelScan.useMutation({
+    onSettled: async (_data, error, { id }) => {
+      await Promise.all([
+        utils.groups.receipts.list.invalidate({ groupId }),
+        utils.groups.receipts.get.invalidate({ groupId, id }),
+      ])
+      if (error)
+        toast({ title: t('Queue.cancelError'), variant: 'destructive' })
+    },
   })
 
   if (!queue.data?.length && !queue.isError) return null
@@ -370,7 +381,8 @@ export function ReceiptScanQueue() {
       )}
       <ul className="divide-y">
         {queue.data?.map((job) => {
-          const reviewable = job.status === 'READY' || job.status === 'FAILED'
+          const canCancel = job.status === 'QUEUED' || job.status === 'RUNNING'
+          const reviewable = !canCancel && !job.cancelling
           return (
             <li key={job.id} className="flex flex-wrap items-center gap-3 py-2">
               <Image
@@ -397,9 +409,11 @@ export function ReceiptScanQueue() {
                 role="status"
                 variant={job.status === 'FAILED' ? 'destructive' : 'secondary'}
               >
-                {job.translationStatus === 'RUNNING'
-                  ? t('Translation.loading')
-                  : t(`Queue.status.${job.status}`)}
+                {job.cancelling
+                  ? t('Queue.cancelling')
+                  : job.translationStatus === 'RUNNING'
+                    ? t('Translation.loading')
+                    : t(`Queue.status.${job.status}`)}
               </Badge>
               {job.translationStatus === 'QUEUED' && (
                 <Badge role="status" variant="secondary">
@@ -412,7 +426,26 @@ export function ReceiptScanQueue() {
                   startOpen={reopen === job.id}
                 />
               )}
-              {job.status !== 'RUNNING' && (
+              {canCancel && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={cancel.isPending}
+                  onClick={() =>
+                    cancel.mutate({
+                      groupId,
+                      id: job.id,
+                      queuedAt: job.queuedAt,
+                    })
+                  }
+                >
+                  {job.translationStatus === 'RUNNING'
+                    ? t('Translation.cancel')
+                    : t('Queue.cancel')}
+                </Button>
+              )}
+              {job.status !== 'RUNNING' && !job.cancelling && (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -448,7 +481,9 @@ function ReviewReceiptButton({
       enabled: open,
       staleTime: 0,
       refetchInterval: ({ state }) =>
-        state.data?.status === 'QUEUED' || state.data?.status === 'RUNNING'
+        state.data?.status === 'QUEUED' ||
+        state.data?.status === 'RUNNING' ||
+        state.data?.cancelling
           ? 2000
           : false,
     },
@@ -467,7 +502,9 @@ function ReviewReceiptButton({
       description={t('Queue.reviewDescription')}
     >
       {job.data &&
-      (job.data.status === 'READY' || job.data.status === 'FAILED') ? (
+      job.data.status !== 'QUEUED' &&
+      job.data.status !== 'RUNNING' &&
+      !job.data.cancelling ? (
         <ReceiptDialogContent
           source={{ job: job.data }}
           onClose={() => setOpen(false)}
@@ -718,6 +755,11 @@ function ReceiptDialogContent({
           {job?.status === 'FAILED' && (
             <p role="status" className="text-destructive">
               {t('ScanError.description')}
+            </p>
+          )}
+          {job?.status === 'CANCELLED' && (
+            <p role="status" className="text-muted-foreground">
+              {t('Queue.cancelledHint')}
             </p>
           )}
           <div className="grid gap-x-4 gap-y-2 grid-cols-2">

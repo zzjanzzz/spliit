@@ -9,6 +9,7 @@ import {
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { getReceiptAllocation, receiptItemsSchema } from '@/lib/receipt-items'
 import {
+  cancelReceiptScan,
   discardReceiptScan,
   enqueueReceiptScan,
   getReceiptScan,
@@ -18,6 +19,7 @@ import {
 } from '@/lib/receipt-queue'
 import { MAX_RECEIPT_ITEMS, MAX_RECEIPT_MINOR_UNITS } from '@/lib/receipt-split'
 import {
+  cancelReceiptTranslation,
   enqueueReceiptTranslation,
   getReceiptTranslation,
 } from '@/lib/receipt-translation-queue'
@@ -68,6 +70,18 @@ export const receiptsRouter = createTRPCRouter({
       }),
     )
     .mutation(({ input }) => enqueueReceiptTranslation(input)),
+  cancelTranslation: receiptProcedure
+    .input(
+      group.extend({
+        source: translationSource,
+        targetLocale: z.enum(locales),
+        queuedAt: z.date(),
+      }),
+    )
+    .mutation(({ input }) => cancelReceiptTranslation(input)),
+  cancelScan: receiptProcedure
+    .input(job.extend({ queuedAt: z.date() }))
+    .mutation(({ input }) => cancelReceiptScan(input)),
   saveDraft: receiptProcedure
     .input(
       job.extend({

@@ -56,6 +56,7 @@ export async function translateReceiptNames(
   names: string[],
   targetLocale: string,
   ocrText: string | null,
+  signal?: AbortSignal,
 ) {
   const model = env.OLLAMA_RECEIPT_MODEL
   if (!env.OLLAMA_BASE_URL || !model)
@@ -65,15 +66,14 @@ export async function translateReceiptNames(
   )
   const inputs = translationInputs(names, ocrText)
   const started = performance.now()
+  const timeout = AbortSignal.timeout(env.OLLAMA_RECEIPT_TIMEOUT_SECONDS * 1000)
   try {
     const response = ollamaResponseSchema.parse(
       await requestOllama(
         {
           endpoint: `${env.OLLAMA_BASE_URL.replace(/\/+$/, '')}/api/chat`,
           apiKey: env.OLLAMA_API_KEY,
-          signal: AbortSignal.timeout(
-            env.OLLAMA_RECEIPT_TIMEOUT_SECONDS * 1000,
-          ),
+          signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
         },
         {
           model,

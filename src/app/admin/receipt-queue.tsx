@@ -13,8 +13,10 @@ export async function AdminReceiptQueue() {
   ])
   const now = Date.now()
   const active =
-    scans?.some(({ status }) => status === 'QUEUED' || status === 'RUNNING') ??
-    false
+    scans?.some(
+      ({ status, cancelling }) =>
+        status === 'QUEUED' || status === 'RUNNING' || cancelling,
+    ) ?? false
 
   return (
     <section
@@ -50,7 +52,9 @@ export async function AdminReceiptQueue() {
                       scan.status === 'FAILED' ? 'destructive' : 'secondary'
                     }
                   >
-                    {scanStatus(scan.status)}
+                    {scan.cancelling
+                      ? t('cancelling')
+                      : scanStatus(scan.status)}
                   </Badge>
                 </div>
               </div>

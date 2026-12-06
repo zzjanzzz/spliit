@@ -81,6 +81,7 @@
       "empty": "No receipts in the queue.",
       "error": "Could not load the receipt queue.",
       "noDiagnostics": "No diagnostics are available for this scan.",
+      "cancelling": "Cancelling…",
       "stage": {
         "preparation": "Preparation",
         "ocr": "OCR",
@@ -104,6 +105,7 @@
         "timeout": "The request reached its time limit.",
         "ollamaHttp": "Ollama returned HTTP {status}.",
         "translationLimit": "The translation limit was reached.",
+        "cancelled": "The job was cancelled.",
         "unexpected": "Unexpected error. See the server log for details."
       }
     }
@@ -402,6 +404,10 @@
       "translate": "Translate items",
       "queued": "Translation queued",
       "loading": "Translating…",
+      "cancel": "Cancel translation",
+      "cancelling": "Cancelling translation…",
+      "cancelled": "Translation cancelled.",
+      "cancelError": "Could not cancel the translation. Check its current status.",
       "complete": "Item translations ready.",
       "noChanges": "The model returned no translations that differ from the original names.",
       "error": "Could not translate the items. Try again.",
@@ -428,6 +434,10 @@
       "enqueueError": "Couldn’t queue the receipt. Try again.",
       "discard": "Remove scan from queue",
       "discardError": "Couldn’t remove the scan. It may already be running.",
+      "cancel": "Cancel scan",
+      "cancelling": "Cancelling…",
+      "cancelError": "Could not cancel the scan. Check its current status.",
+      "cancelledHint": "The job was cancelled. You can edit the receipt or scan it again.",
       "receipt": "Receipt",
       "review": "Review",
       "reviewTitle": "Review receipt",
@@ -439,7 +449,8 @@
         "QUEUED": "Queued",
         "RUNNING": "Processing",
         "READY": "Ready to assign",
-        "FAILED": "Scan failed"
+        "FAILED": "Scan failed",
+        "CANCELLED": "Cancelled"
       }
     },
     "Dialog": {

@@ -87,6 +87,7 @@ type ScanOptions = {
   preserveImageDetail?: boolean
   onOcrText?: (text: string) => void
   trackStage?: TrackReceiptStage
+  signal?: AbortSignal
 }
 
 type OllamaTiming = { ollamaMs: number } & Partial<
@@ -309,10 +310,13 @@ export async function scanReceipt(
   let ocrImage = image
 
   const timeoutMs = options.timeoutSeconds * 1000
+  const timeout = AbortSignal.timeout(timeoutMs)
   const ollama = {
     endpoint: options.apiBase,
     apiKey: options.apiKey,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: options.signal
+      ? AbortSignal.any([timeout, options.signal])
+      : timeout,
   }
   const ocrTiming: Partial<ReturnType<typeof modelTimings>> = {}
   const formatterTiming: OllamaTiming = { ollamaMs: 0 }

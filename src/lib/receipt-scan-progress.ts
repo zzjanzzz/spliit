@@ -20,6 +20,7 @@ export type ReceiptScanFailure =
   | 'timeout'
   | 'ollamaHttp'
   | 'translationLimit'
+  | 'cancelled'
   | 'unexpected'
 
 export type ReceiptScanDiagnostics = Partial<

@@ -17,9 +17,11 @@ export async function extractExpenseInformationFromImage(
   {
     trackStage = runUntracked,
     preserveImageDetail = false,
+    signal,
   }: {
     trackStage?: TrackReceiptStage
     preserveImageDetail?: boolean
+    signal?: AbortSignal
   } = {},
 ): Promise<Receipt> {
   const { image, categories, apiBase, model, ocrModel } = await trackStage(
@@ -87,6 +89,7 @@ export async function extractExpenseInformationFromImage(
       preserveImageDetail,
       onOcrText,
       trackStage,
+      signal,
     })
     console.info('Receipt scan completed', metrics)
     return receipt

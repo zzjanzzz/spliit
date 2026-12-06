@@ -119,6 +119,23 @@ describe('extractExpenseInformationFromImage', () => {
 
   afterEach(() => jest.restoreAllMocks())
 
+  it('aborts the active OCR request without starting the formatter', async () => {
+    const controller = new AbortController()
+    mockFetch.mockImplementationOnce(async (_url, init) => {
+      expect(init?.signal?.aborted).toBe(false)
+      controller.abort()
+      expect(init?.signal?.aborted).toBe(true)
+      throw init?.signal?.reason
+    })
+
+    await expect(
+      extractExpenseInformationFromImage(GROUP, IMAGE, undefined, {
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow('Receipt scan failed.')
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('marks printed prices inline without marking item codes or quantities', async () => {
     const raw = `  ${transcript.replaceAll('\n', '\r\n')}\n`
     mockScan(raw)

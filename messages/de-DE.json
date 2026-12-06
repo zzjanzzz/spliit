@@ -74,6 +74,7 @@
       "empty": "Keine Belege in der Warteschlange.",
       "error": "Die Beleg-Warteschlange konnte nicht geladen werden.",
       "noDiagnostics": "Für diesen Scan sind keine Diagnosedaten verfügbar.",
+      "cancelling": "Wird abgebrochen …",
       "stage": {
         "preparation": "Vorbereitung",
         "ocr": "OCR",
@@ -97,6 +98,7 @@
         "timeout": "Die Anfrage hat das Zeitlimit erreicht.",
         "ollamaHttp": "Ollama meldet HTTP {status}.",
         "translationLimit": "Das Übersetzungslimit wurde erreicht.",
+        "cancelled": "Der Auftrag wurde abgebrochen.",
         "unexpected": "Unerwarteter Fehler. Details stehen im Serverlog."
       }
     }
@@ -399,6 +401,10 @@
       "translate": "Artikel übersetzen",
       "queued": "Übersetzung in Warteschlange",
       "loading": "Übersetzung läuft…",
+      "cancel": "Übersetzung abbrechen",
+      "cancelling": "Übersetzung wird abgebrochen …",
+      "cancelled": "Übersetzung abgebrochen.",
+      "cancelError": "Der Abbruch konnte nicht gespeichert werden. Prüfe den aktuellen Status.",
       "complete": "Artikelübersetzungen sind fertig.",
       "noChanges": "Das Modell hat keine abweichenden Übersetzungen geliefert.",
       "error": "Die Artikel konnten nicht übersetzt werden. Versuche es erneut.",
@@ -425,6 +431,10 @@
       "enqueueError": "Der Beleg konnte nicht eingereiht werden. Versuche es erneut.",
       "discard": "Scan aus der Warteschlange entfernen",
       "discardError": "Der Scan konnte nicht entfernt werden. Möglicherweise läuft er bereits.",
+      "cancel": "Scan abbrechen",
+      "cancelling": "Wird abgebrochen …",
+      "cancelError": "Der Scan konnte nicht abgebrochen werden. Prüfe den aktuellen Status.",
+      "cancelledHint": "Der Auftrag wurde abgebrochen. Du kannst den Beleg bearbeiten oder erneut scannen.",
       "receipt": "Beleg",
       "review": "Prüfen",
       "reviewTitle": "Beleg prüfen",
@@ -436,7 +446,8 @@
         "QUEUED": "In Warteschlange",
         "RUNNING": "Wird verarbeitet",
         "READY": "Bereit zur Zuordnung",
-        "FAILED": "Scan fehlgeschlagen"
+        "FAILED": "Scan fehlgeschlagen",
+        "CANCELLED": "Abgebrochen"
       }
     },
     "Dialog": {

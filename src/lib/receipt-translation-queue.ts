@@ -3,7 +3,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import type { Locale } from '@/i18n/request'
 import { env } from '@/lib/env'
 import { prisma } from '@/lib/prisma'
-import { lockReceiptQueue } from '@/lib/receipt-queue'
+import { lockReceiptQueue, type ReceiptStatus } from '@/lib/receipt-queue'
 import type { ReceiptTranslationItem } from '@/lib/receipt-translation'
 import { TRPCError } from '@trpc/server'
 
@@ -11,11 +11,12 @@ type Source = {
   groupId: string
   source: { type: 'scan' | 'expense'; id: string }
 }
-type JobStatus = 'QUEUED' | 'RUNNING' | 'READY' | 'FAILED'
 type Translation = {
   targetLocale: Locale
-  status: JobStatus
+  status: ReceiptStatus
   result: ReceiptTranslationItem[] | null
+  queuedAt: Date
+  cancelling: boolean
 }
 type ClaimedTranslation = {
   id: string
@@ -34,7 +35,8 @@ export async function getReceiptTranslation({
   const [job] = await prisma.$queryRaw<Translation[]>`
     SELECT CASE WHEN j.status = 'RUNNING' AND (j."leaseUntil" IS NULL OR j."leaseUntil" <= CURRENT_TIMESTAMP)
              THEN 'FAILED' ELSE j.status::text END AS status,
-           j."targetLocale", j.result
+           j."targetLocale", j.result, j."queuedAt",
+           COALESCE(j.status = 'CANCELLED' AND j."leaseUntil" > CURRENT_TIMESTAMP, false) AS cancelling
     FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
     WHERE j."groupId" = ${groupId} AND g."deleteAt" IS NULL
       AND (j."scanId" = ${source.type === 'scan' ? source.id : null}
@@ -70,21 +72,28 @@ export function enqueueReceiptTranslation({
           FOR UPDATE OF r
         `
     if (!parent) throw new TRPCError({ code: 'NOT_FOUND' })
-    if (parent.status !== 'READY' && parent.status !== 'FAILED')
+    if (
+      parent.status !== 'READY' &&
+      parent.status !== 'FAILED' &&
+      parent.status !== 'CANCELLED'
+    )
       throw new TRPCError({ code: 'CONFLICT' })
 
     const [existing] = await tx.$queryRaw<
       (Translation & { id: string; active: boolean })[]
     >`
-      SELECT id, status::text AS status, "targetLocale", result,
+      SELECT id, status::text AS status, "targetLocale", result, "queuedAt",
+             COALESCE(status = 'CANCELLED' AND "leaseUntil" > CURRENT_TIMESTAMP, false) AS cancelling,
              status = 'QUEUED' OR
-               (status = 'RUNNING' AND "leaseUntil" IS NOT NULL AND "leaseUntil" > CURRENT_TIMESTAMP) AS active
+               (status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" IS NOT NULL AND "leaseUntil" > CURRENT_TIMESTAMP) AS active
       FROM "ReceiptTranslationJob"
       WHERE "groupId" = ${groupId} AND "targetLocale" = ${targetLocale}
         AND ("scanId" = ${scanId} OR "expenseId" = ${expenseId})
     `
-    if (existing?.active)
-      return { status: existing.status, targetLocale, result: existing.result }
+    if (existing?.active) {
+      const { status, result, queuedAt, cancelling } = existing
+      return { status, targetLocale, result, queuedAt, cancelling }
+    }
 
     const [counts] = await tx.$queryRaw<{ instance: number; group: number }[]>`
       SELECT count(*)::int AS instance, count(*) FILTER (WHERE j."groupId" = ${groupId})::int AS "group"
@@ -96,19 +105,43 @@ export function enqueueReceiptTranslation({
       throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
 
     const itemNames = JSON.stringify([...new Set(names)])
-    if (existing) {
-      await tx.$executeRaw`
+    const [queued] = existing
+      ? await tx.$queryRaw<{ queuedAt: Date }[]>`
         UPDATE "ReceiptTranslationJob" SET status = 'QUEUED', "queuedAt" = CURRENT_TIMESTAMP,
           "leaseUntil" = NULL, names = ${itemNames}::jsonb WHERE id = ${existing.id}
+        RETURNING "queuedAt"
       `
-    } else {
-      await tx.$executeRaw`
+      : await tx.$queryRaw<{ queuedAt: Date }[]>`
         INSERT INTO "ReceiptTranslationJob" (id, "groupId", "scanId", "expenseId", "targetLocale", names)
         VALUES (${randomUUID()}, ${groupId}, ${scanId}, ${expenseId}, ${targetLocale}, ${itemNames}::jsonb)
+        RETURNING "queuedAt"
       `
+    return {
+      status: 'QUEUED',
+      targetLocale,
+      result: existing?.result ?? null,
+      queuedAt: queued.queuedAt,
+      cancelling: false,
     }
-    return { status: 'QUEUED', targetLocale, result: existing?.result ?? null }
   })
+}
+
+export async function cancelReceiptTranslation({
+  groupId,
+  source,
+  targetLocale,
+  queuedAt,
+}: Source & { targetLocale: Locale; queuedAt: Date }) {
+  const updated = await prisma.$executeRaw`
+    UPDATE "ReceiptTranslationJob" j SET status = 'CANCELLED'
+    FROM "Group" g
+    WHERE j."groupId" = ${groupId} AND g.id = j."groupId" AND g."deleteAt" IS NULL
+      AND (j."scanId" = ${source.type === 'scan' ? source.id : null}
+        OR j."expenseId" = ${source.type === 'expense' ? source.id : null})
+      AND j."targetLocale" = ${targetLocale} AND j."queuedAt" = ${queuedAt}
+      AND j.status IN ('QUEUED', 'RUNNING')
+  `
+  if (!updated) throw new TRPCError({ code: 'CONFLICT' })
 }
 
 export async function claimReceiptTranslation() {
@@ -134,10 +167,10 @@ export async function claimReceiptTranslation() {
       WHERE job.id = (
         SELECT j.id FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
         LEFT JOIN "ReceiptScan" s ON s.id = j."scanId"
-        WHERE g."deleteAt" IS NULL AND (j."scanId" IS NULL OR s.status IN ('READY', 'FAILED'))
-          AND j.status = 'QUEUED'
-          AND NOT EXISTS (SELECT 1 FROM "ReceiptScan" WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP)
-          AND NOT EXISTS (SELECT 1 FROM "ReceiptTranslationJob" WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP)
+        WHERE g."deleteAt" IS NULL AND (j."scanId" IS NULL OR s.status IN ('READY', 'FAILED', 'CANCELLED'))
+              AND j.status = 'QUEUED'
+          AND NOT EXISTS (SELECT 1 FROM "ReceiptScan" WHERE status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" > CURRENT_TIMESTAMP)
+          AND NOT EXISTS (SELECT 1 FROM "ReceiptTranslationJob" WHERE status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" > CURRENT_TIMESTAMP)
         ORDER BY j."queuedAt", j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
       )
       RETURNING job.id, job."groupId", job."targetLocale", job.names, job."leaseUntil",
@@ -151,15 +184,25 @@ export async function claimReceiptTranslation() {
   })
 }
 
+export async function isReceiptTranslationRunning(job: ClaimedTranslation) {
+  const [row] = await prisma.$queryRaw<{ running: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM "ReceiptTranslationJob"
+      WHERE id = ${job.id} AND status = 'RUNNING' AND "leaseUntil" = ${job.leaseUntil}) AS running
+  `
+  return row.running
+}
+
 export function finishReceiptTranslation(
   job: ClaimedTranslation,
   items: ReceiptTranslationItem[] | null,
 ) {
   const result = items ? JSON.stringify(items) : null
   return prisma.$executeRaw`
-    UPDATE "ReceiptTranslationJob" SET status = ${items ? 'READY' : 'FAILED'}::"ReceiptScanStatus",
-      "leaseUntil" = NULL, result = COALESCE(${result}::jsonb, result)
-    WHERE id = ${job.id} AND status = 'RUNNING' AND "leaseUntil" = ${job.leaseUntil}
+    UPDATE "ReceiptTranslationJob"
+    SET status = CASE WHEN status = 'CANCELLED' THEN status ELSE ${items ? 'READY' : 'FAILED'}::"ReceiptScanStatus" END,
+      "leaseUntil" = NULL,
+      result = CASE WHEN status = 'CANCELLED' THEN result ELSE COALESCE(${result}::jsonb, result) END
+    WHERE id = ${job.id} AND status IN ('RUNNING', 'CANCELLED') AND "leaseUntil" = ${job.leaseUntil}
   `
 }
 

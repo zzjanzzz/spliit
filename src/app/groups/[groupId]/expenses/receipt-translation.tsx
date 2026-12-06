@@ -31,7 +31,11 @@ export function useReceiptTranslation(
     {
       refetchInterval: ({ state }) => {
         const status = state.data?.status
-        return status === 'QUEUED' || status === 'RUNNING' ? 2000 : false
+        return status === 'QUEUED' ||
+          status === 'RUNNING' ||
+          state.data?.cancelling
+          ? 2000
+          : false
       },
     },
   )
@@ -53,6 +57,13 @@ export function useReceiptTranslation(
     },
   })
   const submitted = mutation.variables
+  const cancel = trpc.groups.receipts.cancelTranslation.useMutation({
+    onSettled: async (_data, _error, { groupId, source }) => {
+      await utils.groups.receipts.translation.invalidate({ groupId, source })
+      if (source.type === 'scan')
+        void utils.groups.receipts.list.invalidate({ groupId })
+    },
+  })
   const matches =
     submitted &&
     request &&
@@ -68,8 +79,9 @@ export function useReceiptTranslation(
   const translation = saved.data?.targetLocale === language ? saved.data : null
   translation?.result?.forEach((item) => translated.set(item.name, item))
   const status = translation?.status
-  const pending =
-    mutation.isPending || status === 'QUEUED' || status === 'RUNNING'
+  const canCancel = status === 'QUEUED' || status === 'RUNNING'
+  const cancelling = cancel.isPending || !!translation?.cancelling
+  const pending = mutation.isPending || canCancel || cancelling
   const itemNames = [
     ...new Set(names.map((name) => name.trim()).filter(Boolean)),
   ]
@@ -79,6 +91,10 @@ export function useReceiptTranslation(
     language,
     setLanguage,
     pending,
+    canCancel: canCancel && !cancelling,
+    cancelling,
+    cancelled: status === 'CANCELLED' && !cancelling,
+    cancelError: cancel.error,
     running: status === 'RUNNING',
     complete: status === 'READY' || (!translation && !!automaticItems),
     failed:
@@ -93,11 +109,21 @@ export function useReceiptTranslation(
     }),
     error: (matches ? mutation.error : null) ?? saved.error,
     translate() {
-      if (request && itemNames.length && !pending)
+      if (request && itemNames.length && !pending) {
+        cancel.reset()
         mutation.mutate({
           ...request,
           targetLocale: language,
           names: itemNames,
+        })
+      }
+    },
+    cancel() {
+      if (request && translation && canCancel && !cancelling)
+        cancel.mutate({
+          ...request,
+          targetLocale: language,
+          queuedAt: translation.queuedAt,
         })
     },
     get(name: string) {
@@ -142,7 +168,11 @@ export function ReceiptTranslationControls({
 }) {
   const t = useTranslations('CreateFromReceipt.Translation')
   if (!translation.enabled) return null
-  const pendingLabel = translation.running ? 'loading' : 'queued'
+  const pendingLabel = translation.cancelling
+    ? 'cancelling'
+    : translation.running
+      ? 'loading'
+      : 'queued'
 
   return (
     <div className="space-y-2">
@@ -166,6 +196,16 @@ export function ReceiptTranslationControls({
           )}
           {t(translation.pending ? pendingLabel : 'translate')}
         </Button>
+        {translation.canCancel && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={translation.cancel}
+          >
+            {t('cancel')}
+          </Button>
+        )}
       </div>
       {translation.pending || translation.complete ? (
         <span
@@ -185,6 +225,16 @@ export function ReceiptTranslationControls({
           )}
         </span>
       ) : null}
+      {translation.cancelled && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('cancelled')}
+        </p>
+      )}
+      {translation.cancelError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t('cancelError')}
+        </p>
+      )}
       {(translation.error || translation.failed) && (
         <p role="alert" className="text-sm text-destructive">
           {t(
