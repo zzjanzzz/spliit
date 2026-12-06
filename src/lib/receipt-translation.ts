@@ -51,7 +51,6 @@ export async function translateReceiptNames(
               : undefined,
           format: z.toJSONSchema(translationSchema),
           options: {
-            num_thread: env.OLLAMA_RECEIPT_TRANSLATION_THREADS,
             temperature: 0,
             num_predict: Math.min(8192, 256 + 56 * names.length),
           },

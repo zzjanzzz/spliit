@@ -8,7 +8,6 @@ jest.mock('./env', () => ({
     OLLAMA_BASE_URL: 'https://ollama.test/',
     OLLAMA_RECEIPT_MODEL: 'formatter',
     OLLAMA_RECEIPT_TRANSLATION_MODEL: undefined,
-    OLLAMA_RECEIPT_TRANSLATION_THREADS: undefined,
     OLLAMA_RECEIPT_TIMEOUT_SECONDS: 120,
   },
 }))
@@ -24,23 +23,20 @@ it.each([
     translationModel: undefined,
     model: 'formatter',
     think: undefined,
-    threads: undefined,
   },
   {
     translationModel: 'qwen3:4b',
     model: 'qwen3:4b',
     think: false,
-    threads: 10,
   },
 ])(
   'translates by index using $model and marks missing entries uncertain',
-  async ({ translationModel, model, think, threads }) => {
+  async ({ translationModel, model, think }) => {
     jest.replaceProperty(
       env,
       'OLLAMA_RECEIPT_TRANSLATION_MODEL',
       translationModel,
     )
-    jest.replaceProperty(env, 'OLLAMA_RECEIPT_TRANSLATION_THREADS', threads)
     const request = jest.mocked(requestOllama)
     request.mockReset()
     request.mockResolvedValue({
@@ -67,7 +63,6 @@ it.each([
       expect.objectContaining({
         model,
         think,
-        options: expect.objectContaining({ num_thread: threads }),
         messages: [
           {
             role: 'system',

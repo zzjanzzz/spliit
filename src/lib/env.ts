@@ -149,10 +149,6 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
-    OLLAMA_RECEIPT_TRANSLATION_THREADS: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.coerce.number().int().positive().optional(),
-    ),
     OLLAMA_RECEIPT_DISABLE_THINKING: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean(),
