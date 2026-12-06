@@ -30,7 +30,7 @@ export default function ExpenseTrashPage() {
   const currency = group && getCurrencyFromGroup(group)
 
   return (
-    <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+    <section className="app-panel space-y-4 p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <Button asChild variant="outline" size="sm">

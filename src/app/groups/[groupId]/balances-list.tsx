@@ -13,45 +13,53 @@ type Props = {
 export function BalancesList({ balances, participants, currency }: Props) {
   const locale = useLocale()
   const maxBalance = Math.max(
-    ...Object.values(balances).map((b) => Math.abs(b.total)),
+    1,
+    ...Object.values(balances).map((balance) => Math.abs(balance.total)),
   )
 
   return (
-    <div className="text-sm">
+    <ul className="divide-y border-y text-sm">
       {participants.map((participant) => {
         const balance = balances[participant.id]?.total ?? 0
-        const isLeft = balance >= 0
         return (
-          <div
+          <li
             key={participant.id}
             data-testid="balance-row"
             data-participant={participant.name}
-            className={cn('flex', isLeft || 'flex-row-reverse')}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 py-3"
           >
-            <div className={cn('w-1/2 p-2', isLeft && 'text-right')}>
+            <span className="font-medium wrap-anywhere">
               {participant.name}
-            </div>
-            <div className={cn('w-1/2 relative', isLeft || 'text-right')}>
-              <div className="absolute inset-0 p-2 z-20">
-                {formatCurrency(currency, balance, locale)}
-              </div>
+            </span>
+            <span
+              className={cn(
+                'text-end font-semibold tabular-nums',
+                balance > 0 && 'amount-positive',
+                balance < 0 && 'amount-negative',
+                balance === 0 && 'text-muted-foreground',
+              )}
+            >
+              {formatCurrency(currency, balance, locale)}
+            </span>
+            <div
+              className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted"
+              aria-hidden
+            >
               {balance !== 0 && (
                 <div
                   className={cn(
-                    'absolute top-1 h-7 z-10',
-                    isLeft
-                      ? 'bg-green-200 dark:bg-green-800 left-0 rounded-r-lg border border-green-300 dark:border-green-700'
-                      : 'bg-red-200 dark:bg-red-800 right-0 rounded-l-lg border  border-red-300 dark:border-red-700',
+                    'h-full rounded-full bg-current',
+                    balance > 0 ? 'amount-positive' : 'amount-negative',
                   )}
                   style={{
                     width: (Math.abs(balance) / maxBalance) * 100 + '%',
                   }}
-                ></div>
+                />
               )}
             </div>
-          </div>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }

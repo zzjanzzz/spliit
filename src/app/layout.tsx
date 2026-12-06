@@ -10,10 +10,10 @@ import { Analytics } from '@/lib/analytics/analytics'
 import { getAnalyticsConfig } from '@/lib/analytics/config'
 import { effectiveBaseUrl } from '@/lib/env'
 import { TRPCProvider } from '@/trpc/client'
+import { Split } from 'lucide-react'
 import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider, useTranslations } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
-import Image from 'next/image'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import './globals.css'
@@ -73,40 +73,31 @@ function Content({ children }: { children: React.ReactNode }) {
   const t = useTranslations()
   return (
     <TRPCProvider>
-      <header className="fixed top-0 left-0 right-0 h-16 flex justify-between bg-white dark:bg-gray-950 bg-opacity-50 dark:bg-opacity-50 p-2 border-b backdrop-blur-sm z-50">
-        <Link
-          className="flex items-center gap-2 hover:scale-105 transition-transform"
-          href="/"
-        >
-          <h1>
-            <Image
-              src="/logo-with-text.png"
-              className="m-1 h-auto w-auto"
-              width={(35 * 522) / 180}
-              height={35}
-              alt="Spliit"
-            />
-          </h1>
-        </Link>
-        <div role="navigation" aria-label="Menu" className="flex">
-          <ul className="flex items-center text-sm">
-            <li>
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                className="-my-3 text-primary"
-              >
-                <Link href="/">{t('Header.groups')}</Link>
-              </Button>
-            </li>
-            <li>
-              <LocaleSwitcher />
-            </li>
-            <li>
-              <ThemeToggle />
-            </li>
-          </ul>
+      <header className="fixed inset-x-0 top-0 z-40 border-b bg-card/90 backdrop-blur-md">
+        <div className="app-shell flex h-16 items-center justify-between gap-3">
+          <div className="flex items-center gap-6">
+            <Link
+              className="inline-flex shrink-0 items-center gap-2.5 rounded-lg text-xl font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+              href="/"
+            >
+              <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+                <Split className="size-[1.125rem]" aria-hidden />
+              </span>
+              Spliit
+            </Link>
+            <Button
+              className="hidden text-muted-foreground sm:inline-flex"
+              variant="ghost"
+              size="sm"
+              asChild
+            >
+              <Link href="/">{t('Header.groups')}</Link>
+            </Button>
+          </div>
+          <div className="flex min-w-0 items-center gap-1 rounded-xl border bg-background/70 p-0.5 sm:gap-1.5">
+            <LocaleSwitcher />
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
@@ -131,7 +122,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <ApplePwaSplash icon="/logo-with-text.png" color="#047857" />
-      <body className="min-h-[100dvh] flex flex-col items-stretch bg-slate-50 bg-opacity-30 dark:bg-background">
+      <body className="flex min-h-[100dvh] flex-col items-stretch">
         <NextIntlClientProvider messages={messages}>
           {/* Rendered inside the provider because it reads translations via
               `useTranslations`, which needs NextIntlClientProvider in its

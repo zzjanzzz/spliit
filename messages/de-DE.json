@@ -37,6 +37,8 @@
     "exportJson": "Als JSON exportieren",
     "exportCsv": "Als CSV exportieren",
     "searchPlaceholder": "Suche nach einer Ausgabe…",
+    "clearSearch": "Suche leeren",
+    "noSearchResults": "Keine Ausgaben entsprechen deiner Suche.",
     "ActiveUserModal": {
       "title": "Wer bist du?",
       "description": "Sag uns, welcher Teilnehmer du bist, um die angezeigten Informationen auf dich anzupassen.",
@@ -165,6 +167,9 @@
     "archived": "Archivierte Gruppen",
     "archive": "Gruppe archivieren",
     "unarchive": "Gruppe wiederherstellen",
+    "favorite": "Favorit",
+    "groupActions": "Aktionen für {group}",
+    "participantCount": "{count, plural, one {# Person} other {# Personen}}",
     "removeRecent": "Aus kürzlichen Gruppen entfernen",
     "RecentRemovedToast": {
       "title": "Gruppe wurde entfernt",
@@ -519,6 +524,16 @@
       "continue": "Weiter"
     },
     "Items": {
+      "title": "Belegpositionen",
+      "description": "Prüfe die Preise in {currency} und weise jede Position den richtigen Personen zu.",
+      "product": "Position {number}",
+      "price": "Preis",
+      "remove": "Position {number} entfernen",
+      "add": "Position hinzufügen",
+      "total": "Summe der Positionen {amount}",
+      "incomplete": "Gib für jede Position einen Namen und einen gültigen Preis ein und wähle die beteiligten Personen.",
+      "invalidTotal": "Gib eine gültige Belegsumme größer als null ein.",
+      "negativeShare": "Der Rabatt einer Person ist höher als ihre zugewiesenen Ausgaben. Prüfe die Zuordnung.",
       "retryScan": "Beleg erneut scannen",
       "preserveImageDetail": "Beim erneuten Scan mehr Bilddetails behalten",
       "rescanEdits": "Ein neuer Scan ersetzt die Änderungen und Zuordnungen.",

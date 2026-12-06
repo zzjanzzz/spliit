@@ -3,75 +3,110 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --background: 155 23% 96%;
+    --foreground: 166 32% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 166 32% 13%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 163 94% 24%;
-    --primary-foreground: 0 100% 100%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 142.1 76.2% 36.3%;
-    --radius: 0.5rem;
-    --chart-1: 173 58% 39%;
-    --chart-2: 12 76% 61%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --popover-foreground: 166 32% 13%;
+    --primary: 166 68% 25%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 157 27% 91%;
+    --secondary-foreground: 166 48% 22%;
+    --muted: 156 19% 93%;
+    --muted-foreground: 162 12% 36%;
+    --accent: 155 31% 91%;
+    --accent-foreground: 166 48% 20%;
+    --destructive: 356 67% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --positive: 159 64% 27%;
+    --negative: 356 64% 40%;
+    --border: 155 15% 86%;
+    --input: 155 12% 78%;
+    --ring: 165 64% 35%;
+    --radius: 0.875rem;
+    --panel-shadow:
+      0 1px 2px hsl(165 34% 11% / 0.04), 0 8px 26px hsl(165 34% 11% / 0.04);
+    --chart-1: 165 59% 34%;
+    --chart-2: 13 61% 52%;
+    --chart-3: 210 45% 45%;
+    --chart-4: 39 74% 49%;
+    --chart-5: 285 40% 54%;
   }
 
   .dark {
-    --background: 20 14.3% 4.1%;
-    --foreground: 0 0% 95%;
-    --card: 24 9.8% 10%;
-    --card-foreground: 0 0% 95%;
-    --popover: 0 0% 9%;
-    --popover-foreground: 0 0% 95%;
-    --primary: 161 90% 45%;
-    --primary-foreground: 144.9 80.4% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 12 6.5% 15.1%;
-    --accent-foreground: 0 0% 98%;
-    /* --destructive: 0 62.8% 30.6%; */
-    --destructive: 0 87% 47%;
-    --destructive-foreground: 0 85.7% 97.3%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 142.4 71.8% 29.2%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --background: 166 20% 8%;
+    --foreground: 154 20% 93%;
+    --card: 164 18% 12%;
+    --card-foreground: 154 20% 93%;
+    --popover: 164 19% 15%;
+    --popover-foreground: 154 20% 93%;
+    --primary: 156 57% 64%;
+    --primary-foreground: 164 42% 11%;
+    --secondary: 163 20% 19%;
+    --secondary-foreground: 153 23% 91%;
+    --muted: 164 15% 16%;
+    --muted-foreground: 157 12% 69%;
+    --accent: 160 24% 20%;
+    --accent-foreground: 154 26% 95%;
+    --destructive: 354 82% 72%;
+    --destructive-foreground: 352 39% 11%;
+    --positive: 151 60% 68%;
+    --negative: 354 82% 76%;
+    --border: 164 15% 23%;
+    --input: 163 14% 33%;
+    --ring: 156 55% 60%;
+    --panel-shadow:
+      0 1px 2px hsl(166 40% 3% / 0.24), 0 8px 26px hsl(166 40% 3% / 0.16);
+    --chart-1: 155 51% 58%;
+    --chart-2: 13 69% 65%;
+    --chart-3: 211 71% 67%;
+    --chart-4: 40 77% 63%;
+    --chart-5: 284 57% 70%;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  ::selection {
+    @apply bg-primary/20 text-foreground;
   }
 }
 
-.landing-header {
-  @apply bg-gradient-to-br from-emerald-800 to-emerald-600 dark:from-emerald-300 dark:to-emerald-600 bg-clip-text;
-}
+@layer components {
+  .app-shell {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-7 lg:px-10;
+  }
 
-.landing-header strong {
-  @apply font-bold text-transparent;
+  .page-heading {
+    @apply min-w-0 text-3xl leading-tight font-bold tracking-tight wrap-anywhere sm:text-4xl;
+  }
+
+  .app-panel {
+    @apply rounded-2xl border bg-card text-card-foreground;
+    box-shadow: var(--panel-shadow);
+  }
+
+  .group-banner {
+    background:
+      radial-gradient(
+        ellipse at 82% 4%,
+        hsl(var(--primary) / 0.11) 0%,
+        transparent 58%
+      ),
+      hsl(var(--card));
+  }
+
+  .amount-positive {
+    color: hsl(var(--positive));
+  }
+
+  .amount-negative {
+    color: hsl(var(--negative));
+  }
 }

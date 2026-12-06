@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Locale, localeLabels } from '@/i18n/request'
 import { setUserLocale } from '@/lib/locale'
+import { Globe2 } from 'lucide-react'
 import { useLocale } from 'next-intl'
 
 export function LocaleSwitcher() {
@@ -16,11 +17,23 @@ export function LocaleSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-my-3 text-primary">
-          <span>{localeLabels[locale]}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-0 gap-2 px-2.5"
+          title={localeLabels[locale]}
+        >
+          <Globe2
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+          <span className="max-w-28 truncate">{localeLabels[locale]}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent
+        align="end"
+        className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
+      >
         {Object.entries(localeLabels).map(([locale, label]) => (
           <DropdownMenuItem
             key={locale}

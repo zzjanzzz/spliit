@@ -14,6 +14,7 @@ import { Currency } from '@/lib/currency'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
+import { Wallet } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useState } from 'react'
 
@@ -60,7 +61,7 @@ function GlobalBalanceCard_({
 
   if (isError) {
     return (
-      <Card className="mb-4">
+      <Card>
         <CardHeader>
           <CardTitle>{t('title')}</CardTitle>
           <CardDescription>{t('description')}</CardDescription>
@@ -77,7 +78,7 @@ function GlobalBalanceCard_({
 
   if (isLoading || !data) {
     return (
-      <Card className="mb-4">
+      <Card>
         <CardHeader>
           <CardTitle>{t('title')}</CardTitle>
           <CardDescription>{t('description')}</CardDescription>
@@ -107,16 +108,24 @@ function GlobalBalanceCard_({
   const isSettledUp = currencyBalances.every(({ amount }) => amount === 0)
 
   return (
-    <Card className="mb-4">
-      <CardHeader>
-        <CardTitle>{t('title')}</CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Card className="group-banner flex flex-wrap items-center justify-between gap-4 p-4 sm:gap-6 sm:p-6">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div
+          className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+          aria-hidden
+        >
+          <Wallet className="size-5" />
+        </div>
+        <div className="space-y-1">
+          <CardTitle>{t('title')}</CardTitle>
+          <CardDescription>{t('description')}</CardDescription>
+        </div>
+      </div>
+      <div className="w-full sm:w-auto sm:max-w-full">
         {isSettledUp ? (
           <p className="text-muted-foreground text-sm">{t('settledUp')}</p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-wrap gap-2">
             {currencyBalances.map(({ currency, amount }) => {
               if (amount === 0) return null
               const formatted = formatCurrency(
@@ -127,15 +136,15 @@ function GlobalBalanceCard_({
               return (
                 <li
                   key={currency.code || currency.symbol}
-                  className="flex justify-between items-baseline gap-2 text-sm"
+                  className="min-w-32 rounded-xl border bg-card px-3 py-2"
                 >
-                  <span className="text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     {amount > 0 ? t('owedToYou') : t('youOwe')}
                   </span>
                   <span
                     className={cn(
-                      'font-semibold tabular-nums',
-                      amount > 0 ? 'text-green-600' : 'text-red-600',
+                      'font-bold tracking-tight tabular-nums sm:text-lg',
+                      amount > 0 ? 'amount-positive' : 'amount-negative',
                     )}
                   >
                     {formatted}
@@ -145,7 +154,7 @@ function GlobalBalanceCard_({
             })}
           </ul>
         )}
-      </CardContent>
+      </div>
     </Card>
   )
 }

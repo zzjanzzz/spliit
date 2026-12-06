@@ -120,8 +120,8 @@ export function SplitwiseImportForm() {
   }
 
   return (
-    <section className="space-y-5 rounded-lg border bg-card p-4 sm:p-6">
-      <h1 className="text-2xl font-semibold">{t('title')}</h1>
+    <section className="app-panel space-y-5 p-4 sm:p-6">
+      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
       {imported ? (
         <div className="space-y-3">
           <p role="status">{t('complete', { count: imported.length })}</p>

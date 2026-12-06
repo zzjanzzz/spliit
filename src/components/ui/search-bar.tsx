@@ -1,9 +1,10 @@
 import * as React from 'react'
 
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useTranslations } from 'next-intl'
-import { Search, XCircle } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -21,27 +22,26 @@ const SearchBar = React.forwardRef<HTMLInputElement, InputProps>(
     }
 
     return (
-      <div className="mx-4 sm:mx-6 flex relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+      <div className="relative mx-4 flex sm:mx-6">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
-          type={type}
+          type={type ?? 'search'}
           className={cn(
-            'pl-10 text-sm focus:text-base bg-muted border-none text-muted-foreground',
+            'h-11 bg-muted/50 ps-10 pe-10 [&::-webkit-search-cancel-button]:appearance-none',
             className,
           )}
           ref={ref}
           placeholder={t("searchPlaceholder")}
+          aria-label={t('searchPlaceholder')}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           {...props}
         />
-        <XCircle
-          className={cn(
-            'absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 cursor-pointer',
-            !value && 'hidden',
-          )}
-          onClick={() => setValue('')}
-        />
+        {value && (
+          <Button type="button" size="icon" variant="ghost" className="absolute end-1 top-1/2 size-9 -translate-y-1/2 text-muted-foreground" aria-label={t('clearSearch')} onClick={() => setValue('')}>
+            <X className="size-4" aria-hidden />
+          </Button>
+        )}
       </div>
     )
   },

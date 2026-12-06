@@ -9,11 +9,12 @@ import {
   RecentGroups,
 } from '@/app/groups/recent-groups-helpers'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getGroups } from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { trpc } from '@/trpc/client'
 import { AppRouterOutput } from '@/trpc/routers/_app'
-import { Loader2 } from 'lucide-react'
+import { Archive, ShieldCheck, Star, Users } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import {
@@ -89,7 +90,13 @@ export function RecentGroupList() {
     loadGroups()
   }, [loadGroups])
 
-  if (state.status === 'pending') return null
+  if (state.status === 'pending') {
+    return (
+      <GroupsPage reload={loadGroups}>
+        <GroupsLoading />
+      </GroupsPage>
+    )
+  }
 
   return (
     <RecentGroupList_
@@ -135,9 +142,9 @@ function RecentGroupList_({
   if (isError) {
     return (
       <GroupsPage reload={refreshGroupsFromStorage}>
-        <div className="text-sm space-y-2">
-          <p>{t('loadError')}</p>
-          <Button variant="secondary" onClick={() => refetch()}>
+        <div className="app-panel space-y-3 p-5 text-sm sm:p-6" role="alert">
+          <p className="text-muted-foreground">{t('loadError')}</p>
+          <Button variant="outline" onClick={() => refetch()}>
             {t('retry')}
           </Button>
         </div>
@@ -148,10 +155,7 @@ function RecentGroupList_({
   if (isLoading || !data) {
     return (
       <GroupsPage reload={refreshGroupsFromStorage}>
-        <p>
-          <Loader2 className="w-4 m-4 mr-2 inline animate-spin" />{' '}
-          {t('loadingRecent')}
-        </p>
+        <GroupsLoading />
       </GroupsPage>
     )
   }
@@ -159,9 +163,19 @@ function RecentGroupList_({
   if (data.groups.length === 0) {
     return (
       <GroupsPage reload={refreshGroupsFromStorage}>
-        <div className="text-sm space-y-2">
-          <p>{t('NoRecent.description')}</p>
-          <p>{t('NoRecent.joinExisting')}</p>
+        <div className="app-panel flex flex-col items-center gap-4 px-5 py-12 text-center sm:py-16">
+          <div
+            className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"
+            aria-hidden
+          >
+            <Users className="size-6" />
+          </div>
+          <div className="max-w-xs space-y-1.5">
+            <p className="font-semibold">{t('NoRecent.description')}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t('NoRecent.joinExisting')}
+            </p>
+          </div>
         </div>
       </GroupsPage>
     )
@@ -178,8 +192,17 @@ function RecentGroupList_({
       <GlobalBalanceCard groups={groups} />
 
       {starredGroupInfo.length > 0 && (
-        <>
-          <h2 className="mb-2">{t('starred')}</h2>
+        <section className="space-y-3" aria-labelledby="starred-groups">
+          <h2
+            id="starred-groups"
+            className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+          >
+            <Star
+              className="size-4 text-amber-600 dark:text-amber-400"
+              aria-hidden
+            />
+            {t('starred')}
+          </h2>
           <GroupList
             groups={starredGroupInfo}
             groupDetails={data.groups}
@@ -187,12 +210,17 @@ function RecentGroupList_({
             starredGroups={starredGroups}
             refreshGroupsFromStorage={refreshGroupsFromStorage}
           />
-        </>
+        </section>
       )}
 
       {groupInfo.length > 0 && (
-        <>
-          <h2 className="mt-6 mb-2">{t('recent')}</h2>
+        <section className="space-y-3" aria-labelledby="recent-groups">
+          <h2
+            id="recent-groups"
+            className="text-lg font-semibold tracking-tight"
+          >
+            {t('recent')}
+          </h2>
           <GroupList
             groups={groupInfo}
             groupDetails={data.groups}
@@ -200,13 +228,19 @@ function RecentGroupList_({
             starredGroups={starredGroups}
             refreshGroupsFromStorage={refreshGroupsFromStorage}
           />
-        </>
+        </section>
       )}
 
       {archivedGroupInfo.length > 0 && (
-        <>
-          <h2 className="mt-6 mb-2 opacity-50">{t('archived')}</h2>
-          <div className="opacity-50">
+        <section className="space-y-3" aria-labelledby="archived-groups">
+          <h2
+            id="archived-groups"
+            className="flex items-center gap-2 text-lg font-semibold tracking-tight text-muted-foreground"
+          >
+            <Archive className="size-4" aria-hidden />
+            {t('archived')}
+          </h2>
+          <div>
             <GroupList
               groups={archivedGroupInfo}
               groupDetails={data.groups}
@@ -215,7 +249,7 @@ function RecentGroupList_({
               refreshGroupsFromStorage={refreshGroupsFromStorage}
             />
           </div>
-        </>
+        </section>
       )}
     </GroupsPage>
   )
@@ -235,7 +269,7 @@ function GroupList({
   refreshGroupsFromStorage: () => void
 }) {
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
       {groups.map((group) => (
         <RecentGroupListCard
           key={group.id}
@@ -252,6 +286,24 @@ function GroupList({
   )
 }
 
+function GroupsLoading() {
+  const t = useTranslations('Groups')
+  return (
+    <div role="status" className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+      <span className="sr-only">{t('loadingRecent')}</span>
+      {Array.from({ length: 2 }, (_, index) => (
+        <div key={index} className="app-panel space-y-4 p-5" aria-hidden>
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-11 rounded-xl" />
+            <Skeleton className="h-5 w-36" />
+          </div>
+          <Skeleton className="h-3 w-44 max-w-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function GroupsPage({
   children,
   reload,
@@ -260,18 +312,22 @@ function GroupsPage({
   const admin = useTranslations('Admin')
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h1 className="font-bold text-2xl flex-1">
-          <Link href="/">{t('myGroups')}</Link>
-        </h1>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <h1 className="page-heading">{t('myGroups')}</h1>
+        <div className="flex min-w-0 flex-wrap gap-2">
           <AddGroupByUrlButton reload={reload} />
           <Button asChild variant="outline">
-            <Link href="/admin">{admin('link')}</Link>
+            <Link href="/admin" className="gap-2">
+              <ShieldCheck
+                className="size-4 text-muted-foreground"
+                aria-hidden
+              />
+              {admin('link')}
+            </Link>
           </Button>
         </div>
       </div>
-      <div>{children}</div>
+      <div className="space-y-7 sm:space-y-8">{children}</div>
     </>
   )
 }

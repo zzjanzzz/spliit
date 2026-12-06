@@ -7,6 +7,7 @@ import { effectiveBaseUrl, env } from '@/lib/env'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
+import { FileUp, LogOut, Plus, ShieldCheck, Users } from 'lucide-react'
 import { getFormatter, getTranslations } from 'next-intl/server'
 import Link from 'next/link'
 import { AdminReceiptQueue } from './receipt-queue'
@@ -31,9 +32,15 @@ export default async function AdminPage({
 
   if (!(await hasAdminSession())) {
     return (
-      <main className="mx-auto w-full max-w-sm px-4 py-10 sm:px-6">
-        <section className="space-y-5 rounded-lg border bg-card p-5 text-card-foreground sm:p-6">
-          <h1 className="text-2xl font-semibold">{t('signin')}</h1>
+      <main className="mx-auto w-full max-w-md px-4 py-12 sm:px-6 sm:py-16">
+        <section className="app-panel space-y-5 p-5 sm:p-7">
+          <div
+            className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"
+            aria-hidden
+          >
+            <ShieldCheck className="size-6" />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight">{t('signin')}</h1>
           {env.SPLIIT_ADMIN_PASSWORD ? (
             <form
               method="post"
@@ -96,21 +103,26 @@ export default async function AdminPage({
   })
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t('title')}</h1>
+    <main className="app-shell space-y-7 py-7 sm:space-y-9 sm:py-12">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <h1 className="page-heading">{t('title')}</h1>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href="/admin/groups/new">{t('create')}</Link>
+            <Link href="/admin/groups/new" className="gap-2">
+              <Plus className="size-4" aria-hidden />
+              {t('create')}
+            </Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href="/admin/groups/import">
+            <Link href="/admin/groups/import" className="gap-2">
+              <FileUp className="size-4 text-muted-foreground" aria-hidden />
               {t('SplitwiseImport.title')}
             </Link>
           </Button>
           <form method="post" action="/api/admin/session">
             <input type="hidden" name="intent" value="logout" />
-            <Button type="submit" variant="outline">
+            <Button type="submit" variant="ghost" className="gap-2">
+              <LogOut className="size-4 text-muted-foreground" aria-hidden />
               {t('signout')}
             </Button>
           </form>
@@ -118,9 +130,12 @@ export default async function AdminPage({
       </div>
       <section
         aria-labelledby="admin-groups"
-        className="rounded-lg border bg-card text-card-foreground"
+        className="app-panel overflow-hidden"
       >
-        <h2 id="admin-groups" className="border-b px-4 py-3 font-semibold">
+        <h2
+          id="admin-groups"
+          className="border-b px-4 py-3 text-lg font-semibold tracking-tight sm:px-6 sm:py-4"
+        >
           {t('groups')}
         </h2>
         {groups.length ? (
@@ -130,9 +145,15 @@ export default async function AdminPage({
               return (
                 <li
                   key={group.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
+                  className="flex items-center gap-3 px-4 py-3 sm:px-6"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div
+                    className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+                    aria-hidden
+                  >
+                    <Users className="size-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <Link
                       href={path}
                       className="block break-words font-medium hover:underline"

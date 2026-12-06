@@ -12,6 +12,7 @@ import {
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import dayjs from 'dayjs'
+import { Receipt, Search } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { forwardRef, useEffect, useMemo, useState } from 'react'
@@ -116,14 +117,28 @@ const ExpenseListForSearch = ({
 
   if (expenses.length === 0)
     return (
-      <p className="px-6 text-sm py-6">
-        {t('noExpenses')}{' '}
-        <Button variant="link" asChild className="-m-4">
-          <Link href={`/groups/${groupId}/expenses/create`}>
-            {t('createFirst')}
-          </Link>
-        </Button>
-      </p>
+      <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
+        <div
+          className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"
+          aria-hidden
+        >
+          {searchText ? (
+            <Search className="size-5" />
+          ) : (
+            <Receipt className="size-5" />
+          )}
+        </div>
+        <p className="text-sm font-medium">
+          {t(searchText ? 'noSearchResults' : 'noExpenses')}
+        </p>
+        {!searchText && (
+          <Button variant="outline" asChild>
+            <Link href={`/groups/${groupId}/expenses/create`}>
+              {t('createFirst')}
+            </Link>
+          </Button>
+        )}
+      </div>
     )
 
   return (
@@ -133,24 +148,22 @@ const ExpenseListForSearch = ({
         if (!groupExpenses || groupExpenses.length === 0) return null
 
         return (
-          <div key={expenseGroup}>
-            <div
-              className={
-                'text-muted-foreground text-xs pl-4 sm:pl-6 py-1 font-semibold sticky top-16 bg-white dark:bg-[#1b1917]'
-              }
-            >
+          <section key={expenseGroup}>
+            <h3 className="border-y bg-muted/60 px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground sm:px-6">
               {t(`Groups.${expenseGroup}`)}
+            </h3>
+            <div className="divide-y">
+              {groupExpenses.map((expense) => (
+                <ExpenseCard
+                  key={expense.id}
+                  expense={expense}
+                  currency={getCurrencyFromGroup(group)}
+                  groupId={groupId}
+                  participantCount={group.participants.length}
+                />
+              ))}
             </div>
-            {groupExpenses.map((expense) => (
-              <ExpenseCard
-                key={expense.id}
-                expense={expense}
-                currency={getCurrencyFromGroup(group)}
-                groupId={groupId}
-                participantCount={group.participants.length}
-              />
-            ))}
-          </div>
+          </section>
         )
       })}
       {hasMore && <ExpensesLoading ref={loadingRef} />}

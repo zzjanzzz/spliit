@@ -21,10 +21,11 @@ export function Money({
   return (
     <span
       className={cn(
-        colored && amount <= 1
-          ? 'text-red-600'
-          : colored && amount >= 1
-            ? 'text-green-600'
+        'tabular-nums',
+        colored && amount < 0
+          ? 'amount-negative'
+          : colored && amount > 0
+            ? 'amount-positive'
             : '',
         bold && 'font-bold',
       )}

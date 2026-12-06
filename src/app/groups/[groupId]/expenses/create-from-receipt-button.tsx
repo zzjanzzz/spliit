@@ -177,6 +177,7 @@ export function CreateFromReceiptButton() {
           size="icon"
           variant="secondary"
           title={t('Dialog.triggerTitle')}
+          aria-label={t('Dialog.triggerTitle')}
         >
           <Receipt className="size-4" />
         </Button>
@@ -368,7 +369,7 @@ export function ReceiptScanQueue() {
 
   return (
     <section
-      className="mx-4 space-y-3 rounded-lg border p-3 sm:mx-6 sm:p-4"
+      className="mx-4 space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:mx-6 sm:p-4"
       aria-labelledby="receipt-queue-title"
     >
       <h3 id="receipt-queue-title" className="font-semibold">
@@ -384,79 +385,88 @@ export function ReceiptScanQueue() {
           const canCancel = job.status === 'QUEUED' || job.status === 'RUNNING'
           const reviewable = !canCancel && !job.cancelling
           return (
-            <li key={job.id} className="flex flex-wrap items-center gap-3 py-2">
+            <li
+              key={job.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+            >
               <Image
                 src={`${documentUploadPath(groupId)}/${job.id}`}
                 width={job.width}
                 height={job.height}
                 unoptimized
                 loading="lazy"
-                className="size-10 rounded bg-muted object-contain"
+                className="size-10 self-start rounded-lg bg-card object-contain"
                 alt=""
               />
-              <div className="min-w-32 flex-1">
+              <div className="min-w-0 space-y-0.5">
                 <p className="font-medium wrap-anywhere">
                   {job.title ?? t('Queue.receipt')}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatDate(job.createdAt, locale, {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+                  <span>
+                    {formatDate(job.createdAt, locale, {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </span>
+                  <Badge
+                    role="status"
+                    variant={
+                      job.status === 'FAILED' ? 'destructive' : 'secondary'
+                    }
+                  >
+                    {job.cancelling
+                      ? t('Queue.cancelling')
+                      : job.translationStatus === 'RUNNING'
+                        ? t('Translation.loading')
+                        : t(`Queue.status.${job.status}`)}
+                  </Badge>
+                  {job.translationStatus === 'QUEUED' && (
+                    <Badge role="status" variant="secondary">
+                      {t('Translation.queued')}
+                    </Badge>
+                  )}
+                </div>
               </div>
-              <Badge
-                role="status"
-                variant={job.status === 'FAILED' ? 'destructive' : 'secondary'}
-              >
-                {job.cancelling
-                  ? t('Queue.cancelling')
-                  : job.translationStatus === 'RUNNING'
-                    ? t('Translation.loading')
-                    : t(`Queue.status.${job.status}`)}
-              </Badge>
-              {job.translationStatus === 'QUEUED' && (
-                <Badge role="status" variant="secondary">
-                  {t('Translation.queued')}
-                </Badge>
-              )}
-              {reviewable && (
-                <ReviewReceiptButton
-                  id={job.id}
-                  startOpen={reopen === job.id}
-                />
-              )}
-              {canCancel && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={cancel.isPending}
-                  onClick={() =>
-                    cancel.mutate({
-                      groupId,
-                      id: job.id,
-                      queuedAt: job.queuedAt,
-                    })
-                  }
-                >
-                  {job.translationStatus === 'RUNNING'
-                    ? t('Translation.cancel')
-                    : t('Queue.cancel')}
-                </Button>
-              )}
-              {job.status !== 'RUNNING' && !job.cancelling && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title={t('Queue.discard')}
-                  aria-label={t('Queue.discard')}
-                  disabled={discard.isPending}
-                  onClick={() => discard.mutate({ groupId, id: job.id })}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              )}
+              <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-2 sm:col-start-3 sm:row-start-1 sm:justify-end">
+                {reviewable && (
+                  <ReviewReceiptButton
+                    id={job.id}
+                    startOpen={reopen === job.id}
+                  />
+                )}
+                {canCancel && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={cancel.isPending}
+                    onClick={() =>
+                      cancel.mutate({
+                        groupId,
+                        id: job.id,
+                        queuedAt: job.queuedAt,
+                      })
+                    }
+                  >
+                    {job.translationStatus === 'RUNNING'
+                      ? t('Translation.cancel')
+                      : t('Queue.cancel')}
+                  </Button>
+                )}
+                {job.status !== 'RUNNING' && !job.cancelling && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title={t('Queue.discard')}
+                    aria-label={t('Queue.discard')}
+                    disabled={discard.isPending}
+                    onClick={() => discard.mutate({ groupId, id: job.id })}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
+              </div>
             </li>
           )
         })}
@@ -749,9 +759,9 @@ function ReceiptDialogContent({
     null
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-col text-sm">
-      <div className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 md:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
-        <section className="min-w-0 space-y-3 rounded-lg border p-3 md:sticky md:top-0">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col text-sm">
+      <div className="grid min-h-0 flex-1 content-start items-start gap-4 overflow-y-auto overscroll-contain bg-background px-4 py-4 sm:px-6 md:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
+        <section className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sm:p-4 md:sticky md:top-0 md:max-h-[calc(100dvh-14rem)] md:overflow-y-auto">
           {job?.status === 'FAILED' && (
             <p role="status" className="text-destructive">
               {t('ScanError.description')}
@@ -826,7 +836,7 @@ function ReceiptDialogContent({
             </div>
           </div>
           {document && (
-            <details className="rounded-md border p-2">
+            <details className="rounded-lg border bg-background/70 p-2.5">
               <summary className="cursor-pointer font-medium">
                 {t('Dialog.viewImage')}
               </summary>
@@ -906,7 +916,9 @@ function ReceiptDialogContent({
           )}
         </section>
         <fieldset disabled={pending} className="min-w-0 space-y-3">
-          <legend className="font-semibold">{t('Items.title')}</legend>
+          <legend className="mb-1 text-base font-semibold tracking-tight">
+            {t('Items.title')}
+          </legend>
           <p className="text-muted-foreground">
             {t('Items.description', {
               currency: currency.code || currency.symbol,
@@ -924,13 +936,19 @@ function ReceiptDialogContent({
               </p>
             )}
           {items.length > 0 && (
-            <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+            <div className="space-y-2.5 rounded-2xl border border-primary/20 bg-primary/5 p-3 sm:p-4">
               <p className="font-medium tabular-nums" aria-live="polite">
                 {t('Items.assignmentProgress', {
                   assigned: assignedCount,
                   total: items.length,
                 })}
               </p>
+              <progress
+                aria-hidden="true"
+                value={assignedCount}
+                max={items.length}
+                className="block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-primary/10 [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-primary/10 [&::-webkit-progress-value]:bg-primary"
+              />
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -1017,9 +1035,12 @@ function ReceiptDialogContent({
                   })
                 : []
             return (
-              <div key={item.id} className="space-y-2 rounded-md border p-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_auto]">
-                  <label className="min-w-0">
+              <div
+                key={item.id}
+                className="space-y-3 rounded-xl border bg-card p-3 sm:p-4"
+              >
+                <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_auto]">
+                  <label className="min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
                     {t('Items.product', { number: index + 1 })}
                     <Input
                       value={item.name}
@@ -1030,12 +1051,12 @@ function ReceiptDialogContent({
                       }}
                     />
                   </label>
-                  <label className="min-w-0">
+                  <label className="min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
                     {t('Items.price')}
                     <Input
                       inputMode="decimal"
                       aria-invalid={item.amount === null}
-                      className="tabular-nums aria-invalid:border-destructive"
+                      className="px-2 text-foreground tabular-nums aria-invalid:border-destructive sm:px-3"
                       value={item.price}
                       onChange={(event) => {
                         const price = event.target.value
@@ -1103,7 +1124,13 @@ function ReceiptDialogContent({
                   className="space-y-2 border-t pt-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium">
+                    <span
+                      className={
+                        item.participants.length
+                          ? 'text-sm font-medium text-primary'
+                          : 'text-sm font-medium text-muted-foreground'
+                      }
+                    >
                       {t('Items.assignmentCount', {
                         count: item.participants.length,
                       })}
@@ -1140,7 +1167,7 @@ function ReceiptDialogContent({
                           size="sm"
                           variant={selected ? 'default' : 'outline'}
                           aria-pressed={selected}
-                          className="h-auto min-h-10 max-w-full justify-start whitespace-normal wrap-anywhere rounded-full"
+                          className="h-auto min-h-10 max-w-full justify-start gap-1.5 rounded-full whitespace-normal wrap-anywhere"
                           onClick={() =>
                             updateItem(item.id, (line) =>
                               setItemParticipants(
@@ -1290,11 +1317,11 @@ function ReceiptDialogContent({
           )}
         </fieldset>
       </div>
-      <div className="flex shrink-0 items-center gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="min-w-0 flex-1 wrap-anywhere" aria-live="polite">
           {items.length > 0 && validPrices && (
             <>
-              <p className="font-medium tabular-nums">
+              <p className="font-semibold tabular-nums">
                 {t('Items.total', {
                   amount: formatCurrency(currency, itemTotal, locale),
                 })}
@@ -1397,7 +1424,7 @@ function ReceiptDialogContent({
 export function ReceiptOcrPreview({ text }: { text: string }) {
   const t = useTranslations('CreateFromReceipt.Dialog')
   return (
-    <details className="min-w-0 rounded-md border p-2">
+    <details className="min-w-0 rounded-lg border bg-background/70 p-2.5">
       <summary className="cursor-pointer font-medium">{t('viewOcr')}</summary>
       <pre
         role="region"
@@ -1432,14 +1459,16 @@ function CreateFromReceiptDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="flex max-h-[92dvh] w-[calc(100%_-_2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        <DialogHeader className="shrink-0 pt-5 pr-12 pb-4 pl-6">
-          <DialogTitle className="flex items-center gap-2">{title}</DialogTitle>
-          <DialogDescription className="text-left">
+      <DialogContent className="flex max-h-[94dvh] w-[calc(100%_-_2rem)] flex-col gap-0 overflow-hidden rounded-2xl bg-card p-0 sm:max-w-5xl">
+        <DialogHeader className="shrink-0 border-b px-6 pt-5 pb-4 pe-12">
+          <DialogTitle className="flex items-center gap-2 text-xl">
+            {title}
+          </DialogTitle>
+          <DialogDescription className="text-start">
             {description}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-col">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </DialogContent>
     </Dialog>
   )
@@ -1457,10 +1486,12 @@ function CreateFromReceiptDrawer({
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-      <DrawerContent className="max-h-[90dvh] overflow-hidden">
-        <DrawerHeader className="relative shrink-0 pr-14 text-left">
-          <DrawerTitle className="flex items-center gap-2">{title}</DrawerTitle>
-          <DrawerDescription className="text-left">
+      <DrawerContent className="max-h-[93dvh] overflow-hidden rounded-t-2xl bg-card">
+        <DrawerHeader className="relative shrink-0 border-b pe-14 text-start">
+          <DrawerTitle className="flex items-center gap-2 text-xl">
+            {title}
+          </DrawerTitle>
+          <DrawerDescription className="text-start">
             {description}
           </DrawerDescription>
           <DrawerClose asChild>
@@ -1468,14 +1499,14 @@ function CreateFromReceiptDrawer({
               type="button"
               size="icon"
               variant="ghost"
-              className="absolute top-2 right-2"
+              className="absolute end-2 top-2"
               aria-label={t('close')}
             >
               <X className="size-4" aria-hidden />
             </Button>
           </DrawerClose>
         </DrawerHeader>
-        <div data-vaul-no-drag className="flex min-h-0 flex-col">
+        <div data-vaul-no-drag className="flex min-h-0 flex-1 flex-col">
           {children}
         </div>
       </DrawerContent>

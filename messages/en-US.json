@@ -45,6 +45,8 @@
     "exportJson": "Export to JSON",
     "exportCsv": "Export to CSV",
     "searchPlaceholder": "Search for an expense…",
+    "clearSearch": "Clear search",
+    "noSearchResults": "No expenses match your search.",
     "ActiveUserModal": {
       "title": "Who are you?",
       "description": "Tell us which participant you are to let us customize how the information is displayed.",
@@ -184,6 +186,9 @@
     "archived": "Archived groups",
     "archive": "Archive group",
     "unarchive": "Unarchive group",
+    "favorite": "Favorite group",
+    "groupActions": "Actions for {group}",
+    "participantCount": "{count, plural, one {# participant} other {# participants}}",
     "removeRecent": "Remove from recent groups",
     "RecentRemovedToast": {
       "title": "Group has been removed",

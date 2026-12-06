@@ -27,8 +27,14 @@ export function ShareButton({ group }: Props) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button title={t('title')} size="icon" className="flex-shrink-0">
-          <Share className="w-4 h-4" />
+        <Button
+          title={t('title')}
+          aria-label={t('title')}
+          variant="outline"
+          className="shrink-0 gap-2 px-2.5 sm:px-4"
+        >
+          <Share className="size-4" aria-hidden />
+          <span className="hidden sm:inline">{t('title')}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="[&_p]:text-sm flex flex-col gap-3">

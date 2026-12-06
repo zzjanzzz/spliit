@@ -15,12 +15,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
+import { cn } from '@/lib/utils'
 import { AppRouterOutput } from '@/trpc/routers/_app'
-import { StarFilledIcon } from '@radix-ui/react-icons'
-import { Calendar, MoreHorizontal, Star, Users } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  MoreHorizontal,
+  Star,
+  Users,
+} from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 
 export function RecentGroupListCard({
   group,
@@ -35,125 +40,123 @@ export function RecentGroupListCard({
   isArchived: boolean
   refreshGroupsFromStorage: () => void
 }) {
-  const router = useRouter()
   const locale = useLocale()
   const toast = useToast()
   const t = useTranslations('Groups')
+  const name = groupDetail?.name ?? group.name
 
   return (
-    <li key={group.id}>
-      <Button
-        variant="secondary"
-        className="h-fit w-full py-3 rounded-lg border bg-card shadow-sm"
-        asChild
-      >
-        <div
-          className="text-base"
-          onClick={() => router.push(`/groups/${group.id}`)}
-        >
-          <div className="w-full flex flex-col gap-1">
-            <div className="text-base flex gap-2 justify-between">
-              <Link
-                href={`/groups/${group.id}`}
-                className="flex-1 overflow-hidden text-ellipsis"
-              >
-                {group.name}
-              </Link>
-              <span className="flex-shrink-0">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="-my-3 -ml-3 -mr-1.5"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    if (isStarred) {
-                      unstarGroup(group.id)
-                    } else {
-                      starGroup(group.id)
-                      unarchiveGroup(group.id)
-                    }
-                    refreshGroupsFromStorage()
-                  }}
-                >
-                  {isStarred ? (
-                    <StarFilledIcon className="w-4 h-4 text-orange-400" />
-                  ) : (
-                    <Star className="w-4 h-4 text-muted-foreground" />
-                  )}
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="-my-3 -mr-3 -ml-1.5"
-                    >
-                      <MoreHorizontal className="w-4 h-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        deleteRecentGroup(group)
-                        refreshGroupsFromStorage()
-
-                        toast.toast({
-                          title: t('RecentRemovedToast.title'),
-                          description: t('RecentRemovedToast.description'),
-                        })
-                      }}
-                    >
-                      {t('removeRecent')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        if (isArchived) {
-                          unarchiveGroup(group.id)
-                        } else {
-                          archiveGroup(group.id)
-                          unstarGroup(group.id)
-                        }
-                        refreshGroupsFromStorage()
-                      }}
-                    >
-                      {t(isArchived ? 'unarchive' : 'archive')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </span>
-            </div>
-            <div className="text-muted-foreground font-normal text-xs">
-              {groupDetail ? (
-                <div className="w-full flex items-center justify-between">
-                  <div className="flex items-center">
-                    <Users className="w-3 h-3 inline mr-1" />
-                    <span>{groupDetail._count.participants}</span>
-                  </div>
-                  <div className="flex items-center">
-                    <Calendar className="w-3 h-3 inline mx-1" />
-                    <span>
-                      {new Date(groupDetail.createdAt).toLocaleDateString(
-                        locale,
-                        {
-                          dateStyle: 'medium',
-                        },
-                      )}
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex justify-between">
-                  <Skeleton className="h-4 w-6 rounded-full" />
-                  <Skeleton className="h-4 w-24 rounded-full" />
-                </div>
-              )}
-            </div>
-          </div>
+    <li className="app-panel group relative flex min-w-0 flex-col gap-4 p-4 transition-colors hover:border-primary/40 sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Users className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1 self-center">
+          <h3 className="font-semibold leading-snug tracking-tight wrap-anywhere sm:text-lg">
+            <Link
+              href={`/groups/${group.id}`}
+              className="after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-offset-2"
+            >
+              {name}
+            </Link>
+          </h3>
         </div>
-      </Button>
+        <div className="relative z-10 -me-1 -mt-1 flex shrink-0">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-9"
+            aria-label={t('favorite')}
+            aria-pressed={isStarred}
+            onClick={() => {
+              if (isStarred) {
+                unstarGroup(group.id)
+              } else {
+                starGroup(group.id)
+                unarchiveGroup(group.id)
+              }
+              refreshGroupsFromStorage()
+            }}
+          >
+            <Star
+              className={cn(
+                'size-4',
+                isStarred
+                  ? 'fill-amber-400 text-amber-600 dark:text-amber-400'
+                  : 'text-muted-foreground',
+              )}
+              aria-hidden
+            />
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-9 text-muted-foreground"
+                aria-label={t('groupActions', { group: name })}
+              >
+                <MoreHorizontal className="size-4" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                className="text-destructive"
+                onClick={() => {
+                  deleteRecentGroup(group)
+                  refreshGroupsFromStorage()
+
+                  toast.toast({
+                    title: t('RecentRemovedToast.title'),
+                    description: t('RecentRemovedToast.description'),
+                  })
+                }}
+              >
+                {t('removeRecent')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  if (isArchived) {
+                    unarchiveGroup(group.id)
+                  } else {
+                    archiveGroup(group.id)
+                    unstarGroup(group.id)
+                  }
+                  refreshGroupsFromStorage()
+                }}
+              >
+                {t(isArchived ? 'unarchive' : 'archive')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+        {groupDetail ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="size-3.5" aria-hidden />
+              {t('participantCount', {
+                count: groupDetail._count.participants,
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="size-3.5" aria-hidden />
+              <time dateTime={new Date(groupDetail.createdAt).toISOString()}>
+                {new Date(groupDetail.createdAt).toLocaleDateString(locale, {
+                  dateStyle: 'medium',
+                })}
+              </time>
+            </span>
+          </div>
+        ) : (
+          <Skeleton className="h-4 w-36 rounded-full" />
+        )}
+        <ArrowRight
+          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary rtl:rotate-180"
+          aria-hidden
+        />
+      </div>
     </li>
   )
 }

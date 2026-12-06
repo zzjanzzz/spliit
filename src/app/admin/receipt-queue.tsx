@@ -19,10 +19,7 @@ export async function AdminReceiptQueue() {
     ) ?? false
 
   return (
-    <section
-      aria-labelledby="admin-receipt-queue"
-      className="rounded-lg border bg-card text-card-foreground"
-    >
+    <section aria-labelledby="admin-receipt-queue" className="app-panel">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <h2 id="admin-receipt-queue" className="font-semibold">
           {t('title')}

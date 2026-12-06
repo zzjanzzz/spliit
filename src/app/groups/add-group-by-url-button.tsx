@@ -79,7 +79,10 @@ export function AddGroupByUrlButton({ reload }: Props) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary">{t('button')}</Button>
+        <Button className="gap-2">
+          <LinkIcon className="size-4" aria-hidden />
+          {t('button')}
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align={isDesktop ? 'end' : 'start'}

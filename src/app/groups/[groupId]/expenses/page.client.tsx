@@ -8,13 +8,7 @@ import {
 import { ExpenseList } from '@/app/groups/[groupId]/expenses/expense-list'
 import ExportButton from '@/app/groups/[groupId]/export-button'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { TrackPage } from '@/lib/analytics/track-page'
 import { Plus, Trash2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
@@ -32,13 +26,13 @@ export default function GroupExpensesPageClient({
   return (
     <>
       <TrackPage path={`/groups/${groupId}/expenses`} />
-      <Card className="mb-4 rounded-none -mx-4 border-x-0 sm:border-x sm:rounded-lg sm:mx-0">
-        <div className="flex flex-1">
-          <CardHeader className="flex-1 p-4 sm:p-6">
-            <CardTitle>{t('title')}</CardTitle>
-            <CardDescription>{t('description')}</CardDescription>
-          </CardHeader>
-          <CardHeader className="p-4 sm:p-6 flex flex-row space-y-0 gap-2">
+      <Card className="min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-6">
+          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            {t('title')}
+          </h2>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {enableReceiptExtract && <CreateFromReceiptButton />}
             <ExportButton groupId={groupId} />
             <Button asChild size="icon" variant="outline">
               <Link
@@ -46,22 +40,23 @@ export default function GroupExpensesPageClient({
                 title={t('Trash.title')}
                 aria-label={t('Trash.title')}
               >
-                <Trash2 className="size-4" />
+                <Trash2 className="size-4" aria-hidden />
               </Link>
             </Button>
-            {enableReceiptExtract && <CreateFromReceiptButton />}
-            <Button asChild size="icon">
+            <Button asChild className="gap-2 px-2.5 sm:px-4">
               <Link
                 href={`/groups/${groupId}/expenses/create`}
                 title={t('create')}
+                aria-label={t('create')}
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="size-4" aria-hidden />
+                <span className="hidden sm:inline">{t('create')}</span>
               </Link>
             </Button>
-          </CardHeader>
+          </div>
         </div>
 
-        <CardContent className="p-0 pt-2 pb-4 sm:pb-6 flex flex-col gap-4 relative">
+        <CardContent className="flex flex-col gap-4 p-0 pt-4 pb-2 sm:p-0 sm:pt-5 sm:pb-3">
           {enableReceiptExtract && <ReceiptScanQueue />}
           <ExpenseList />
         </CardContent>

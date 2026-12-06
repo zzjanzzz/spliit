@@ -20,8 +20,7 @@ type Props = {
 export function GroupTabs({ groupId }: Props) {
   const t = useTranslations()
   const pathname = usePathname()
-  const value =
-    pathname.replace(/\/groups\/[^\/]+\/([^/]+).*/, '$1') || 'expenses'
+  const value = pathname.split('/')[3] || 'expenses'
   const router = useRouter()
 
   const tabs: { value: string; label: string; Icon: ComponentType<any> }[] = [
@@ -36,22 +35,22 @@ export function GroupTabs({ groupId }: Props) {
   return (
     <Tabs
       value={value}
-      className="[&>*]:border flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="w-full min-w-0"
       onValueChange={(value) => {
         router.push(`/groups/${groupId}/${value}`)
       }}
     >
-      <TabsList>
+      <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border bg-background/80 p-1 sm:grid-cols-6">
         {tabs.map(({ value, label, Icon }) => (
           <TabsTrigger
             key={value}
             value={value}
             title={label}
             aria-label={label}
-            className="gap-2"
+            className="h-12 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-0.5 text-[0.6875rem] hover:bg-accent/70 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground sm:text-xs lg:h-10 lg:flex-row lg:gap-2 lg:px-1.5 lg:text-sm"
           >
-            <Icon className="w-4 h-4" />
-            <span className="hidden sm:inline">{label}</span>
+            <Icon className="size-3.5 shrink-0 lg:size-4" aria-hidden />
+            <span className="max-w-full truncate">{label}</span>
           </TabsTrigger>
         ))}
       </TabsList>
