@@ -52,13 +52,22 @@ export function EditExpenseForm({
   return (
     <>
       {receipt && (
-        <ReceiptItemsSummary group={group} items={receipt.items}>
+        <ReceiptItemsSummary
+          group={group}
+          items={receipt.items}
+          translationSource={
+            runtimeFeatureFlags.enableReceiptExtract
+              ? { groupId, source: { type: 'expense', id: expense.id } }
+              : undefined
+          }
+        >
           <EditSavedReceiptButton
             expense={{
               id: expense.id,
               title: expense.title,
               amount: expense.amount,
               receipt,
+              enableTranslation: runtimeFeatureFlags.enableReceiptExtract,
               photo: receiptPhoto,
             }}
           />

@@ -364,6 +364,15 @@
     "exportError": "The edited photo could not be prepared. Adjust the crop and try again."
   },
   "CreateFromReceipt": {
+    "Translation": {
+      "language": "Target language",
+      "translate": "Translate items",
+      "loading": "Translating…",
+      "complete": "Item translations ready.",
+      "error": "Could not translate the items. Try again.",
+      "busy": "Translation is busy or the request limit was reached. Try again later.",
+      "uncertain": "Translation uncertain"
+    },
     "Saved": {
       "title": "Receipt items",
       "edit": "Edit receipt items",

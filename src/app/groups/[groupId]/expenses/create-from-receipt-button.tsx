@@ -72,6 +72,11 @@ import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { PropsWithChildren, ReactNode, useRef, useState } from 'react'
 import { useCurrentGroup } from '../current-group-context'
+import {
+  ReceiptItemTranslation,
+  ReceiptTranslationControls,
+  useReceiptTranslation,
+} from './receipt-translation'
 
 type ReceiptDocument = Awaited<ReturnType<typeof uploadExpenseDocument>>
 type ReceiptJob = inferRouterOutputs<AppRouter>['groups']['receipts']['get']
@@ -84,6 +89,7 @@ type SavedExpenseReview = {
   amount: number
   photo?: ReceiptDocument & { ocrText: string | null }
   receipt: SavedReceipt
+  enableTranslation: boolean
 }
 
 type ReviewSource = { job: ReceiptJob } | { expense: SavedExpenseReview }
@@ -513,6 +519,14 @@ function ReceiptDialogContent({
       ) ?? []
     )
   })
+  const translation = useReceiptTranslation(
+    job
+      ? { groupId, source: { type: 'scan', id: job.id } }
+      : expense?.enableTranslation
+        ? { groupId, source: { type: 'expense', id: expense.id } }
+        : undefined,
+    items.map(({ name }) => name),
+  )
   const [receiptTotal, setReceiptTotal] = useState(() => {
     if (expense && currency)
       return amountAsDecimal(expense.amount, currency).toString()
@@ -794,6 +808,7 @@ function ReceiptDialogContent({
               currency: currency.code || currency.symbol,
             })}
           </p>
+          <ReceiptTranslationControls translation={translation} />
           {receiptInfo?.currencyCode &&
             currency.code &&
             receiptInfo.currencyCode !== currency.code && (
@@ -939,6 +954,11 @@ function ReceiptDialogContent({
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
+                <ReceiptItemTranslation
+                  original={item.name}
+                  item={translation.get(item.name)}
+                  language={translation.language}
+                />
                 {products.length > 0 && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

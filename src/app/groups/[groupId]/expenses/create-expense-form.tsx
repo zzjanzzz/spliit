@@ -66,7 +66,15 @@ export function CreateExpenseForm({
   return (
     <>
       {draft && draft.items.length > 0 && (
-        <ReceiptItemsSummary group={group} items={draft.items}>
+        <ReceiptItemsSummary
+          group={group}
+          items={draft.items}
+          translationSource={
+            runtimeFeatureFlags.enableReceiptExtract && job
+              ? { groupId, source: { type: 'scan', id: job.id } }
+              : undefined
+          }
+        >
           <Button asChild size="sm" variant="outline">
             <Link href={receiptLink}>{t('Saved.edit')}</Link>
           </Button>

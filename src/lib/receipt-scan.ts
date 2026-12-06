@@ -1,8 +1,12 @@
 import type { Category } from '@/generated/prisma/browser'
+import {
+  ollamaMetricsSchema,
+  ollamaResponseSchema,
+  requestOllama,
+  type OllamaConnection,
+} from '@/lib/ollama'
 import { MAX_RECEIPT_AMOUNT, MAX_RECEIPT_ITEMS } from '@/lib/receipt-split'
-import { readLimitedBody } from '@/lib/request-body'
 import sharp from 'sharp'
-import { Agent, fetch } from 'undici'
 import { z } from 'zod'
 
 // Missing or malformed optional metadata does not invalidate item prices.
@@ -43,25 +47,9 @@ export type Receipt = z.output<typeof receiptMetadataSchema> & {
 }
 const MAX_OCR_TEXT_LENGTH = 8_000
 
-const ollamaMetricsSchema = z.object({
-  done_reason: z.enum(['stop', 'length']).optional().catch(undefined),
-  load_duration: z.number().nullish(),
-  prompt_eval_count: z.number().nullish(),
-  prompt_eval_duration: z.number().nullish(),
-  eval_count: z.number().nullish(),
-  eval_duration: z.number().nullish(),
-})
-
 const ocrResponseSchema = z.object({
   response: z.string(),
   done_reason: z.string().optional(),
-})
-
-const ollamaResponseSchema = ollamaMetricsSchema.extend({
-  message: z.object({
-    content: z.string().max(128 * 1024),
-    tool_calls: z.array(z.never()).max(0).nullish(),
-  }),
 })
 
 function modelTimings(data: z.output<typeof ollamaMetricsSchema>) {
@@ -104,39 +92,6 @@ type ScanOptions = {
 type OllamaTiming = { ollamaMs: number } & Partial<
   ReturnType<typeof modelTimings>
 >
-
-type OllamaConnection = {
-  endpoint: string
-  apiKey?: string
-  signal: AbortSignal
-}
-
-// Use fetch and its dispatcher from the same Undici version. Each receipt's
-// AbortSignal enforces the deadline, including Ollama's time to send headers.
-const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
-
-async function requestOllama(ollama: OllamaConnection, payload: object) {
-  const response = await fetch(ollama.endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(ollama.apiKey && { Authorization: `Bearer ${ollama.apiKey}` }),
-    },
-    body: JSON.stringify(payload),
-    signal: ollama.signal,
-    dispatcher: ollamaDispatcher,
-    redirect: 'error',
-    cache: 'no-store',
-  })
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => undefined)
-    throw new Error(`Ollama request failed (${response.status}).`)
-  }
-
-  const body = await readLimitedBody(response, 256 * 1024)
-  if (!body) throw new Error('Ollama response exceeds the scan size limit.')
-  return JSON.parse(body.toString('utf8')) as unknown
-}
 
 async function transcribeReceipt(
   ollama: OllamaConnection,

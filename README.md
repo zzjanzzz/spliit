@@ -364,6 +364,12 @@ to the printed amounts to the formatter through `/api/chat`. The formatter
 assigns the printed amounts and discounts to items. The review dialog shows the
 formatted items and highlights any difference from the printed grand total.
 Unclear prices can be filled in manually. Failed scans can also be retried.
+
+Use **Translate items** and choose a target language in the receipt review or
+on a saved expense with receipt items. The formatter detects the source language
+from the names and the stored OCR text when available. Translations are shown
+alongside the original names and do not change the saved receipt or its split.
+
 Both calls share the receipt timeout, which defaults to 120 seconds. OCR uses up to one third
 of that time. For a slower server, set `OLLAMA_RECEIPT_TIMEOUT_SECONDS` to a
 higher value up to 600.

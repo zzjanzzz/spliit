@@ -361,6 +361,15 @@
     "exportError": "Das bearbeitete Foto konnte nicht vorbereitet werden. Passe den Ausschnitt an und versuche es erneut."
   },
   "CreateFromReceipt": {
+    "Translation": {
+      "language": "Zielsprache",
+      "translate": "Artikel übersetzen",
+      "loading": "Übersetzung läuft…",
+      "complete": "Artikelübersetzungen sind fertig.",
+      "error": "Die Artikel konnten nicht übersetzt werden. Versuche es erneut.",
+      "busy": "Die Übersetzung ist gerade belegt oder das Limit wurde erreicht. Versuche es später erneut.",
+      "uncertain": "Übersetzung unsicher"
+    },
     "Saved": {
       "title": "Belegpositionen",
       "edit": "Belegpositionen bearbeiten",

@@ -6,6 +6,7 @@ const quotas = {
   groups: { group: 0, instance: 100 },
   uploads: { group: 50, instance: 300 },
   scans: { group: 10, instance: 60 },
+  translations: { group: 12, instance: 40 },
   exports: { group: 12, instance: 120 },
   categories: { group: 40, instance: 200 },
 } as const
