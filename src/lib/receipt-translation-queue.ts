@@ -32,7 +32,9 @@ export async function getReceiptTranslation({
   targetLocale,
 }: Source & { targetLocale?: Locale }) {
   const [job] = await prisma.$queryRaw<Translation[]>`
-    SELECT j.status::text AS status, j."targetLocale", j.result
+    SELECT CASE WHEN j.status = 'RUNNING' AND (j."leaseUntil" IS NULL OR j."leaseUntil" <= CURRENT_TIMESTAMP)
+             THEN 'FAILED' ELSE j.status::text END AS status,
+           j."targetLocale", j.result
     FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
     WHERE j."groupId" = ${groupId} AND g."deleteAt" IS NULL
       AND (j."scanId" = ${source.type === 'scan' ? source.id : null}
@@ -71,18 +73,24 @@ export function enqueueReceiptTranslation({
     if (parent.status !== 'READY' && parent.status !== 'FAILED')
       throw new TRPCError({ code: 'CONFLICT' })
 
-    const [existing] = await tx.$queryRaw<(Translation & { id: string })[]>`
-      SELECT id, status::text AS status, "targetLocale", result FROM "ReceiptTranslationJob"
+    const [existing] = await tx.$queryRaw<
+      (Translation & { id: string; active: boolean })[]
+    >`
+      SELECT id, status::text AS status, "targetLocale", result,
+             status = 'QUEUED' OR
+               (status = 'RUNNING' AND "leaseUntil" IS NOT NULL AND "leaseUntil" > CURRENT_TIMESTAMP) AS active
+      FROM "ReceiptTranslationJob"
       WHERE "groupId" = ${groupId} AND "targetLocale" = ${targetLocale}
         AND ("scanId" = ${scanId} OR "expenseId" = ${expenseId})
     `
-    if (existing?.status === 'QUEUED' || existing?.status === 'RUNNING')
+    if (existing?.active)
       return { status: existing.status, targetLocale, result: existing.result }
 
     const [counts] = await tx.$queryRaw<{ instance: number; group: number }[]>`
       SELECT count(*)::int AS instance, count(*) FILTER (WHERE j."groupId" = ${groupId})::int AS "group"
       FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
-      WHERE j.status IN ('QUEUED', 'RUNNING') AND g."deleteAt" IS NULL
+      WHERE (j.status = 'QUEUED' OR (j.status = 'RUNNING' AND j."leaseUntil" > CURRENT_TIMESTAMP))
+        AND g."deleteAt" IS NULL
     `
     if (counts.instance >= 30 || counts.group >= 5)
       throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
@@ -107,12 +115,19 @@ export async function claimReceiptTranslation() {
   const [pending] = await prisma.$queryRaw<{ available: boolean }[]>`
     SELECT EXISTS (
       SELECT 1 FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
-      WHERE g."deleteAt" IS NULL AND (j.status = 'QUEUED' OR (j.status = 'RUNNING' AND j."leaseUntil" <= CURRENT_TIMESTAMP))
+      WHERE g."deleteAt" IS NULL AND (j.status = 'QUEUED'
+        OR (j.status = 'RUNNING' AND (j."leaseUntil" IS NULL OR j."leaseUntil" <= CURRENT_TIMESTAMP)))
     ) AS available
   `
   if (!pending.available) return null
   return prisma.$transaction(async (tx) => {
     await lockReceiptQueue(tx)
+    // An expired lease can belong to a worker that stopped before saving its
+    // result. Preserve the previous translation and wait for an explicit retry.
+    await tx.$executeRaw`
+      UPDATE "ReceiptTranslationJob" SET status = 'FAILED', "leaseUntil" = NULL
+      WHERE status = 'RUNNING' AND ("leaseUntil" IS NULL OR "leaseUntil" <= CURRENT_TIMESTAMP)
+    `
     const [job] = await tx.$queryRaw<ClaimedTranslation[]>`
       UPDATE "ReceiptTranslationJob" job SET status = 'RUNNING',
         "leaseUntil" = CURRENT_TIMESTAMP + make_interval(secs => ${env.OLLAMA_RECEIPT_TIMEOUT_SECONDS + 60}::double precision)
@@ -120,7 +135,7 @@ export async function claimReceiptTranslation() {
         SELECT j.id FROM "ReceiptTranslationJob" j JOIN "Group" g ON g.id = j."groupId"
         LEFT JOIN "ReceiptScan" s ON s.id = j."scanId"
         WHERE g."deleteAt" IS NULL AND (j."scanId" IS NULL OR s.status IN ('READY', 'FAILED'))
-          AND (j.status = 'QUEUED' OR (j.status = 'RUNNING' AND j."leaseUntil" <= CURRENT_TIMESTAMP))
+          AND j.status = 'QUEUED'
           AND NOT EXISTS (SELECT 1 FROM "ReceiptScan" WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP)
           AND NOT EXISTS (SELECT 1 FROM "ReceiptTranslationJob" WHERE status = 'RUNNING' AND "leaseUntil" > CURRENT_TIMESTAMP)
         ORDER BY j."queuedAt", j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED

@@ -116,7 +116,8 @@ export function listReceiptScans(groupId: string) {
            s."createdAt", s.result->>'title' AS title,
            CASE WHEN s.status = 'RUNNING' AND s.diagnostics #>> '{translation,status}' = 'running' THEN 'RUNNING'
              ELSE (SELECT j.status::text FROM "ReceiptTranslationJob" j
-               WHERE j."scanId" = s.id AND j.status IN ('QUEUED', 'RUNNING')
+               WHERE j."scanId" = s.id
+                 AND (j.status = 'QUEUED' OR (j.status = 'RUNNING' AND j."leaseUntil" > CURRENT_TIMESTAMP))
                ORDER BY j.status DESC LIMIT 1)
            END AS "translationStatus"
     FROM "ReceiptScan" s JOIN "Group" g ON g.id = s."groupId"
