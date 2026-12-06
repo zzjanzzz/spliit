@@ -112,6 +112,16 @@ it('requires both Ollama models when receipt scanning is enabled', () => {
   ).not.toThrow()
 })
 
+it('preserves the literal admin password from the environment', () => {
+  const password = '  Long password # & ü  '
+  expect(
+    loadEnv({
+      BASE_URL: 'https://spliit.example.com',
+      SPLIIT_ADMIN_PASSWORD: password,
+    }).SPLIIT_ADMIN_PASSWORD,
+  ).toBe(password)
+})
+
 it('requires protected transport for a remote Ollama server', () => {
   const config = {
     ENABLE_RECEIPT_EXTRACT: 'true',

@@ -84,6 +84,7 @@ Open `http://localhost:3000`. For a production build on the same host, use
 ```sh
 cp -R public .next/standalone/
 cp -R .next/static .next/standalone/.next/
+rm -f .next/standalone/.env
 HOSTNAME=127.0.0.1 PORT=3000 node --env-file=.env .next/standalone/server.js
 ```
 
@@ -219,6 +220,28 @@ For HTTPS deployments, set `BASE_URL` to the browser-facing origin. If you use
 a proxy or WAF, restrict direct access to the Node port. Keep PostgreSQL and
 Ollama on private interfaces, rate-limit public requests, and keep group URLs
 out of shared logs.
+
+### Create groups as an admin
+
+New groups are created from `/admin`. The instance has one administrator
+configured in `.env`, with the username `admin` by default. Group participants
+continue to use shared group links and can edit expenses without signing in.
+The participant selector inside a group controls the displayed identity.
+
+Set the admin credentials in the server's `.env`. Use a unique password of at
+least 14 characters.
+
+```.env
+SPLIIT_ADMIN_USERNAME=admin
+SPLIIT_ADMIN_PASSWORD="your-long-unique-password"
+```
+
+Restrict `.env` to the service account and keep it outside version control.
+Use the browser-facing HTTPS `BASE_URL` when connecting over the network. A
+loopback HTTP address is supported for local access. Apply migrations with
+`npm ci`, restart the app with its updated environment, then open `/admin` to
+sign in. Until a password is configured, group creation is disabled. Changing
+the password and restarting invalidates existing admin sessions.
 
 ### Default currency
 

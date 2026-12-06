@@ -23,6 +23,8 @@ services:
       POSTGRES_PRISMA_URL: postgresql://postgres:e2e@db:5432/spliit_e2e
       POSTGRES_URL_NON_POOLING: postgresql://postgres:e2e@db:5432/spliit_e2e
       NEXT_TELEMETRY_DISABLED: '1'
+      # Fixed credentials for the disposable browser-test database.
+      SPLIIT_ADMIN_PASSWORD: 'spliit-e2e-administration-only'
     restart: 'no'
     depends_on:
       db:

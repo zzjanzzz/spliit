@@ -56,6 +56,26 @@
     "yourBalance": "Your balance:",
     "notInvolved": "You are not involved"
   },
+  "Admin": {
+    "title": "Admin dashboard",
+    "signin": "Admin sign-in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "signout": "Sign out",
+    "invalid": "The username or password is incorrect.",
+    "limited": "Too many sign-in attempts. Try again later.",
+    "notConfigured": "Admin sign-in is unavailable until an admin password is configured.",
+    "back": "Back to groups",
+    "create": "Create group",
+    "groups": "Groups",
+    "empty": "No groups on this page.",
+    "copyLink": "Copy link to {group}",
+    "pagination": "Group pages",
+    "previous": "Previous",
+    "next": "Next",
+    "link": "Admin"
+  },
   "Groups": {
     "myGroups": "My groups",
     "create": "Create",
@@ -64,6 +84,7 @@
     "loadError": "Could not load your groups. Try again.",
     "retry": "Retry",
     "NoRecent": {
+      "joinExisting": "Open a shared group link or add it by URL.",
       "description": "You have not visited any group recently.",
       "create": "Create one",
       "orAsk": "or ask a friend to send you the link to an existing one."

@@ -49,11 +49,32 @@
     "everyone": "jeder",
     "notInvolved": "Du bist nicht involviert"
   },
+  "Admin": {
+    "title": "Admin-Dashboard",
+    "signin": "Admin-Anmeldung",
+    "username": "Benutzername",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "signout": "Abmelden",
+    "invalid": "Benutzername oder Passwort ist falsch.",
+    "limited": "Zu viele Anmeldeversuche. Versuche es später erneut.",
+    "notConfigured": "Die Admin-Anmeldung ist verfügbar, sobald ein Admin-Passwort eingerichtet ist.",
+    "back": "Zurück zu den Gruppen",
+    "create": "Gruppe erstellen",
+    "groups": "Gruppen",
+    "empty": "Keine Gruppen auf dieser Seite.",
+    "copyLink": "Link zu {group} kopieren",
+    "pagination": "Gruppenseiten",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "link": "Admin"
+  },
   "Groups": {
     "myGroups": "Meine Gruppen",
     "create": "Erstellen",
     "loadingRecent": "Lade kürzliche Gruppen…",
     "NoRecent": {
+      "joinExisting": "Öffne einen geteilten Gruppenlink oder füge ihn per URL hinzu.",
       "description": "Du hast in letzter Zeit keine Gruppe besucht.",
       "create": "Erstelle eine",
       "orAsk": "oder bitte einen Freund, dir einen Link zu einer existierenden zu schicken."

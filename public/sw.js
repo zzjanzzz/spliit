@@ -17,7 +17,7 @@
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v2'
+const CACHE_VERSION = 'v3'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 const IMAGE_CACHE = `spliit-images-${CACHE_VERSION}`
@@ -98,7 +98,10 @@ async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName)
   try {
     const response = await fetch(request)
-    if (response && response.ok) cache.put(request, response.clone())
+    const cacheControl = response.headers.get('Cache-Control') ?? ''
+    if (response.ok && !/\b(?:private|no-store)\b/i.test(cacheControl)) {
+      cache.put(request, response.clone())
+    }
     return response
   } catch (err) {
     const cached = await cache.match(request)
@@ -129,7 +132,12 @@ self.addEventListener('fetch', (event) => {
   // Never cache dynamic data — always go to the network.
   if (url.pathname.startsWith('/api/')) return
 
-  if (url.pathname === '/groups' || url.pathname.startsWith('/groups/')) {
+  if (
+    url.pathname === '/groups' ||
+    url.pathname.startsWith('/groups/') ||
+    url.pathname === '/admin' ||
+    url.pathname.startsWith('/admin/')
+  ) {
     if (request.mode === 'navigate') {
       event.respondWith(
         fetch(request, { cache: 'no-store' }).catch(

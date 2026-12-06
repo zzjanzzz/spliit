@@ -161,12 +161,7 @@ function RecentGroupList_({
       <GroupsPage reload={refreshGroupsFromStorage}>
         <div className="text-sm space-y-2">
           <p>{t('NoRecent.description')}</p>
-          <p>
-            <Button variant="link" asChild className="-m-4">
-              <Link href={`/groups/create`}>{t('NoRecent.create')}</Link>
-            </Button>{' '}
-            {t('NoRecent.orAsk')}
-          </p>
+          <p>{t('NoRecent.joinExisting')}</p>
         </div>
       </GroupsPage>
     )
@@ -262,6 +257,7 @@ function GroupsPage({
   reload,
 }: PropsWithChildren<{ reload: () => void }>) {
   const t = useTranslations('Groups')
+  const admin = useTranslations('Admin')
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -270,11 +266,8 @@ function GroupsPage({
         </h1>
         <div className="flex gap-2">
           <AddGroupByUrlButton reload={reload} />
-          <Button asChild>
-            <Link href="/groups/create">
-              {/* <Plus className="w-4 h-4 mr-2" /> */}
-              {t('create')}
-            </Link>
+          <Button asChild variant="outline">
+            <Link href="/admin">{admin('link')}</Link>
           </Button>
         </div>
       </div>

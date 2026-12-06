@@ -2,6 +2,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 
 const quotas = {
+  adminSignin: { group: 0, instance: 30 },
   groups: { group: 0, instance: 100 },
   uploads: { group: 50, instance: 300 },
   scans: { group: 10, instance: 60 },

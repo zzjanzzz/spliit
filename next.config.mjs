@@ -32,13 +32,18 @@ const nextConfig = {
     },
   },
   async headers() {
+    const privateHeaders = [
+      { key: 'Cache-Control', value: 'private, no-store' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+    ]
     return [
       {
         source: '/groups/:groupId/:path*',
-        headers: [
-          { key: 'Cache-Control', value: 'private, no-store' },
-          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-        ],
+        headers: privateHeaders,
+      },
+      {
+        source: '/admin/:path*',
+        headers: privateHeaders,
       },
       {
         source: '/:path*',

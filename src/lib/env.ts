@@ -1,3 +1,4 @@
+import { MAX_ADMIN_PASSWORD_BYTES } from '@/lib/admin-password'
 import { MAX_DOCUMENT_SIDE } from '@/lib/expense-document-url'
 import { z, ZodIssueCode } from 'zod'
 import { ANALYTICS_PROVIDER_IDS } from './analytics/provider-ids'
@@ -53,6 +54,18 @@ const envSchema = z
           ? `https://${process.env.VERCEL_URL}`
           : 'http://localhost:3000',
       ),
+    SPLIIT_ADMIN_USERNAME: z.string().trim().min(1).max(64).default('admin'),
+    SPLIIT_ADMIN_PASSWORD: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z
+        .string()
+        .min(14)
+        .refine(
+          (password) => Buffer.byteLength(password) <= MAX_ADMIN_PASSWORD_BYTES,
+          `Admin password must be at most ${MAX_ADMIN_PASSWORD_BYTES} bytes.`,
+        )
+        .optional(),
+    ),
     NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),
@@ -200,6 +213,21 @@ const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    const adminOrigin = URL.parse(env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL)
+    if (
+      env.SPLIIT_ADMIN_PASSWORD &&
+      adminOrigin?.protocol !== 'https:' &&
+      !(
+        adminOrigin?.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(adminOrigin.hostname)
+      )
+    )
+      ctx.addIssue({
+        code: ZodIssueCode.custom,
+        path: ['BASE_URL'],
+        message:
+          'Admin sign-in requires an HTTPS BASE_URL or an HTTP loopback address.',
+      })
     // Either spelling enables the feature, so either has to satisfy the
     // dependency checks below.
     const enableReceiptExtract =

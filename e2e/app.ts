@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from '@playwright/test'
+import { expect, Locator, Page, type Cookie } from '@playwright/test'
 import {
   clickUntil,
   escapeRegExp,
@@ -35,6 +35,7 @@ const SPLIT_MODE_LABELS: Record<SplitMode, RegExp> = {
 
 /** GroupForm ships with three participant rows pre-filled (John / Jane / Jack). */
 const PREFILLED_PARTICIPANTS = 3
+let adminCookie: Cookie | undefined
 
 /**
  * The expenses list URL.
@@ -54,7 +55,23 @@ export async function createGroup(
   page: Page,
   opts: { name: string; participants: string[] },
 ): Promise<string> {
-  await page.goto('/groups/create')
+  if (!adminCookie) {
+    await page.goto('/admin')
+    const response = await page.request.post('/api/admin/session', {
+      headers: { Origin: new URL(page.url()).origin },
+      form: { username: 'admin', password: 'spliit-e2e-administration-only' },
+      maxRedirects: 0,
+    })
+    expect(response.status()).toBe(303)
+    adminCookie = (await page.context().cookies()).find(
+      ({ name }) => name === 'spliit-admin',
+    )
+    if (!adminCookie)
+      throw new Error('Admin sign-in did not set a session cookie.')
+  } else {
+    await page.context().addCookies([adminCookie])
+  }
+  await page.goto('/admin/groups/new')
 
   // fillStable doubles as the hydration gate: once RHF keeps a value, React is
   // live and later clicks are safe.

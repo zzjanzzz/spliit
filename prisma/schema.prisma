@@ -48,6 +48,13 @@ model SecurityUsage {
   @@index([window])
 }
 
+model AdminSession {
+  tokenHash String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 enum ReceiptScanStatus {
   QUEUED
   RUNNING
