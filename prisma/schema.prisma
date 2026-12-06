@@ -23,8 +23,29 @@ model Group {
   expenses     Expense[]
   activities   Activity[]
   receiptScans ReceiptScan[]
+  uploads DocumentUpload[]
   createdAt    DateTime      @default(now())
   deleteAt     DateTime?
+}
+
+model DocumentUpload {
+  id String @id
+  groupId String
+  bytes Int
+  expiresAt DateTime?
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model SecurityUsage {
+  bucket String
+  scope String
+  window DateTime
+  count Int
+
+  @@id([bucket, scope, window])
+  @@index([window])
 }
 
 enum ReceiptScanStatus {
@@ -110,6 +131,8 @@ model ExpenseDocument {
   ocrText   String?
   Expense   Expense? @relation(fields: [expenseId], references: [id])
   expenseId String?
+
+  @@index([url])
 }
 
 enum SplitMode {

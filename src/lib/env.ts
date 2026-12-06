@@ -149,6 +149,10 @@ const envSchema = z
       z.coerce.number().int().min(1).max(600).default(120),
     ),
     OLLAMA_API_KEY: z.string().trim().optional(),
+    OLLAMA_ALLOW_INSECURE_TRANSPORT: z.preprocess(
+      interpretEnvVarAsBool,
+      z.boolean(),
+    ),
     OPENAI_MODEL_CATEGORY_EXTRACT: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.string().trim().default('gpt-5-nano'),
@@ -219,6 +223,21 @@ const envSchema = z
         code: ZodIssueCode.custom,
         message:
           'Receipt scanning requires OLLAMA_BASE_URL, OLLAMA_RECEIPT_OCR_MODEL, and OLLAMA_RECEIPT_MODEL',
+      })
+    }
+    const ollama = env.OLLAMA_BASE_URL && URL.parse(env.OLLAMA_BASE_URL)
+    if (
+      enableReceiptExtract &&
+      ollama &&
+      ollama.protocol === 'http:' &&
+      !['localhost', '127.0.0.1', '[::1]'].includes(ollama.hostname) &&
+      !env.OLLAMA_ALLOW_INSECURE_TRANSPORT
+    ) {
+      ctx.addIssue({
+        code: ZodIssueCode.custom,
+        path: ['OLLAMA_BASE_URL'],
+        message:
+          'Remote Ollama requires HTTPS. Set OLLAMA_ALLOW_INSECURE_TRANSPORT only for an externally protected connection.',
       })
     }
     if (enableCategoryExtract && !env.OPENAI_API_KEY) {

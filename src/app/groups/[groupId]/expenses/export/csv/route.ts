@@ -1,4 +1,11 @@
 import { getCurrency } from '@/lib/currency'
+import { availableGroupWhere } from '@/lib/group-availability'
+import {
+  checkGroupExport,
+  exportTooLarge,
+  MAX_EXPORT_EXPENSES,
+  MAX_EXPORT_PARTICIPANTS,
+} from '@/lib/group-export'
 import { prisma } from '@/lib/prisma'
 import { getExpenseShares } from '@/lib/shares'
 import {
@@ -45,18 +52,21 @@ function formatDate(dateOnly: Date): string {
 }
 
 export async function GET(
-  req: Request,
+  _request: Request,
   { params }: { params: Promise<{ groupId: string }> },
 ) {
   const { groupId } = await params
-  const group = await prisma.group.findUnique({
-    where: { id: groupId },
+  const rejection = await checkGroupExport(groupId)
+  if (rejection) return rejection
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...availableGroupWhere() },
     select: {
       id: true,
       name: true,
       currency: true,
       currencyCode: true,
       expenses: {
+        take: MAX_EXPORT_EXPENSES + 1,
         select: {
           // Seeds which participant is offered the leftover minor unit of an
           // uneven split, so the export agrees with the balances tab.
@@ -69,18 +79,33 @@ export async function GET(
           originalCurrency: true,
           conversionRate: true,
           paidById: true,
-          paidFor: { select: { participantId: true, shares: true } },
+          paidFor: {
+            take: MAX_EXPORT_PARTICIPANTS + 1,
+            select: { participantId: true, shares: true },
+          },
           isReimbursement: true,
           splitMode: true,
         },
       },
-      participants: { select: { id: true, name: true } },
+      participants: {
+        take: MAX_EXPORT_PARTICIPANTS + 1,
+        select: { id: true, name: true },
+      },
     },
   })
 
   if (!group) {
     return NextResponse.json({ error: 'Invalid group ID' }, { status: 404 })
   }
+
+  if (
+    group.expenses.length > MAX_EXPORT_EXPENSES ||
+    group.participants.length > MAX_EXPORT_PARTICIPANTS ||
+    group.expenses.some(
+      ({ paidFor }) => paidFor.length > MAX_EXPORT_PARTICIPANTS,
+    )
+  )
+    return exportTooLarge()
 
   /*
 
@@ -184,6 +209,7 @@ export async function GET(
   // \uFEFF character is added at the beginning of the CSV content to ensure that it is interpreted as UTF-8 with BOM (Byte Order Mark), which helps some applications correctly interpret the encoding.
   return new NextResponse(`\uFEFF${csv}`, {
     headers: {
+      'Cache-Control': 'private, no-store',
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': contentDisposition(fullFilename, {
         type: 'attachment',

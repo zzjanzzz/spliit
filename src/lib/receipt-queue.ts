@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@/generated/prisma/client'
+import {
+  claimDocumentAttachments,
+  DocumentUnavailable,
+} from '@/lib/document-access'
 import { env } from '@/lib/env'
+import { documentUploadPath } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
 import type { SavedReceiptItems } from '@/lib/receipt-items'
 import type { Receipt } from '@/lib/receipt-scan'
@@ -75,6 +80,15 @@ export function enqueueReceiptScan({
       throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
     }
     await checkQueueCapacity(tx)
+    try {
+      await claimDocumentAttachments(tx, groupId, [
+        { url: `${documentUploadPath(groupId)}/${id}` },
+      ])
+    } catch (error) {
+      if (error instanceof DocumentUnavailable)
+        throw new TRPCError({ code: 'NOT_FOUND' })
+      throw error
+    }
     await tx.$executeRaw`
       INSERT INTO "ReceiptScan" (id, "groupId", width, height)
       VALUES (${id}, ${groupId}, ${width}, ${height})

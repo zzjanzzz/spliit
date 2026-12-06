@@ -75,7 +75,9 @@ describe('getGroupExpenses', () => {
       createdAt: new Date(),
     }))
     const transaction = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       expense: { create: createExpense },
+      expenseDocument: { findMany: jest.fn().mockResolvedValue([document]) },
       recurringExpenseLink: { update: jest.fn() },
     }
 

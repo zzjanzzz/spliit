@@ -16,6 +16,7 @@ import {
   saveReceiptDraft,
 } from '@/lib/receipt-queue'
 import { MAX_RECEIPT_MINOR_UNITS } from '@/lib/receipt-split'
+import { reserveUsage } from '@/lib/security-usage'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -69,11 +70,15 @@ export const receiptsRouter = createTRPCRouter({
       if (!(await documentImageExists(input.groupId, input.id))) {
         throw new TRPCError({ code: 'NOT_FOUND' })
       }
+      if (!(await reserveUsage('scans', input.groupId)))
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
       await enqueueReceiptScan(input)
     }),
-  retry: receiptProcedure
-    .input(job)
-    .mutation(({ input }) => retryReceiptScan(input)),
+  retry: receiptProcedure.input(job).mutation(async ({ input }) => {
+    if (!(await reserveUsage('scans', input.groupId)))
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
+    return retryReceiptScan(input)
+  }),
   discard: receiptProcedure
     .input(job)
     .mutation(({ input }) => discardReceiptScan(input)),

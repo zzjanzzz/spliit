@@ -35,7 +35,7 @@ Spliit is a free and open source alternative to Splitwise. You can either use th
 
 ## Contribute
 
-The project is open to contributions. Feel free to open an issue or even a pull-request! 
+The project is open to contributions. Feel free to open an issue or even a pull-request!
 Join the discussion in [the Spliit Discord server](https://discord.gg/YSyVXbwvSY).
 
 ### Contribute financially
@@ -52,7 +52,7 @@ the project.
 
 ### Translation
 
-The project's translations are managed using [our Weblate project](https://hosted.weblate.org/projects/spliit/spliit/). 
+The project's translations are managed using [our Weblate project](https://hosted.weblate.org/projects/spliit/spliit/).
 You can easily add missing translations to the project or even add a new language!
 Here is the current state of translation:
 
@@ -149,9 +149,9 @@ name: spliit
 services:
   app:
     image: ghcr.io/spliit-app/spliit:latest
-    user: "1000:1000" # change to your user id or remove if you want root
+    user: '1000:1000' # change to your user id or remove if you want root
     ports:
-      - "8080:3000/tcp"
+      - '8080:3000/tcp'
     environment:
       POSTGRES_PRISMA_URL: postgresql://spliit:spliit@database:5432/spliit
       POSTGRES_URL_NON_POOLING: postgresql://spliit:spliit@database:5432/spliit
@@ -164,7 +164,7 @@ services:
 
   database:
     image: postgres:17.3
-    user: "1000:1000" # same as above
+    user: '1000:1000' # same as above
     environment:
       POSTGRES_USER: spliit
       POSTGRES_PASSWORD: spliit
@@ -210,13 +210,15 @@ Defaults to `http://localhost:3000`.
 
 ### Access to a self-hosted instance
 
-Spliit uses private group links for access. Anyone with a group link can read
-and edit that group. The active participant selection is a display preference.
-For an instance restricted to specific people, put it behind an authenticated
-reverse proxy or a private network such as a VPN. If you use a reverse proxy,
-set `BASE_URL` to the browser-facing HTTPS origin and restrict direct access to
-the Node port. Keep PostgreSQL and Ollama on private interfaces. Limit the
-attachment volume and apply request limits at the proxy for public ingress.
+Spliit is accessible without a login. Anyone with a group link can read and
+edit that group. The active participant selection is a display preference.
+You can add instance-wide authentication at your web application firewall or
+reverse proxy without configuring authentication headers in Spliit.
+
+For HTTPS deployments, set `BASE_URL` to the browser-facing origin. If you use
+a proxy or WAF, restrict direct access to the Node port. Keep PostgreSQL and
+Ollama on private interfaces, rate-limit public requests, and keep group URLs
+out of shared logs.
 
 ### Default currency
 
@@ -266,8 +268,19 @@ The app writes the files to the server's filesystem. Run it on a host with
 persistent, writable storage and back up the directory with the database.
 The repository's Docker Compose configuration mounts the default directory at
 `/usr/app/expense-documents`. If you change the directory in a container, mount
-your persistent storage at the matching path. Attachments are available to
-anyone with their image link, like the expenses in a shared group.
+your persistent storage at the matching path. Keep the directory outside all
+web roots, use a dedicated service account and make the directory private to
+that account. Set a filesystem quota or use a dedicated volume so legacy files
+and pending cleanup cannot fill the system disk.
+
+New uploads expire after 24 hours if they have no attachment or scan reference.
+Removing the last reference blocks new downloads immediately. The Node process
+cleans up the corresponding files in the background. It also accounts for
+existing attachments in the storage limits as it reconciles the directory.
+The storage limits are 250 MiB per group and 2,000 MiB per instance. Uploads,
+scans and exports have hourly limits per group and instance. Group creation
+has an hourly instance limit. Exports return HTTP 413
+when a group's record count exceeds the supported export size.
 
 New uploads use the local directory. Existing S3 attachments can be opened
 explicitly from the attachment dialog while their original URLs remain
@@ -315,6 +328,12 @@ OLLAMA_BASE_URL=https://ollama.example.com
 OLLAMA_RECEIPT_OCR_MODEL=glm-ocr
 OLLAMA_RECEIPT_MODEL=gemma3:12b
 ```
+
+Remote Ollama endpoints require HTTPS. HTTP is permitted on loopback. If a
+private encrypted tunnel already protects the connection to Ollama, explicitly
+set `OLLAMA_ALLOW_INSECURE_TRANSPORT=true` to use HTTP inside it. The bearer
+token is checked by your Ollama proxy. Allow only Spliit to reach Ollama and
+keep port 11434 off the public Internet.
 
 Spliit stores the receipt locally and sends the image to the OCR model
 through `/api/generate`. It sends a copy of the transcript with references next

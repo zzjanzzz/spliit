@@ -5,6 +5,7 @@ import {
   RecurringExpenseLink,
   type Prisma,
 } from '@/generated/prisma/client'
+import { claimDocumentAttachments, lockDocuments } from '@/lib/document-access'
 import {
   documentUploadPath,
   parseDocumentUrl,
@@ -15,6 +16,7 @@ import {
   requireMatchingReceipt,
   saveExpenseReceipt,
 } from '@/lib/expense-receipt'
+import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { consumeReceiptScan } from '@/lib/receipt-queue'
@@ -28,6 +30,7 @@ export async function createGroup(groupFormValues: GroupFormValues) {
   return prisma.group.create({
     data: {
       id: randomId(),
+
       name: groupFormValues.name,
       information: groupFormValues.information,
       currency: groupFormValues.currency,
@@ -90,6 +93,7 @@ export async function createExpense(
   )
 
   return prisma.$transaction(async (tx) => {
+    await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId
       ? await consumeReceiptScan(tx, {
           groupId,
@@ -235,7 +239,9 @@ export async function restoreGroup(groupId: string, participantId?: string) {
       'Group is not scheduled for deletion, or can no longer be restored',
     )
 
-  await logActivity(groupId, ActivityType.RESTORE_GROUP, { participantId })
+  await logActivity(groupId, ActivityType.RESTORE_GROUP, {
+    participantId,
+  })
 }
 
 export async function getGroupExpensesParticipants(groupId: string) {
@@ -263,7 +269,7 @@ export async function getGroupExpensesParticipants(groupId: string) {
 export async function getGroups(groupIds: string[]) {
   return (
     await prisma.group.findMany({
-      where: { id: { in: groupIds } },
+      where: { id: { in: groupIds }, ...availableGroupWhere() },
       include: { _count: { select: { participants: true } } },
     })
   ).map((group) => ({
@@ -278,7 +284,7 @@ export async function updateExpense(
   expenseFormValues: ExpenseFormValues,
   participantId?: string,
   transaction?: Prisma.TransactionClient,
-) {
+): Promise<Expense> {
   const database = transaction ?? prisma
   const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
@@ -302,6 +308,13 @@ export async function updateExpense(
     ({ id }) => !existingDocumentIds.has(id),
   )
   validateDocumentGroups(newDocuments, groupId)
+  if (newDocuments.length) {
+    if (!transaction)
+      return prisma.$transaction((tx) =>
+        updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
+      )
+    await claimDocumentAttachments(transaction, groupId, newDocuments)
+  }
   if (transaction) {
     const receipt = await getExpenseReceipt(groupId, expenseId, transaction)
     if (receipt)
@@ -455,7 +468,9 @@ export async function updateGroup(
   const existingGroup = await getGroup(groupId)
   if (!existingGroup) throw new Error('Invalid group ID')
 
-  await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
+  await logActivity(groupId, ActivityType.UPDATE_GROUP, {
+    participantId,
+  })
 
   return prisma.group.update({
     where: { id: groupId },
@@ -494,7 +509,7 @@ export async function getGroup(
   database: Prisma.TransactionClient = prisma,
 ) {
   return database.group.findUnique({
-    where: { id: groupId },
+    where: { id: groupId, ...availableGroupWhere() },
     include: { participants: true },
   })
 }
@@ -632,7 +647,11 @@ export async function getActivities(
 export async function logActivity(
   groupId: string,
   activityType: ActivityType,
-  extra?: { participantId?: string; expenseId?: string; data?: string },
+  extra?: {
+    participantId?: string
+    expenseId?: string
+    data?: string
+  },
 ) {
   return prisma.activity.create({
     data: {
@@ -722,6 +741,12 @@ async function createRecurringExpenses(groupId: string) {
       // just in case two clients are processing the same RecurringExpenseLink at the same time
       const newExpense = await prisma
         .$transaction(async (transaction) => {
+          if (documents.length) await lockDocuments(transaction)
+          const currentDocuments = documents.length
+            ? await transaction.expenseDocument.findMany({
+                where: { expenseId: currentExpenseRecord.id },
+              })
+            : []
           const newExpense = await transaction.expense.create({
             data: {
               ...destructeredCurrentExpenseRecord,
@@ -737,15 +762,13 @@ async function createRecurringExpenses(groupId: string) {
               },
               documents: {
                 createMany: {
-                  data: currentExpenseRecord.documents.map(
-                    (documentRecord) => ({
-                      id: randomId(),
-                      url: documentRecord.url,
-                      width: documentRecord.width,
-                      height: documentRecord.height,
-                      ocrText: documentRecord.ocrText,
-                    }),
-                  ),
+                  data: currentDocuments.map((documentRecord) => ({
+                    id: randomId(),
+                    url: documentRecord.url,
+                    width: documentRecord.width,
+                    height: documentRecord.height,
+                    ocrText: documentRecord.ocrText,
+                  })),
                 },
               },
               id: newExpenseId,

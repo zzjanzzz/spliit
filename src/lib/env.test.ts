@@ -111,3 +111,20 @@ it('requires both Ollama models when receipt scanning is enabled', () => {
     loadEnv({ ...config, OLLAMA_RECEIPT_OCR_MODEL: 'glm-ocr' }),
   ).not.toThrow()
 })
+
+it('requires protected transport for a remote Ollama server', () => {
+  const config = {
+    ENABLE_RECEIPT_EXTRACT: 'true',
+    OLLAMA_RECEIPT_MODEL: 'formatter',
+    OLLAMA_RECEIPT_OCR_MODEL: 'glm-ocr',
+    OLLAMA_BASE_URL: 'http://ollama.example.com:11434',
+    OLLAMA_ALLOW_INSECURE_TRANSPORT: 'false',
+  }
+  expect(() => loadEnv(config)).toThrow(/Remote Ollama requires HTTPS/)
+  expect(() =>
+    loadEnv({ ...config, OLLAMA_ALLOW_INSECURE_TRANSPORT: 'true' }),
+  ).not.toThrow()
+  expect(() =>
+    loadEnv({ ...config, OLLAMA_BASE_URL: 'http://127.0.0.1:11434' }),
+  ).not.toThrow()
+})

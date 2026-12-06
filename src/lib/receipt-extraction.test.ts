@@ -229,6 +229,23 @@ describe('extractExpenseInformationFromImage', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves conflicting prices editable when a printed amount is assigned twice', async () => {
+    mockScan(transcript, {
+      ...formatted,
+      items: [
+        ...formatted.items,
+        { name: 'Voucher', kind: 'credit', priceId: 2 },
+      ],
+    })
+    await expect(extract()).resolves.toMatchObject({
+      items: [
+        { name: 'Sandwich', amount: null },
+        { name: 'Coffee', amount: 1.5 },
+        { name: 'Voucher', amount: null },
+      ],
+    })
+  })
+
   it('keeps editable rows with unknown prices and preserves equal prices', async () => {
     mockScan('Milk 3.87\nChocolate 2.19\nCandy 2.19', {
       ...formatted,

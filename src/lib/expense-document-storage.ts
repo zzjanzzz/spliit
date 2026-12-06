@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { env } from '@/lib/env'
 import {
@@ -54,12 +55,15 @@ export async function prepareDocumentImage(input: Buffer) {
 export async function storeDocumentImage(
   groupId: string,
   image: NonNullable<Awaited<ReturnType<typeof prepareDocumentImage>>>,
+  id = randomUUID(),
 ) {
-  const id = randomUUID()
+  if (!isDocumentFileId(id)) throw new Error('Invalid document file ID')
   const directory = groupDirectory(groupId)
   const destination = path.join(directory, `${id}.jpg`)
   const temporary = `${destination}.tmp`
   await mkdir(directory, { recursive: true, mode: 0o700 })
+  if (!(await lstat(directory)).isDirectory())
+    throw new Error('Invalid document directory')
   try {
     await writeFile(temporary, image.data, { flag: 'wx', mode: 0o600 })
     await rename(temporary, destination)
@@ -79,12 +83,30 @@ function documentImagePath(groupId: string, id: string) {
 }
 
 export async function readDocumentImage(groupId: string, id: string) {
-  return readFile(documentImagePath(groupId, id))
+  const directory = await lstat(groupDirectory(groupId))
+  if (!directory.isDirectory())
+    throw Object.assign(new Error('Invalid document directory'), {
+      code: 'ENOENT',
+    })
+  const file = await open(
+    documentImagePath(groupId, id),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  )
+  try {
+    const details = await file.stat()
+    if (!details.isFile() || details.size > 10 * 1024 ** 2)
+      throw Object.assign(new Error('Invalid document file'), {
+        code: 'ENOENT',
+      })
+    return await file.readFile()
+  } finally {
+    await file.close()
+  }
 }
 
 export async function documentImageExists(groupId: string, id: string) {
   try {
-    return (await stat(documentImagePath(groupId, id))).isFile()
+    return (await lstat(documentImagePath(groupId, id))).isFile()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw error
@@ -95,4 +117,16 @@ export async function deleteGroupDocumentImages(groupId: string) {
   // IDs from older installations may fall outside the local storage format.
   if (!isDocumentGroupId(groupId)) return
   await rm(groupDirectory(groupId), { recursive: true, force: true })
+}
+
+export async function deleteDocumentImage(groupId: string, id: string) {
+  const directory = await lstat(groupDirectory(groupId)).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return null
+    },
+  )
+  if (!directory?.isDirectory()) return
+  await rm(documentImagePath(groupId, id), { force: true })
+  await rm(`${documentImagePath(groupId, id)}.tmp`, { force: true })
 }

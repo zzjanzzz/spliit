@@ -1,15 +1,18 @@
-import { getGroup } from '@/lib/api'
 import {
-  prepareDocumentImage,
-  storeDocumentImage,
-} from '@/lib/expense-document-storage'
+  DocumentQuotaExceeded,
+  DocumentUnavailable,
+  savePendingUpload,
+} from '@/lib/document-access'
+import { prepareDocumentImage } from '@/lib/expense-document-storage'
 import {
   isDocumentGroupId,
   MAX_DOCUMENT_BYTES,
 } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
+import { availableGroup } from '@/lib/group-availability'
 import { readLimitedHttpRequest } from '@/lib/request-body'
 import { isSameOriginWrite } from '@/lib/request-origin'
+import { reserveUsage } from '@/lib/security-usage'
 
 let activeImageUploads = 0
 
@@ -38,8 +41,10 @@ export async function POST(
   }
   activeImageUploads++
   try {
-    const group = await getGroup(groupId)
-    if (!group || group.deleteAt) return new Response(null, { status: 404 })
+    if (!(await availableGroup(groupId, true)))
+      return new Response(null, { status: 404 })
+    if (!(await reserveUsage('uploads', groupId)))
+      return new Response(null, { status: 429 })
 
     const data = await readLimitedHttpRequest(request, MAX_DOCUMENT_BYTES)
     if (data instanceof Response) return data
@@ -48,10 +53,16 @@ export async function POST(
     const image = await prepareDocumentImage(data)
     if (!image) return new Response(null, { status: 415 })
 
-    return Response.json(await storeDocumentImage(groupId, image), {
+    return Response.json(await savePendingUpload(groupId, image), {
       status: 201,
       headers: { 'Cache-Control': 'private, no-store' },
     })
+  } catch (error) {
+    if (error instanceof DocumentQuotaExceeded)
+      return new Response(null, { status: 507 })
+    if (error instanceof DocumentUnavailable)
+      return new Response(null, { status: 404 })
+    throw error
   } finally {
     activeImageUploads--
   }

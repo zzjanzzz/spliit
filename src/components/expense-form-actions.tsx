@@ -5,6 +5,7 @@ import { env } from '@/lib/env'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { getOpenAIClient } from '@/lib/openai'
+import { reserveUsage } from '@/lib/security-usage'
 import { formatCategoryForAIPrompt } from '@/lib/utils'
 import { z } from 'zod'
 
@@ -45,6 +46,7 @@ export async function extractCategoryFromTitle(
   try {
     const group = await getGroup(groupId)
     if (!group || group.deleteAt) return { categoryId: 0 }
+    if (!(await reserveUsage('categories', groupId))) return { categoryId: 0 }
     return await classifyTitle(description.slice(0, limit))
   } catch {
     return { categoryId: 0 }

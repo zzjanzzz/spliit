@@ -1,14 +1,24 @@
+import { availableGroupWhere } from '@/lib/group-availability'
+import {
+  checkGroupExport,
+  exportTooLarge,
+  MAX_EXPORT_ACTIVITIES,
+  MAX_EXPORT_EXPENSES,
+  MAX_EXPORT_PARTICIPANTS,
+} from '@/lib/group-export'
 import { prisma } from '@/lib/prisma'
 import { create as contentDisposition } from 'content-disposition'
 import { NextResponse } from 'next/server'
 
 export async function GET(
-  req: Request,
+  _request: Request,
   { params }: { params: Promise<{ groupId: string }> },
 ) {
   const { groupId } = await params
-  const group = await prisma.group.findUnique({
-    where: { id: groupId },
+  const rejection = await checkGroupExport(groupId)
+  if (rejection) return rejection
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...availableGroupWhere() },
     select: {
       id: true,
       name: true,
@@ -16,6 +26,7 @@ export async function GET(
       currency: true,
       currencyCode: true,
       expenses: {
+        take: MAX_EXPORT_EXPENSES + 1,
         select: {
           id: true,
           createdAt: true,
@@ -27,7 +38,10 @@ export async function GET(
           originalCurrency: true,
           conversionRate: true,
           paidById: true,
-          paidFor: { select: { participantId: true, shares: true } },
+          paidFor: {
+            take: MAX_EXPORT_PARTICIPANTS + 1,
+            select: { participantId: true, shares: true },
+          },
           isReimbursement: true,
           splitMode: true,
           recurrenceRule: true,
@@ -35,8 +49,12 @@ export async function GET(
         },
         orderBy: [{ expenseDate: 'asc' }, { createdAt: 'asc' }],
       },
-      participants: { select: { id: true, name: true } },
+      participants: {
+        take: MAX_EXPORT_PARTICIPANTS + 1,
+        select: { id: true, name: true },
+      },
       activities: {
+        take: MAX_EXPORT_ACTIVITIES + 1,
         select: {
           id: true,
           time: true,
@@ -52,10 +70,21 @@ export async function GET(
   if (!group)
     return NextResponse.json({ error: 'Invalid group ID' }, { status: 404 })
 
+  if (
+    group.expenses.length > MAX_EXPORT_EXPENSES ||
+    group.participants.length > MAX_EXPORT_PARTICIPANTS ||
+    group.expenses.some(
+      ({ paidFor }) => paidFor.length > MAX_EXPORT_PARTICIPANTS,
+    ) ||
+    group.activities.length > MAX_EXPORT_ACTIVITIES
+  )
+    return exportTooLarge()
+
   const date = new Date().toISOString().split('T')[0]
   const filename = `Spliit Export - ${date}`
   return NextResponse.json(group, {
     headers: {
+      'Cache-Control': 'private, no-store',
       'content-type': 'application/json',
       'content-disposition': contentDisposition(`${filename}.json`),
     },

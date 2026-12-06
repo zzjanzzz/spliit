@@ -329,13 +329,22 @@ export async function scanReceipt(
     )
     const printedAmount = (id: number) => amounts.get(id) ?? null
     const total = printedAmount(formatted.totalPriceId)
+    const usedReferences = new Set([formatted.totalPriceId])
+    const duplicateReferences = new Set<number>()
+    for (const { priceId, discountIds } of formatted.items) {
+      for (const id of [priceId, ...new Set(discountIds)]) {
+        if (usedReferences.has(id)) duplicateReferences.add(id)
+        usedReferences.add(id)
+      }
+    }
     const items = formatted.items.map(({ name, priceId, discountIds }) => {
       const amount = printedAmount(priceId)
-      if (amount === null) return { name, amount: null }
+      if (amount === null || duplicateReferences.has(priceId))
+        return { name, amount: null }
       let net = amount
       for (const id of new Set(discountIds)) {
         const discount = printedAmount(id)
-        if (discount === null || discount >= 0 || id === priceId) {
+        if (discount === null || discount >= 0 || duplicateReferences.has(id)) {
           return { name, amount: null }
         }
         net += discount

@@ -1,5 +1,7 @@
+import { hasDocumentReference, pendingDocument } from '@/lib/document-access'
 import { readDocumentImage } from '@/lib/expense-document-storage'
 import { isDocumentFileId, isDocumentGroupId } from '@/lib/expense-document-url'
+import { availableGroup } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 
 export async function GET(
@@ -12,15 +14,14 @@ export async function GET(
   }
 
   try {
+    if (!(await availableGroup(groupId)))
+      return new Response(null, { status: 404 })
+    if (
+      !(await hasDocumentReference(prisma, groupId, id)) &&
+      !(await pendingDocument(prisma, groupId, id))
+    )
+      return new Response(null, { status: 404 })
     const image = await readDocumentImage(groupId, id)
-    const group = await prisma.group.findFirst({
-      where: {
-        id: groupId,
-        OR: [{ deleteAt: null }, { deleteAt: { gt: new Date() } }],
-      },
-      select: { id: true },
-    })
-    if (!group) return new Response(null, { status: 404 })
 
     return new Response(new Uint8Array(image), {
       headers: {
@@ -31,7 +32,9 @@ export async function GET(
       },
     })
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (
+      ['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')
+    ) {
       return new Response(null, { status: 404 })
     }
     throw error
