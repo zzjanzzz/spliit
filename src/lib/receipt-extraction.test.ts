@@ -269,17 +269,18 @@ describe('extractExpenseInformationFromImage', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the formatter’s items and leaves quantity details and payments out of the split', async () => {
+  it('keeps the printed line total when the formatter repeats a quantity detail as an item', async () => {
     mockScan(
       '3 x 1.29\nMilk B 3.87\nChocolate B 2.19\nWafer B 0.59\nCandy B 2.19\nSumme EUR 8.84\nGegeben KK MC 8.84',
       {
         ...formatted,
-        totalPriceId: 6,
+        totalPriceId: 5,
         items: [
-          { name: 'Milk', kind: 'charge', priceId: 2 },
-          { name: 'Chocolate', kind: 'charge', priceId: 3 },
-          { name: 'Wafer', kind: 'charge', priceId: 4 },
-          { name: 'Candy', kind: 'charge', priceId: 5 },
+          { name: '3 × 1,29', kind: 'charge', priceId: 1 },
+          { name: 'Milk', kind: 'charge', priceId: 1 },
+          { name: 'Chocolate', kind: 'charge', priceId: 2 },
+          { name: 'Wafer', kind: 'charge', priceId: 3 },
+          { name: 'Candy', kind: 'charge', priceId: 4 },
         ],
       },
     )
@@ -297,6 +298,12 @@ describe('extractExpenseInformationFromImage', () => {
       'https://ollama.test/api/generate',
       'https://ollama.test/api/chat',
     ])
+    expect(JSON.parse(String(mockFetch.mock.calls[1][1]?.body))).toMatchObject({
+      messages: [
+        expect.anything(),
+        { content: expect.stringContaining('3 x 1.29 [unit price]') },
+      ],
+    })
   })
 
   it('stops without formatting when OCR truncates the text', async () => {
