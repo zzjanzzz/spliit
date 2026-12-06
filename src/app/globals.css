@@ -3,6 +3,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: 155 23% 96%;
     --foreground: 166 32% 13%;
     --card: 0 0% 100%;
@@ -25,6 +26,7 @@
     --input: 155 12% 78%;
     --ring: 165 64% 35%;
     --radius: 0.875rem;
+    --banner-highlight: hsl(var(--primary) / 0.11);
     --panel-shadow:
       0 1px 2px hsl(165 34% 11% / 0.04), 0 8px 26px hsl(165 34% 11% / 0.04);
     --chart-1: 165 59% 34%;
@@ -35,29 +37,31 @@
   }
 
   .dark {
-    --background: 166 20% 8%;
-    --foreground: 154 20% 93%;
-    --card: 164 18% 12%;
-    --card-foreground: 154 20% 93%;
-    --popover: 164 19% 15%;
-    --popover-foreground: 154 20% 93%;
-    --primary: 156 57% 64%;
-    --primary-foreground: 164 42% 11%;
-    --secondary: 163 20% 19%;
-    --secondary-foreground: 153 23% 91%;
-    --muted: 164 15% 16%;
-    --muted-foreground: 157 12% 69%;
-    --accent: 160 24% 20%;
-    --accent-foreground: 154 26% 95%;
+    color-scheme: dark;
+    --background: 240 5% 10%;
+    --foreground: 240 6% 94%;
+    --card: 240 5% 14%;
+    --card-foreground: 240 6% 94%;
+    --popover: 240 5% 17%;
+    --popover-foreground: 240 6% 94%;
+    --primary: 156 42% 65%;
+    --primary-foreground: 162 25% 12%;
+    --secondary: 240 5% 21%;
+    --secondary-foreground: 240 5% 91%;
+    --muted: 240 4% 18%;
+    --muted-foreground: 240 5% 73%;
+    --accent: 240 5% 23%;
+    --accent-foreground: 240 6% 95%;
     --destructive: 354 82% 72%;
     --destructive-foreground: 352 39% 11%;
-    --positive: 151 60% 68%;
+    --positive: 151 47% 68%;
     --negative: 354 82% 76%;
-    --border: 164 15% 23%;
-    --input: 163 14% 33%;
-    --ring: 156 55% 60%;
+    --border: 240 4% 25%;
+    --input: 240 4% 40%;
+    --ring: 156 42% 63%;
+    --banner-highlight: hsl(240 5% 75% / 0.07);
     --panel-shadow:
-      0 1px 2px hsl(166 40% 3% / 0.24), 0 8px 26px hsl(166 40% 3% / 0.16);
+      0 1px 2px hsl(0 0% 0% / 0.18), 0 8px 26px hsl(0 0% 0% / 0.12);
     --chart-1: 155 51% 58%;
     --chart-2: 13 69% 65%;
     --chart-3: 211 71% 67%;
@@ -96,10 +100,18 @@
     background:
       radial-gradient(
         ellipse at 82% 4%,
-        hsl(var(--primary) / 0.11) 0%,
+        var(--banner-highlight) 0%,
         transparent 58%
       ),
       hsl(var(--card));
+  }
+
+  .icon-tile {
+    @apply bg-primary/10 text-primary;
+  }
+
+  .dark .icon-tile {
+    @apply bg-secondary text-muted-foreground;
   }
 
   .amount-positive {

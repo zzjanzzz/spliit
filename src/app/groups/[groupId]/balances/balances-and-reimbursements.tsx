@@ -14,8 +14,7 @@ import { TrackPage } from '@/lib/analytics/track-page'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
-import { Fragment, useEffect } from 'react'
-import { match } from 'ts-pattern'
+import { useEffect } from 'react'
 import { useCurrentGroup } from '../current-group-context'
 
 export default function BalancesAndReimbursements() {
@@ -38,7 +37,7 @@ export default function BalancesAndReimbursements() {
   return (
     <>
       <TrackPage path={`/groups/${groupId}/balances`} />
-      <Card className="mb-4">
+      <Card>
         <CardHeader>
           <CardTitle>{t('title')}</CardTitle>
           <CardDescription>{t('description')}</CardDescription>
@@ -55,7 +54,7 @@ export default function BalancesAndReimbursements() {
           )}
         </CardContent>
       </Card>
-      <Card className="mb-4">
+      <Card>
         <CardHeader>
           <CardTitle>{t('Reimbursements.title')}</CardTitle>
           <CardDescription>{t('Reimbursements.description')}</CardDescription>
@@ -106,37 +105,17 @@ const BalancesLoading = ({
 }: {
   participantCount?: number
 }) => {
-  const barWidth = (index: number) =>
-    match(index % 3)
-      .with(0, () => 'w-1/3')
-      .with(1, () => 'w-2/3')
-      .otherwise(() => 'w-full')
-
   return (
-    <div className="grid grid-cols-2 py-1 gap-y-2">
-      {Array(participantCount)
-        .fill(undefined)
-        .map((_, index) =>
-          index % 2 === 0 ? (
-            <Fragment key={index}>
-              <div className="flex items-center justify-end pr-2">
-                <Skeleton className="h-3 w-16" />
-              </div>
-              <div className="self-start">
-                <Skeleton className={`h-7 ${barWidth(index)} rounded-l-none`} />
-              </div>
-            </Fragment>
-          ) : (
-            <Fragment key={index}>
-              <div className="flex items-center justify-end">
-                <Skeleton className={`h-7 ${barWidth(index)} rounded-r-none`} />
-              </div>
-              <div className="flex items-center pl-2">
-                <Skeleton className="h-3 w-16" />
-              </div>
-            </Fragment>
-          ),
-        )}
+    <div className="divide-y border-y" aria-hidden>
+      {Array.from({ length: participantCount }, (_, index) => (
+        <div key={index} className="space-y-2 py-3">
+          <div className="flex h-5 items-center justify-between gap-4">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-3 w-16" />
+          </div>
+          <Skeleton className="h-1.5 w-full rounded-full" />
+        </div>
+      ))}
     </div>
   )
 }

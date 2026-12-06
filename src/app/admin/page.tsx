@@ -35,7 +35,7 @@ export default async function AdminPage({
       <main className="mx-auto w-full max-w-md px-4 py-12 sm:px-6 sm:py-16">
         <section className="app-panel space-y-5 p-5 sm:p-7">
           <div
-            className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"
+            className="grid size-12 place-items-center rounded-2xl icon-tile"
             aria-hidden
           >
             <ShieldCheck className="size-6" />
@@ -148,7 +148,7 @@ export default async function AdminPage({
                   className="flex items-center gap-3 px-4 py-3 sm:px-6"
                 >
                   <div
-                    className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+                    className="grid size-9 shrink-0 place-items-center rounded-lg icon-tile"
                     aria-hidden
                   >
                     <Users className="size-4" />

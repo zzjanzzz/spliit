@@ -13,12 +13,12 @@ export function ActivityPageClient() {
 
   return (
     <>
-      <Card className="mb-4">
+      <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle>{t('title')}</CardTitle>
           <CardDescription>{t('description')}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col space-y-4">
+        <CardContent className="p-0 sm:p-0">
           <ActivityList />
         </CardContent>
       </Card>

@@ -9,7 +9,13 @@
     "metaTitle": "Teile Ausgaben mit Freunden & Familie"
   },
   "Header": {
-    "groups": "Gruppen"
+    "groups": "Gruppen",
+    "appearance": {
+      "label": "Darstellung",
+      "light": "Hell",
+      "dark": "Dunkel",
+      "system": "Systemeinstellung"
+    }
   },
   "Footer": {
     "madeIn": "Entwickelt in Montréal, Québec 🇨🇦",
@@ -31,12 +37,12 @@
     },
     "title": "Ausgaben",
     "description": "Hier sind die Ausgaben, die du für deine Gruppe erstellt hast.",
-    "create": "Ausgabe hinzufügen",
+    "create": "Neue Ausgabe",
     "createFirst": "Erstelle die Erste",
     "noExpenses": "Deine Gruppe hat noch keine Ausgaben.",
     "exportJson": "Als JSON exportieren",
     "exportCsv": "Als CSV exportieren",
-    "searchPlaceholder": "Suche nach einer Ausgabe…",
+    "searchPlaceholder": "Ausgabe suchen …",
     "clearSearch": "Suche leeren",
     "noSearchResults": "Keine Ausgaben entsprechen deiner Suche.",
     "ActiveUserModal": {
@@ -678,7 +684,7 @@
     "expenseDeleted": "Ausgabe <em>{expense}</em> gelöscht von <strong>{participant}</strong>.",
     "expenseTrashed": "<strong>{participant}</strong> hat die Ausgabe <em>{expense}</em> in den Papierkorb verschoben.",
     "expenseRestored": "<strong>{participant}</strong> hat die Ausgabe <em>{expense}</em> aus dem Papierkorb wiederhergestellt.",
-    "changeCount": "{count, plural, one {# Änderung} other {# Änderungen}} anzeigen",
+    "changeCount": "{count, plural, one {# Änderung} other {# Änderungen}}",
     "before": "Vorher",
     "after": "Nachher",
     "yes": "Ja",
@@ -719,6 +725,7 @@
   },
   "Information": {
     "title": "Informationen",
+    "shortTitle": "Infos",
     "description": "Nutze diesen Ort, um Informationen hinzuzufügen, die für die Gruppenmitglieder wichtig sein könnten.",
     "empty": "Noch keine Gruppeninformationen vorhanden."
   },

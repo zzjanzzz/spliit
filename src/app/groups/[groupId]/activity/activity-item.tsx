@@ -1,11 +1,9 @@
 'use client'
 
-import { Button } from '@/components/ui/button'
 import { ActivityType, Participant } from '@/generated/prisma/browser'
 import { getCurrency } from '@/lib/currency'
 import type { ExpenseChange } from '@/lib/expense-activity'
 import {
-  cn,
   DateTimeStyle,
   formatCurrency,
   formatDate,
@@ -15,7 +13,6 @@ import { AppRouterOutput } from '@/trpc/routers/_app'
 import { ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useCurrentGroup } from '../current-group-context'
 
 export type Activity =
@@ -131,16 +128,13 @@ function ExpenseChangeDetails({ changes }: { changes: ExpenseChange[] }) {
   }
 
   return (
-    <details
-      className="mt-2 text-sm"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <summary className="cursor-pointer font-medium">
+    <details className="mt-2 text-sm">
+      <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         {t('changeCount', { count: changes.length })}
       </summary>
-      <ul className="mt-2 divide-y rounded-md border">
+      <ul className="mt-2 divide-y rounded-xl border bg-muted/50">
         {changes.map(({ field, before, after }) => (
-          <li key={field} className="space-y-1 px-2 py-2">
+          <li key={field} className="space-y-2 p-3">
             <p className="font-medium">{t(`Fields.${field}`)}</p>
             {field === 'documents' &&
             Array.isArray(before) &&
@@ -165,19 +159,19 @@ function ExpenseChangeDetails({ changes }: { changes: ExpenseChange[] }) {
               </p>
             ) : (
               <dl className="grid gap-2 sm:grid-cols-2">
-                <div className="min-w-0">
+                <div className="min-w-0 rounded-lg bg-card px-2.5 py-2">
                   <dt className="text-xs text-muted-foreground">
                     {t('before')}
                   </dt>
-                  <dd className="max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap">
+                  <dd className="mt-0.5 max-h-48 overflow-auto tabular-nums wrap-anywhere whitespace-pre-wrap">
                     {display(field, before)}
                   </dd>
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 rounded-lg bg-card px-2.5 py-2">
                   <dt className="text-xs text-muted-foreground">
                     {t('after')}
                   </dt>
-                  <dd className="max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap">
+                  <dd className="mt-0.5 max-h-48 overflow-auto tabular-nums wrap-anywhere whitespace-pre-wrap">
                     {display(field, after)}
                   </dd>
                 </div>
@@ -196,7 +190,6 @@ export function ActivityItem({
   participant,
   dateStyle,
 }: Props) {
-  const router = useRouter()
   const locale = useLocale()
 
   const expenseExists = activity.expense !== undefined
@@ -206,43 +199,33 @@ export function ActivityItem({
     : []
 
   return (
-    <div
-      className={cn(
-        'flex justify-between sm:rounded-lg px-2 sm:pr-1 sm:pl-2 py-2 text-sm hover:bg-accent gap-1 items-stretch',
-        expenseExists && 'cursor-pointer',
-      )}
-      onClick={() => {
-        if (expenseExists) {
-          router.push(`/groups/${groupId}/expenses/${activity.expenseId}/edit`)
-        }
-      }}
-    >
-      <div className="flex flex-col justify-between items-start">
+    <li className="grid items-baseline gap-1.5 px-4 py-3.5 text-sm sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4 sm:px-6">
+      <time
+        dateTime={activity.time.toISOString()}
+        className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums"
+      >
         {dateStyle !== undefined && (
-          <div className="mt-1 text-xs/5 text-muted-foreground">
-            {formatDate(activity.time, locale, { dateStyle })}
-          </div>
+          <span>{formatDate(activity.time, locale, { dateStyle })}</span>
         )}
-        <div className="my-1 text-xs/5 text-muted-foreground">
-          {formatDate(activity.time, locale, { timeStyle: 'short' })}
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="m-1">{summary}</div>
+        <span>{formatDate(activity.time, locale, { timeStyle: 'short' })}</span>
+      </time>
+      <div className="min-w-0 leading-relaxed wrap-anywhere">
+        {expenseExists ? (
+          <Link
+            href={`/groups/${groupId}/expenses/${activity.expenseId}/edit`}
+            className="group flex items-start justify-between gap-2 rounded-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span>{summary}</span>
+            <ChevronRight
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-primary rtl:rotate-180"
+              aria-hidden
+            />
+          </Link>
+        ) : (
+          summary
+        )}
         {changes.length > 0 && <ExpenseChangeDetails changes={changes} />}
       </div>
-      {expenseExists && (
-        <Button
-          size="icon"
-          variant="link"
-          className="self-center hidden sm:flex w-5 h-5"
-          asChild
-        >
-          <Link href={`/groups/${groupId}/expenses/${activity.expenseId}/edit`}>
-            <ChevronRight className="w-4 h-4" />
-          </Link>
-        </Button>
-      )}
-    </div>
+    </li>
   )
 }

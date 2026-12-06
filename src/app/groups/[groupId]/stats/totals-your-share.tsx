@@ -19,8 +19,9 @@ export function TotalsYourShare({
       <div className="text-muted-foreground">{t('yourShare')}</div>
       <div
         className={cn(
-          'text-lg',
-          totalParticipantShare < 0 ? 'text-green-600' : 'text-red-600',
+          'text-lg font-semibold tabular-nums',
+          totalParticipantShare < 0 && 'amount-positive',
+          totalParticipantShare > 0 && 'amount-negative',
         )}
       >
         {formatCurrency(currency, Math.abs(totalParticipantShare), locale)}

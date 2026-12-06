@@ -165,7 +165,7 @@ function RecentGroupList_({
       <GroupsPage reload={refreshGroupsFromStorage}>
         <div className="app-panel flex flex-col items-center gap-4 px-5 py-12 text-center sm:py-16">
           <div
-            className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"
+            className="grid size-14 place-items-center rounded-2xl icon-tile"
             aria-hidden
           >
             <Users className="size-6" />

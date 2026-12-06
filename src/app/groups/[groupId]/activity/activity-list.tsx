@@ -73,7 +73,7 @@ function getGroupedActivitiesByDate(
 
 const ActivitiesLoading = forwardRef<HTMLDivElement>((_, ref) => {
   return (
-    <div ref={ref} className="flex flex-col gap-4">
+    <div ref={ref} className="flex flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
       <Skeleton className="mt-2 h-3 w-24" />
       {Array(5)
         .fill(undefined)
@@ -83,7 +83,7 @@ const ActivitiesLoading = forwardRef<HTMLDivElement>((_, ref) => {
               <Skeleton className="h-3 w-12" />
             </div>
             <div className="flex-1">
-              <Skeleton className="h-3 w-48" />
+              <Skeleton className="h-3 w-48 max-w-full" />
             </div>
           </div>
         ))}
@@ -133,37 +133,31 @@ export function ActivityList() {
             : 'medium'
 
         return (
-          <div key={dateGroup}>
-            <div
-              className={
-                'text-muted-foreground text-xs py-1 font-semibold sticky top-16 bg-white dark:bg-[#1b1917]'
-              }
-            >
+          <section key={dateGroup}>
+            <h4 className="border-y bg-muted/60 px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground sm:px-6">
               {t(`Groups.${dateGroup}`)}
-            </div>
-            {groupActivities.map((activity) => {
-              const participant =
-                activity.participantId !== null
-                  ? group.participants.find(
-                      (p) => p.id === activity.participantId,
-                    )
-                  : undefined
-              return (
+            </h4>
+            <ul className="divide-y">
+              {groupActivities.map((activity) => (
                 <ActivityItem
                   key={activity.id}
                   groupId={groupId}
                   activity={activity}
-                  participant={participant}
+                  participant={group.participants.find(
+                    (p) => p.id === activity.participantId,
+                  )}
                   dateStyle={dateStyle}
                 />
-              )
-            })}
-          </div>
+              ))}
+            </ul>
+          </section>
         )
       })}
       {hasMore && <ActivitiesLoading ref={loadingRef} />}
     </>
   ) : (
-    <p className="text-sm py-6">{t('noActivity')}</p>
+    <p className="px-4 pb-6 text-sm text-muted-foreground sm:px-6">
+      {t('noActivity')}
+    </p>
   )
 }

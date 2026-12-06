@@ -119,7 +119,7 @@ const ExpenseListForSearch = ({
     return (
       <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
         <div
-          className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"
+          className="grid size-12 place-items-center rounded-2xl icon-tile"
           aria-hidden
         >
           {searchText ? (

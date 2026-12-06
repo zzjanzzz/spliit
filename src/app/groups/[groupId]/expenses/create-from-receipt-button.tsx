@@ -369,7 +369,7 @@ export function ReceiptScanQueue() {
 
   return (
     <section
-      className="mx-4 space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:mx-6 sm:p-4"
+      className="mx-4 space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:mx-6 sm:p-4 dark:border-border dark:bg-muted/50"
       aria-labelledby="receipt-queue-title"
     >
       <h3 id="receipt-queue-title" className="font-semibold">
@@ -936,7 +936,7 @@ function ReceiptDialogContent({
               </p>
             )}
           {items.length > 0 && (
-            <div className="space-y-2.5 rounded-2xl border border-primary/20 bg-primary/5 p-3 sm:p-4">
+            <div className="space-y-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:p-4 dark:border-border dark:bg-muted/50">
               <p className="font-medium tabular-nums" aria-live="polite">
                 {t('Items.assignmentProgress', {
                   assigned: assignedCount,

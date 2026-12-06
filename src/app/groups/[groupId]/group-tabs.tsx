@@ -47,10 +47,21 @@ export function GroupTabs({ groupId }: Props) {
             value={value}
             title={label}
             aria-label={label}
-            className="h-12 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-0.5 text-[0.6875rem] hover:bg-accent/70 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground sm:text-xs lg:h-10 lg:flex-row lg:gap-2 lg:px-1.5 lg:text-sm"
+            className="h-full min-h-12 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-1 text-center text-[0.6875rem] leading-tight whitespace-normal hover:bg-accent/70 data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground sm:text-xs lg:min-h-10 lg:flex-row lg:gap-2 lg:px-1.5 lg:text-sm dark:data-[state=active]:bg-secondary dark:data-[state=active]:text-primary"
           >
             <Icon className="size-3.5 shrink-0 lg:size-4" aria-hidden />
-            <span className="max-w-full truncate">{label}</span>
+            {value === 'information' ? (
+              <>
+                <span className="sm:hidden">{t('Information.shortTitle')}</span>
+                <span className="hidden min-w-0 max-w-full sm:inline">
+                  {label}
+                </span>
+              </>
+            ) : (
+              <span className="min-w-0 max-w-full hyphens-auto wrap-anywhere">
+                {label}
+              </span>
+            )}
           </TabsTrigger>
         ))}
       </TabsList>

@@ -27,11 +27,17 @@ export default function GroupExpensesPageClient({
     <>
       <TrackPage path={`/groups/${groupId}/expenses`} />
       <Card className="min-w-0 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-6">
-          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:flex sm:flex-wrap sm:gap-x-4 sm:px-6 sm:pt-6">
+          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:me-auto sm:text-2xl">
             {t('title')}
           </h2>
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <Button asChild className="gap-1.5 px-2.5 sm:gap-2 sm:px-4">
+            <Link href={`/groups/${groupId}/expenses/create`}>
+              <Plus className="size-4 shrink-0" aria-hidden />
+              {t('create')}
+            </Link>
+          </Button>
+          <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
             {enableReceiptExtract && <CreateFromReceiptButton />}
             <ExportButton groupId={groupId} />
             <Button asChild size="icon" variant="outline">
@@ -41,16 +47,6 @@ export default function GroupExpensesPageClient({
                 aria-label={t('Trash.title')}
               >
                 <Trash2 className="size-4" aria-hidden />
-              </Link>
-            </Button>
-            <Button asChild className="gap-2 px-2.5 sm:px-4">
-              <Link
-                href={`/groups/${groupId}/expenses/create`}
-                title={t('create')}
-                aria-label={t('create')}
-              >
-                <Plus className="size-4" aria-hidden />
-                <span className="hidden sm:inline">{t('create')}</span>
               </Link>
             </Button>
           </div>

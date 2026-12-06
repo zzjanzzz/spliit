@@ -78,7 +78,7 @@ export function ExpenseCard({
       className="group flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-visible:bg-accent/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:items-center sm:gap-4 sm:px-6"
     >
       <span
-        className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:size-10"
+        className="grid size-9 shrink-0 place-items-center rounded-xl icon-tile sm:size-10"
         aria-hidden
       >
         <CategoryIcon

@@ -48,7 +48,7 @@ export function RecentGroupListCard({
   return (
     <li className="app-panel group relative flex min-w-0 flex-col gap-4 p-4 transition-colors hover:border-primary/40 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl icon-tile">
           <Users className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1 self-center">

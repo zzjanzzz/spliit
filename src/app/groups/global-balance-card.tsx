@@ -2,13 +2,7 @@
 
 import { RecentGroups } from '@/app/groups/recent-groups-helpers'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Currency } from '@/lib/currency'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
@@ -59,41 +53,10 @@ function GlobalBalanceCard_({
       groups: activeUserGroups.slice(0, MAX_GROUPS_PER_QUERY),
     })
 
-  if (isError) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('title')}</CardTitle>
-          <CardDescription>{t('description')}</CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm space-y-2">
-          <p>{t('loadError')}</p>
-          <Button variant="secondary" onClick={() => refetch()}>
-            {t('retry')}
-          </Button>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (isLoading || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('title')}</CardTitle>
-          <CardDescription>{t('description')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-6 w-40" />
-        </CardContent>
-      </Card>
-    )
-  }
-
   // Amounts from different currencies cannot be summed, so we aggregate them
   // into one bucket per currency.
   const byCurrency = new Map<string, CurrencyBalance>()
-  for (const balance of data.balances) {
+  for (const balance of data?.balances ?? []) {
     const currency = getCurrencyFromGroup(balance)
     const key = currency.code || `custom:${currency.symbol}`
     const existing = byCurrency.get(key)
@@ -111,7 +74,7 @@ function GlobalBalanceCard_({
     <Card className="group-banner flex flex-wrap items-center justify-between gap-4 p-4 sm:gap-6 sm:p-6">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <div
-          className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+          className="grid size-10 shrink-0 place-items-center rounded-xl icon-tile"
           aria-hidden
         >
           <Wallet className="size-5" />
@@ -121,8 +84,19 @@ function GlobalBalanceCard_({
           <CardDescription>{t('description')}</CardDescription>
         </div>
       </div>
-      <div className="w-full sm:w-auto sm:max-w-full">
-        {isSettledUp ? (
+      <div className="w-full sm:w-auto sm:max-w-full" aria-busy={isLoading}>
+        {isError ? (
+          <div className="space-y-2 text-sm">
+            <p role="alert" className="text-muted-foreground">
+              {t('loadError')}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              {t('retry')}
+            </Button>
+          </div>
+        ) : isLoading ? (
+          <Skeleton className="h-16 w-32 rounded-xl" />
+        ) : isSettledUp ? (
           <p className="text-muted-foreground text-sm">{t('settledUp')}</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
@@ -136,7 +110,7 @@ function GlobalBalanceCard_({
               return (
                 <li
                   key={currency.code || currency.symbol}
-                  className="min-w-32 rounded-xl border bg-card px-3 py-2"
+                  className="flex min-h-16 min-w-32 flex-col justify-center rounded-xl border bg-card px-3 py-2"
                 >
                   <span className="block text-xs text-muted-foreground">
                     {amount > 0 ? t('owedToYou') : t('youOwe')}

@@ -23,8 +23,9 @@ export function TotalsYourSpendings({
 
       <div
         className={cn(
-          'text-lg',
-          totalParticipantSpendings < 0 ? 'text-green-600' : 'text-red-600',
+          'text-lg font-semibold tabular-nums',
+          totalParticipantSpendings < 0 && 'amount-positive',
+          totalParticipantSpendings > 0 && 'amount-negative',
         )}
       >
         {formatCurrency(currency, Math.abs(totalParticipantSpendings), locale)}
