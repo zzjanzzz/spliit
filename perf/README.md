@@ -9,12 +9,17 @@ gets quietly worse.
 
 ## Running it
 
+Install the native PostgreSQL server tools and run as a regular user. The launcher
+uses `POSTGRES_BIN` if the tools are installed in a custom directory.
+
 ```sh
 npm run perf
 ```
 
-That builds an image from the checkout, starts it with a throwaway Postgres,
-seeds the dataset, benchmarks, prints a report, and tears everything down.
+That builds a standalone Node.js server, starts an isolated PostgreSQL cluster
+under `.spliit-tests/perf`, seeds it, runs the benchmarks, and stops both processes.
+The default loopback ports are 3100 for the app and 55432 for PostgreSQL. Override
+them with `PERF_HOST_PORT` and `PERF_DB_PORT`.
 
 While iterating, keep the stack up between runs:
 
@@ -83,9 +88,8 @@ improvement rather than a number that silently moved.
 ## Query counting
 
 `queries` comes from the `X-Perf-Db-Queries` response header, which the app only
-emits when `PERF_INSTRUMENTATION=1` — set by `compose.perf.yaml` and nowhere
-else. Against any other deployment the column reads `-` and those budgets are
-skipped rather than failed.
+emits when `PERF_INSTRUMENTATION=1` is set by the benchmark launcher. Without
+that setting the column reads `-` and the query budgets are skipped.
 
 It counts **Prisma operations**, not raw SQL statements: one `findMany` with an
 `include` may issue several statements but counts once. That is still exactly

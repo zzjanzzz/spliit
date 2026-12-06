@@ -120,10 +120,9 @@ export const budgets: Record<string, Budget> = {
   },
 
   /**
-   * Three procedures, one batched request: `groups.get`, `categories.list` and
-   * `groups.expenses.get`. One query each. Most of the payload is the static
-   * category table rather than the expense itself, which is why the fixed term
-   * dominates.
+   * One batched request loads the group, categories, expense, and any saved
+   * receipt positions. The static category table accounts for most of the
+   * payload.
    */
   'view-expense:edit-form': {
     requests: 1,
@@ -133,6 +132,6 @@ export const budgets: Record<string, Budget> = {
       paidForCountFor(LARGE_GROUP, targetExpenseIndex) * 40,
     rows:
       largeGroupParticipants + paidForCountFor(LARGE_GROUP, targetExpenseIndex),
-    dbQueries: GROUP_READ_QUERIES + 1 + 1,
+    dbQueries: GROUP_READ_QUERIES + 1 + 2,
   },
 }

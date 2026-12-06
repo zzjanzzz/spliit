@@ -21,7 +21,7 @@ const handleRequest = (req: Request) =>
 
 /**
  * Reports how much database work the request did, for the `perf/` suite.
- * Off unless PERF_INSTRUMENTATION=1, which only compose.perf.yaml sets.
+ * Enabled by PERF_INSTRUMENTATION=1, as set by the benchmark launcher.
  */
 const handler = async (req: Request) => {
   if (req.method === 'POST') {

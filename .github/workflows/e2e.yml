@@ -1,8 +1,6 @@
 name: E2E
 
-# Manually, or on release tags -- the same trigger as the Docker image build in
-# cd.yml. The app under test is built from this checkout, so this workflow is
-# independent of cd.yml and does not wait for the image to be published.
+# Run manually or on release tags against a build from this checkout.
 on:
   workflow_dispatch:
   push:
@@ -32,6 +30,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Install PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
@@ -39,11 +42,11 @@ jobs:
         run: ./scripts/e2e.sh up
 
       - name: Run Playwright tests
-        run: npx playwright test
+        run: npm run e2e:test
 
-      - name: Collect container logs
+      - name: Collect test stack logs
         if: failure()
-        run: ./scripts/e2e.sh logs > compose-logs.txt
+        run: ./scripts/e2e.sh logs > e2e-logs.txt
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
@@ -53,12 +56,12 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-      - name: Upload container logs
+      - name: Upload test stack logs
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: e2e-container-logs
-          path: compose-logs.txt
+          name: e2e-logs
+          path: e2e-logs.txt
           retention-days: 14
 
       - name: Stop the app stack

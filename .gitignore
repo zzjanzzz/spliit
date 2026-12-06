@@ -28,7 +28,6 @@ yarn-error.log*
 # local env files
 .env*.local
 *.env
-!scripts/build.env
 
 # vercel
 .vercel
@@ -40,6 +39,7 @@ next-env.d.ts
 # db
 postgres-data
 /expense-documents/
+/.spliit-tests/
 
 # prisma generated client (regenerated via `prisma generate`)
 /src/generated

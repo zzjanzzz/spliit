@@ -143,6 +143,8 @@ async function insertRows(
 }
 
 async function main() {
+  if (!seedDatabaseUrl)
+    throw new Error('Start the test stack and seed it with npm run perf:seed.')
   const client = new Client({ connectionString: seedDatabaseUrl })
   await client.connect()
 

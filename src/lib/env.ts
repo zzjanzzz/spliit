@@ -11,9 +11,7 @@ const interpretEnvVarAsBool = (val: unknown): boolean => {
 }
 
 /**
- * Treats a blank environment variable as unset, so that listing a variable
- * without a value (as `scripts/build.env` does) is not the same as giving it an
- * empty value — which would fail validations like `z.string().url()`.
+ * Treats blank environment variables as unset for optional settings such as URLs.
  */
 const interpretBlankEnvVarAsUndefined = (val: unknown): unknown =>
   typeof val === 'string' && val.trim() === '' ? undefined : val
@@ -39,8 +37,7 @@ const envSchema = z
   .object({
     POSTGRES_URL_NON_POOLING: z.string().url(),
     POSTGRES_PRISMA_URL: z.string().url(),
-    // Runtime override for the public base URL, so a prebuilt image can be
-    // told where it is reachable without a rebuild. Takes precedence over
+    // Runtime override for the public base URL. Takes precedence over
     // NEXT_PUBLIC_BASE_URL, which is baked in at build time.
     BASE_URL: z.preprocess(
       interpretBlankEnvVarAsUndefined,
@@ -70,11 +67,8 @@ const envSchema = z
       interpretEnvVarAsBool,
       z.boolean().default(false),
     ),
-    // Runtime (non-public) counterpart. Next.js inlines NEXT_PUBLIC_* vars into
-    // the bundle at build time, so they can never be changed in a prebuilt
-    // image; this one is read from the environment at runtime and can be
-    // toggled with `docker run -e ...`. Enabling either variable enables the
-    // feature, so existing NEXT_PUBLIC_* configuration keeps working.
+    // Next.js inlines NEXT_PUBLIC_* variables at build time. The runtime flag
+    // is read when Node.js starts. Either flag enables the feature.
     ENABLE_EXPENSE_DOCUMENTS: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),

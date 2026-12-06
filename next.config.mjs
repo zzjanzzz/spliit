@@ -1,13 +1,16 @@
 import createNextIntlPlugin from 'next-intl/plugin'
 
 const withNextIntl = createNextIntlPlugin()
+const testBuildDir = process.env.SPLIIT_TEST_BUILD_DIR
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Emit a self-contained server into .next/standalone, containing only the
-  // files Next.js traced as actually reachable at runtime. The Docker runtime
-  // stage copies that instead of a full production `node_modules`.
+  // Emit a standalone Node.js server with its traced runtime dependencies.
   output: 'standalone',
+  ...(testBuildDir && {
+    distDir: testBuildDir,
+    typescript: { tsconfigPath: `${testBuildDir}/../tsconfig.json` },
+  }),
   images: {
     localPatterns: [{ pathname: '/logo-with-text.png', search: '' }],
   },
@@ -15,9 +18,8 @@ const nextConfig = {
   // Required to run in a codespace (see https://github.com/vercel/next.js/issues/58019)
   experimental: {
     serverActions: {
-      // localhost:3000 covers local dev and same-host container access; the
-      // configured base URL covers a deployment reached under its own domain,
-      // whose server actions would otherwise be rejected as cross-origin.
+      // localhost:3000 covers local development. The configured base URL
+      // allows server actions through the deployment's public origin.
       // An unparseable value is ignored here rather than thrown: this file is
       // evaluated before the env schema runs, and its `Invalid URL` is far less
       // useful than the validation error the schema is about to produce.

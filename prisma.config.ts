@@ -2,9 +2,8 @@ import path from 'node:path'
 import { defineConfig } from 'prisma/config'
 
 // Prisma 7 no longer reads `.env` automatically. Load it when available so the
-// Prisma CLI (generate, migrate) picks up local credentials. In production
-// (Docker / Next.js) the variables are already present in the environment, and
-// a missing `.env` file or `dotenv` package is harmless.
+// Prisma CLI (generate, migrate) picks up local credentials. Variables already
+// provided by the process take precedence.
 try {
   require('dotenv').config()
 } catch {}

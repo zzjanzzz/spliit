@@ -1,11 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-/**
- * The app under test is started by scripts/e2e.sh (docker compose), not by
- * Playwright's `webServer`: we need to build an image, we need `docker compose
- * logs` as a CI artifact on failure, and compose's healthchecks are a stricter
- * readiness signal than URL polling (they also fail when a container exits).
- */
+// scripts/e2e.sh builds, starts, and checks the local app before Playwright runs.
 export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
@@ -28,7 +23,7 @@ export default defineConfig({
         ['html', { open: 'never', outputFolder: 'playwright-report' }],
       ],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3000',
     navigationTimeout: 30_000,
     // retain-on-failure rather than on-first-retry: with retries in CI, a test
     // that fails then passes would otherwise leave no evidence behind.

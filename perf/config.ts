@@ -52,16 +52,10 @@ export const config = {
 /** Base URL of the app under test. `scripts/perf.sh` sets PERF_HOST_PORT. */
 export const baseUrl =
   process.env['PERF_BASE_URL'] ??
-  `http://localhost:${process.env['PERF_HOST_PORT'] ?? '3100'}`
+  `http://127.0.0.1:${process.env['PERF_HOST_PORT'] ?? '3100'}`
 
-/**
- * Connection string for the seeder. This is deliberately NOT the app's
- * POSTGRES_PRISMA_URL: the app reaches postgres as `db:5432` inside the compose
- * network, while the seeder runs on the host and reaches the published port.
- */
-export const seedDatabaseUrl =
-  process.env['PERF_DATABASE_URL'] ??
-  `postgresql://postgres:perf@localhost:${process.env['PERF_DB_PORT'] ?? '55432'}/spliit_perf`
+/** Connection string provided by scripts/perf.sh for the disposable dataset. */
+export const seedDatabaseUrl = process.env['PERF_DATABASE_URL']
 
 export const groupId = (index: number) =>
   `perf-group-${String(index).padStart(2, '0')}`

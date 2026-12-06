@@ -13,11 +13,6 @@ updates:
           - 'minor'
           - 'patch'
 
-  - package-ecosystem: 'docker'
-    directory: '/'
-    schedule:
-      interval: 'weekly'
-
   # Keeps the workflow action pins current. Without this nothing watches them,
   # which is how checkout/setup-node drifted several majors behind.
   - package-ecosystem: 'github-actions'

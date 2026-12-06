@@ -22,7 +22,7 @@ function createPrismaClient() {
 
   // Counts operations into whatever `withPerfCounters` scope is active, so
   // /api/trpc can report how much database work a request did. Only reached
-  // when PERF_INSTRUMENTATION=1, i.e. under compose.perf.yaml.
+  // when PERF_INSTRUMENTATION=1, as set by the benchmark launcher.
   //
   // `$extends` returns a structurally different (narrower) type than
   // PrismaClient, so the cast is needed to keep one type for both branches.

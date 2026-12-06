@@ -3,8 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 /**
  * Per-request counting of database work, for the benchmark suite in `perf/`.
  *
- * Everything here is inert unless `PERF_INSTRUMENTATION=1`, which only
- * `compose.perf.yaml` sets. In every other deployment `enabled` is false, the
+ * The native benchmark launcher sets `PERF_INSTRUMENTATION=1`. Otherwise, the
  * Prisma client is returned unwrapped, and `/api/trpc` sets no extra headers.
  *
  * It exists because the costliest things the suite needs to watch are invisible

@@ -78,111 +78,78 @@ npm ci       # Installs dependencies, applies migrations and generates Prisma Cl
 npm run dev
 ```
 
-Open `http://localhost:3000`. For a production build on the same host, use
-`npm run build` and start the generated Node.js server from the repository root:
+Open `http://localhost:3000` for development.
+
+## Self-host on a Node.js server
+
+Use the same PostgreSQL and `.env` setup as above. From the repository directory,
+run the following as the Spliit service user:
 
 ```sh
-cp -R public .next/standalone/
-cp -R .next/static .next/standalone/.next/
-rm -f .next/standalone/.env
-HOSTNAME=127.0.0.1 PORT=3000 node --env-file=.env .next/standalone/server.js
+npm ci
+npm run build
+HOSTNAME=127.0.0.1 PORT=3000 npm start
 ```
 
-If you enable attachments or receipt scanning with a standalone build, set
-`EXPENSE_DOCUMENTS_DIR` to an absolute, writable path outside `.next` so
-receipt files survive rebuilds.
+The build prepares the standalone server and its static assets. Set `BASE_URL`
+to the URL users visit. Set `HOSTNAME` to an address reachable by your reverse
+proxy if it connects from a different host.
+
+For a service managed by systemd, set its working directory to the repository
+and run the standalone server with the service user's environment:
+
+```ini
+[Unit]
+Description=Spliit
+After=network.target
+
+[Service]
+User=spliit
+WorkingDirectory=/opt/spliit
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3000
+ExecStart=/usr/bin/node --env-file=/opt/spliit/.env /opt/spliit/.next/standalone/server.js
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Adjust the Node.js binary and repository paths to match your installation. On
+updates, run `npm ci` and `npm run build` before restarting the service.
+If you enable attachments or receipt scanning, set `EXPENSE_DOCUMENTS_DIR`
+to an absolute, writable path outside the build directory.
 
 ## End-to-end tests
 
-The Playwright suite in `e2e/` drives a real browser against the app running in
-Docker, so it exercises the same image users deploy. It needs Docker and a free
-port 3000, and nothing else — the stack builds itself from your checkout and
-throws its database away afterwards.
+Install the native PostgreSQL server tools (`initdb`, `pg_ctl`, and `createdb`).
+On Debian or Ubuntu, use the `postgresql` package. Set `POSTGRES_BIN` if the
+tools are in a custom directory. Install the Playwright browser once:
 
 ```sh
+npm ci --ignore-scripts
+npx playwright install --with-deps chromium
 npm run e2e
 ```
 
-That builds the image, starts app + PostgreSQL from `compose.e2e.yaml`, waits
-for `/api/health/readiness`, runs the suite and tears everything down. It never
-touches your development stack or `./postgres-data`.
+The launcher creates a per-suite PostgreSQL database and builds a standalone
+Node.js server under `.spliit-tests/e2e`. It waits for the readiness endpoint,
+runs Playwright, and stops the server and deletes the test database afterwards.
+Run it as a regular user because `initdb` requires one. The default loopback
+ports are 3000 for the app and 55431 for PostgreSQL. Override them with
+`E2E_HOST_PORT` and `E2E_DB_PORT` when needed.
 
-While writing tests it is quicker to keep the stack up:
-
-```sh
-npm run e2e:up                  # build and start, then leave it running
-npm run e2e:test -- --ui        # iterate (also --headed, --grep, --debug)
-npm run e2e:report              # open the HTML report of the last run
-npm run e2e:down                # stop and delete the test database
-```
-
-`--ui` opens Playwright's UI mode, where you can pick tests, watch them run and
-step through a trace. It does not start the stack itself, so run `npm run e2e:up`
-first.
-
-If port 3000 is already taken — by `npm run dev`, for instance — set
-`E2E_HOST_PORT` on every command of the session, including the test run:
+While writing tests, keep the stack up:
 
 ```sh
-E2E_HOST_PORT=3100 npm run e2e             # one-shot
-E2E_HOST_PORT=3100 npm run e2e:up          # or, for the iteration loop
-E2E_HOST_PORT=3100 npm run e2e:test -- --ui
-E2E_HOST_PORT=3100 npm run e2e:down
+npm run e2e:up
+npm run e2e:test -- --ui
+npm run e2e:report
+npm run e2e:down
 ```
 
-The same suite runs in GitHub Actions from the **E2E** workflow, which can be
-triggered manually and runs automatically on release tags.
-
-## Run in a container
-
-1. Run `npm run build-image` to build the docker image from the Dockerfile
-2. Copy the file `container.env.example` as `container.env`
-3. Run `npm run start-container` to start the postgres and the spliit2 containers
-4. You can access the app by browsing to http://localhost:3000
-
-## Run with Docker compose
-
-This is a sample `docker-compose.yml` file that you can use to deploy this web app.
-
-```yaml
-name: spliit
-
-services:
-  app:
-    image: ghcr.io/spliit-app/spliit:latest
-    user: '1000:1000' # change to your user id or remove if you want root
-    ports:
-      - '8080:3000/tcp'
-    environment:
-      POSTGRES_PRISMA_URL: postgresql://spliit:spliit@database:5432/spliit
-      POSTGRES_URL_NON_POOLING: postgresql://spliit:spliit@database:5432/spliit
-    volumes:
-      - ./app/cache:/usr/app/.next/cache
-    depends_on:
-      - database
-    networks:
-      - spliit
-
-  database:
-    image: postgres:17.3
-    user: '1000:1000' # same as above
-    environment:
-      POSTGRES_USER: spliit
-      POSTGRES_PASSWORD: spliit
-      POSTGRES_DB: spliit
-    volumes:
-      - ./database/data:/var/lib/postgresql/data
-    networks:
-      - spliit
-
-networks:
-  spliit:
-```
-
-The web app will then be available on your host at http://localhost:8080/.
-
-You can use named volumes in place of bind mounts if you prefer not having
-data stored inside local directories.
+Run `npm run e2e:logs` to inspect the build, app and database logs. GitHub Actions
+runs the same suite on release tags and by manual dispatch.
 
 ## Health check
 
@@ -193,9 +160,7 @@ The application has a health check endpoint that can be used to check if the app
 
 ## Configuration
 
-Every variable below is read at runtime. For a container deployment, set them in
-`container.env` or pass them with `docker run -e`; no rebuild is required, which
-means the published image can be configured by whoever runs it.
+Set the runtime variables below in `.env` or in the Node.js process environment.
 
 ### Application URL
 
@@ -255,11 +220,8 @@ Defaults to `USD`.
 
 ### Migrating from the `NEXT_PUBLIC_*` variables
 
-Earlier versions used `NEXT_PUBLIC_`-prefixed variables for the settings above
-and for the opt-in feature flags below. Next.js **inlines those into the app at
-build time**, so in a prebuilt image — like the published one — they are frozen
-at whatever the release build used and setting them at runtime does nothing. The
-runtime variables replace them:
+Next.js inlines `NEXT_PUBLIC_`-prefixed variables at build time. Use the runtime
+variables below to configure the server at startup:
 
 | Old (build-time)                       | New (runtime)              |
 | -------------------------------------- | -------------------------- |
@@ -269,11 +231,8 @@ runtime variables replace them:
 | `NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT`   | `ENABLE_RECEIPT_EXTRACT`   |
 | `NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT`  | `ENABLE_CATEGORY_EXTRACT`  |
 
-**The old variables still work** — the runtime variant simply takes precedence
-when both are set, so there is nothing you have to change immediately. They
-remain the right choice if you build your own image and want a setting baked in.
-To migrate, drop the `NEXT_PUBLIC_` prefix and set the variable wherever your
-container gets its environment.
+The old variables are still supported. To migrate, use the runtime names in your
+`.env` or service environment.
 
 ## Opt-in features
 
@@ -289,11 +248,8 @@ EXPENSE_DOCUMENTS_DIR=expense-documents
 
 The app writes the files to the server's filesystem. Run it on a host with
 persistent, writable storage and back up the directory with the database.
-The repository's Docker Compose configuration mounts the default directory at
-`/usr/app/expense-documents`. If you change the directory in a container, mount
-your persistent storage at the matching path. Keep the directory outside all
-web roots, use a dedicated service account and make the directory private to
-that account. Set a filesystem quota or use a dedicated volume so legacy files
+Use an absolute directory outside the web root and give the Spliit service
+account access to it. Set a filesystem quota or use a dedicated volume so legacy files
 and pending cleanup cannot fill the system disk.
 
 New uploads expire after 24 hours if they have no attachment or scan reference.
@@ -490,7 +446,7 @@ The provider needs to support the `json_schema` response format for category ext
 
 Spliit can report anonymous usage events to an analytics service. **It is disabled by default**: nothing is loaded and nothing is sent unless you select a provider.
 
-Select one with `ANALYTICS_PROVIDER`. The variables are read on the server, so a single Docker image can be configured when the container starts.
+Select a provider with `ANALYTICS_PROVIDER` in the server environment.
 
 Several providers can be listed, comma-separated, and every event is reported to each of them. That is how to try a new service next to the one you already use, or to watch what is sent while keeping the real one:
 
