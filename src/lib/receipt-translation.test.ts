@@ -32,7 +32,7 @@ it.each([
 ])(
   'translates by index using $model and marks missing entries uncertain',
   async ({ translationModel, model, think }) => {
-    jest.spyOn(console, 'info').mockImplementation(() => {})
+    const log = jest.spyOn(console, 'info').mockImplementation(() => {})
     jest.replaceProperty(
       env,
       'OLLAMA_RECEIPT_TRANSLATION_MODEL',
@@ -45,18 +45,20 @@ it.each([
       message: {
         content: JSON.stringify({
           items: [
-            { index: 2, text: null, uncertain: false },
-            { index: 0, text: 'Milch, 1 l', uncertain: false },
+            { index: 3, description: 'Brot', uncertain: false },
+            { index: 2, description: null, uncertain: false },
+            { index: 0, description: 'Milch, 1 l', uncertain: false },
           ],
         }),
       },
     })
-    const names = ['MLIJEKO 1L', 'KRUH', 'XX']
+    const names = ['MLIJEKO 1L', 'KRUH', 'XX', 'Brot']
     const ocr = 'MALOPRODAJA\nMLIJEKO 1L 1,29'
     await expect(translateReceiptNames(names, 'de-DE', ocr)).resolves.toEqual([
       { text: 'Milch, 1 l', uncertain: false },
       { text: null, uncertain: true },
       { text: null, uncertain: true },
+      { text: 'Brot', uncertain: false },
     ])
     expect(request).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledWith(
@@ -67,13 +69,23 @@ it.each([
         messages: [
           {
             role: 'system',
-            content: expect.stringContaining('Identify the source language'),
+            content: expect.stringContaining(
+              'short product description in German',
+            ),
           },
           {
             role: 'user',
             content: JSON.stringify({ names, ocrContext: ocr }),
           },
         ],
+      }),
+    )
+    expect(log).toHaveBeenCalledWith(
+      'Receipt translation completed',
+      expect.objectContaining({
+        translatedCount: 1,
+        missingCount: 2,
+        unchangedCount: 1,
       }),
     )
   },
