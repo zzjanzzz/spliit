@@ -25,6 +25,8 @@ export async function POST(request: Request) {
   const groupId = isDocumentGroupId(group) ? group : null
   const params = new URLSearchParams()
   if (groupId) params.set('group', groupId)
+  const join = !!groupId && data.get('join') === '1'
+  if (join) params.set('join', '1')
   if (intent === 'register') params.set('mode', 'register')
   const status = (value: string) => {
     params.set('status', value)
@@ -119,6 +121,17 @@ export async function POST(request: Request) {
   }
   if (!(await startAccountSession(account.id, account.passwordHash)))
     return status('invalid')
+  if (groupId && join) {
+    const membership = await prisma.accountMembership.findUnique({
+      where: { groupId_accountId: { groupId, accountId: account.id } },
+      select: { participantId: true },
+    })
+    if (!membership)
+      return accountFormRedirect(
+        '/account',
+        new URLSearchParams({ group: groupId, join: '1' }),
+      )
+  }
   return accountFormRedirect(
     groupId ? `/groups/${groupId}/expenses` : '/account',
   )

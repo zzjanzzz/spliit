@@ -10,6 +10,7 @@ import {
 } from '@/app/groups/recent-groups-helpers'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { AccountGroup } from '@/lib/account-groups'
 import { getGroups } from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { trpc } from '@/trpc/client'
@@ -71,7 +72,11 @@ function sortGroups({
   }
 }
 
-export function RecentGroupList() {
+export function RecentGroupList({
+  savedGroups,
+}: {
+  savedGroups: AccountGroup[]
+}) {
   const [state, setState] = useState<RecentGroupsState>({ status: 'pending' })
 
   const loadGroups = useCallback(() => {
@@ -100,7 +105,8 @@ export function RecentGroupList() {
 
   return (
     <RecentGroupList_
-      groups={state.groups}
+      recentGroups={state.groups}
+      savedGroups={savedGroups}
       starredGroups={state.starredGroups}
       archivedGroups={state.archivedGroups}
       refreshGroupsFromStorage={loadGroups}
@@ -109,17 +115,31 @@ export function RecentGroupList() {
 }
 
 function RecentGroupList_({
-  groups,
+  recentGroups,
+  savedGroups,
   starredGroups,
   archivedGroups,
   refreshGroupsFromStorage,
 }: {
-  groups: RecentGroups
+  recentGroups: RecentGroups
+  savedGroups: AccountGroup[]
   starredGroups: string[]
   archivedGroups: string[]
   refreshGroupsFromStorage: () => void
 }) {
   const t = useTranslations('Groups')
+  const accountText = useTranslations('Account')
+  const savedGroupIds = useMemo(
+    () => new Set(savedGroups.map(({ id }) => id)),
+    [savedGroups],
+  )
+  const groups = useMemo(
+    () => [
+      ...savedGroups,
+      ...recentGroups.filter(({ id }) => !savedGroupIds.has(id)),
+    ],
+    [recentGroups, savedGroups, savedGroupIds],
+  )
   const groupIds = useMemo(
     () => groups.map((group) => group.id).slice(0, MAX_GROUPS_PER_QUERY),
     [groups],
@@ -133,11 +153,14 @@ function RecentGroupList_({
   useEffect(() => {
     if (!data) return
     const foundGroupIds = new Set(data.groups.map((group) => group.id))
-    const deletedGroupIds = groupIds.filter((id) => !foundGroupIds.has(id))
+    const recentGroupIds = new Set(recentGroups.map(({ id }) => id))
+    const deletedGroupIds = groupIds.filter(
+      (id) => recentGroupIds.has(id) && !foundGroupIds.has(id),
+    )
     if (deletedGroupIds.length === 0) return
     forgetGroups(deletedGroupIds)
     refreshGroupsFromStorage()
-  }, [data, groupIds, refreshGroupsFromStorage])
+  }, [data, groupIds, recentGroups, refreshGroupsFromStorage])
 
   if (isError) {
     return (
@@ -181,15 +204,20 @@ function RecentGroupList_({
     )
   }
 
+  const availableIds = new Set(data.groups.map(({ id }) => id))
+  const requestedIds = new Set(groupIds)
+  const visibleGroups = groups.filter(
+    ({ id }) => availableIds.has(id) || !requestedIds.has(id),
+  )
   const { starredGroupInfo, groupInfo, archivedGroupInfo } = sortGroups({
-    groups,
+    groups: visibleGroups,
     starredGroups,
     archivedGroups,
   })
 
   return (
     <GroupsPage reload={refreshGroupsFromStorage}>
-      <GlobalBalanceCard groups={groups} />
+      <GlobalBalanceCard groups={visibleGroups} savedGroups={savedGroups} />
 
       {starredGroupInfo.length > 0 && (
         <section className="space-y-3" aria-labelledby="starred-groups">
@@ -205,6 +233,7 @@ function RecentGroupList_({
           </h2>
           <GroupList
             groups={starredGroupInfo}
+            savedGroupIds={savedGroupIds}
             groupDetails={data.groups}
             archivedGroups={archivedGroups}
             starredGroups={starredGroups}
@@ -213,23 +242,34 @@ function RecentGroupList_({
         </section>
       )}
 
-      {groupInfo.length > 0 && (
-        <section className="space-y-3" aria-labelledby="recent-groups">
-          <h2
-            id="recent-groups"
-            className="text-lg font-semibold tracking-tight"
-          >
-            {t('recent')}
-          </h2>
-          <GroupList
-            groups={groupInfo}
-            groupDetails={data.groups}
-            archivedGroups={archivedGroups}
-            starredGroups={starredGroups}
-            refreshGroupsFromStorage={refreshGroupsFromStorage}
-          />
-        </section>
-      )}
+      {[
+        {
+          id: 'account-groups',
+          title: accountText('savedGroups'),
+          groups: groupInfo.filter(({ id }) => savedGroupIds.has(id)),
+        },
+        {
+          id: 'recent-groups',
+          title: t('recent'),
+          groups: groupInfo.filter(({ id }) => !savedGroupIds.has(id)),
+        },
+      ]
+        .filter(({ groups }) => groups.length > 0)
+        .map(({ id, title, groups }) => (
+          <section key={id} className="space-y-3" aria-labelledby={id}>
+            <h2 id={id} className="text-lg font-semibold tracking-tight">
+              {title}
+            </h2>
+            <GroupList
+              groups={groups}
+              groupDetails={data.groups}
+              archivedGroups={archivedGroups}
+              starredGroups={starredGroups}
+              savedGroupIds={savedGroupIds}
+              refreshGroupsFromStorage={refreshGroupsFromStorage}
+            />
+          </section>
+        ))}
 
       {archivedGroupInfo.length > 0 && (
         <section className="space-y-3" aria-labelledby="archived-groups">
@@ -243,6 +283,7 @@ function RecentGroupList_({
           <div>
             <GroupList
               groups={archivedGroupInfo}
+              savedGroupIds={savedGroupIds}
               groupDetails={data.groups}
               archivedGroups={archivedGroups}
               starredGroups={starredGroups}
@@ -258,12 +299,14 @@ function RecentGroupList_({
 function GroupList({
   groups,
   groupDetails,
+  savedGroupIds,
   starredGroups,
   archivedGroups,
   refreshGroupsFromStorage,
 }: {
   groups: RecentGroups
   groupDetails?: AppRouterOutput['groups']['list']['groups']
+  savedGroupIds: Set<string>
   starredGroups: string[]
   archivedGroups: string[]
   refreshGroupsFromStorage: () => void
@@ -277,6 +320,7 @@ function GroupList({
           groupDetail={groupDetails?.find(
             (groupDetail) => groupDetail.id === group.id,
           )}
+          isSaved={savedGroupIds.has(group.id)}
           isStarred={starredGroups.includes(group.id)}
           isArchived={archivedGroups.includes(group.id)}
           refreshGroupsFromStorage={refreshGroupsFromStorage}

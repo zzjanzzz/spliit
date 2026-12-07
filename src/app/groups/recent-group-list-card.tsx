@@ -13,7 +13,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { AppRouterOutput } from '@/trpc/routers/_app'
@@ -30,12 +29,14 @@ import Link from 'next/link'
 export function RecentGroupListCard({
   group,
   groupDetail,
+  isSaved,
   isStarred,
   isArchived,
   refreshGroupsFromStorage,
 }: {
   group: RecentGroup
   groupDetail?: AppRouterOutput['groups']['list']['groups'][number]
+  isSaved: boolean
   isStarred: boolean
   isArchived: boolean
   refreshGroupsFromStorage: () => void
@@ -100,20 +101,22 @@ export function RecentGroupListCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => {
-                  deleteRecentGroup(group)
-                  refreshGroupsFromStorage()
+              {!isSaved && (
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onClick={() => {
+                    deleteRecentGroup(group)
+                    refreshGroupsFromStorage()
 
-                  toast.toast({
-                    title: t('RecentRemovedToast.title'),
-                    description: t('RecentRemovedToast.description'),
-                  })
-                }}
-              >
-                {t('removeRecent')}
-              </DropdownMenuItem>
+                    toast.toast({
+                      title: t('RecentRemovedToast.title'),
+                      description: t('RecentRemovedToast.description'),
+                    })
+                  }}
+                >
+                  {t('removeRecent')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 onClick={() => {
                   if (isArchived) {
@@ -132,7 +135,7 @@ export function RecentGroupListCard({
         </div>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-        {groupDetail ? (
+        {groupDetail && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
               <Users className="size-3.5" aria-hidden />
@@ -149,11 +152,9 @@ export function RecentGroupListCard({
               </time>
             </span>
           </div>
-        ) : (
-          <Skeleton className="h-4 w-36 rounded-full" />
         )}
         <ArrowRight
-          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary rtl:rotate-180"
+          className="ms-auto size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary rtl:rotate-180"
           aria-hidden
         />
       </div>

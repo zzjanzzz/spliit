@@ -12,6 +12,10 @@ import { GroupAccountControl } from './group-account-control'
 export const GroupHeader = () => {
   const { isLoading, groupId, group } = useCurrentGroup()
   const t = useTranslations('Groups')
+  const accountText = useTranslations('Account')
+  const member = group?.participants.find(
+    ({ id }) => id === group.viewerParticipantId,
+  )
 
   return (
     <div className="group-banner app-panel flex min-w-0 flex-col gap-2.5 p-3 sm:gap-5 sm:p-5">
@@ -33,6 +37,11 @@ export const GroupHeader = () => {
           {group && (
             <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
               {t('participantCount', { count: group.participants.length })}
+              {member && (
+                <span className="block wrap-anywhere">
+                  {accountText('participatingAs', { name: member.name })}
+                </span>
+              )}
             </p>
           )}
         </div>

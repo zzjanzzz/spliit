@@ -233,8 +233,9 @@ the password and restarting invalidates existing admin sessions.
 
 ### Optional user accounts
 
-Users can register at `/account`. To add a group to **My groups**, open the
-group link while signed in and choose **Join with my account**. To retain an
+Users can register at `/account` or choose **Join with my account** from a
+group link. Groups saved to the account also appear on the home page after
+signing in on another device. To retain an
 existing participant and their expense history, use the group's account-linking
 button in `/admin`, then select the participant and enter the username.
 

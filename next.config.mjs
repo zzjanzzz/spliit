@@ -40,6 +40,10 @@ const nextConfig = {
     ]
     return [
       {
+        source: '/',
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+      },
+      {
         source: '/groups/:groupId/:path*',
         headers: privateHeaders,
       },

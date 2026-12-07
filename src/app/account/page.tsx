@@ -1,12 +1,14 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { getAccountGroups } from '@/lib/account-groups'
 import { getAccount } from '@/lib/account-session'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
-import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { getTranslations } from 'next-intl/server'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { JoinGroupForm } from './join-group-form'
 
 export async function generateMetadata() {
   const t = await getTranslations('Account')
@@ -16,7 +18,12 @@ export async function generateMetadata() {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string; status?: string; group?: string }>
+  searchParams: Promise<{
+    mode?: string
+    status?: string
+    group?: string
+    join?: string
+  }>
 }) {
   const [viewer, t, params] = await Promise.all([
     getAccount(),
@@ -29,6 +36,13 @@ export default async function AccountPage({
       : null
   const groupPath = groupId ? `/groups/${groupId}/expenses` : '/'
   const register = params.mode === 'register'
+  const group = groupId
+    ? await prisma.group.findUnique({
+        where: { id: groupId, deleteAt: null },
+        select: { id: true, name: true },
+      })
+    : null
+  const join = !!group && params.join === '1'
   const statuses = [
     'invalid',
     'limited',
@@ -55,11 +69,17 @@ export default async function AccountPage({
     const switchMode = new URLSearchParams()
     if (!register) switchMode.set('mode', 'register')
     if (groupId) switchMode.set('group', groupId)
+    if (join) switchMode.set('join', '1')
     return (
       <main className="app-panel mx-auto my-6 w-[calc(100%-2rem)] max-w-md space-y-4 p-5 sm:my-10 sm:p-7">
         <h1 className="text-2xl font-semibold">
           {t(register ? 'register' : 'login')}
         </h1>
+        {group && (
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            {t('forGroup', { name: group.name })}
+          </p>
+        )}
         {notice}
         <form action="/api/account" method="post" className="space-y-4">
           <input
@@ -68,6 +88,7 @@ export default async function AccountPage({
             value={register ? 'register' : 'login'}
           />
           {groupId && <input type="hidden" name="group" value={groupId} />}
+          {join && <input type="hidden" name="join" value="1" />}
           <div className="space-y-2">
             <Label htmlFor="account-username">{t('username')}</Label>
             <Input
@@ -121,21 +142,46 @@ export default async function AccountPage({
     )
   }
 
-  const account = await prisma.account.findUniqueOrThrow({
-    where: { id: viewer.id },
-    select: {
-      iban: true,
-      memberships: {
-        where: { participant: { group: availableGroupWhere() } },
-        orderBy: { participant: { group: { name: 'asc' } } },
-        select: {
-          participant: {
-            select: { name: true, group: { select: { id: true, name: true } } },
-          },
-        },
-      },
-    },
-  })
+  if (group && join) {
+    const membership = await prisma.accountMembership.findUnique({
+      where: { groupId_accountId: { groupId: group.id, accountId: viewer.id } },
+      select: { participantId: true },
+    })
+    if (membership) redirect(groupPath)
+    return (
+      <main className="app-panel mx-auto my-6 w-[calc(100%-2rem)] max-w-md space-y-4 p-5 sm:my-10 sm:p-7">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold wrap-anywhere">
+            {t('joinGroup', { name: group.name })}
+          </h1>
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            {t('signedInAs', { username: viewer.username })}
+          </p>
+        </div>
+        <details className="rounded-lg border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">
+            {t('alreadyListed')}
+          </summary>
+          <p className="mt-2 text-muted-foreground">{t('joinHint')}</p>
+        </details>
+        <JoinGroupForm groupId={group.id} username={viewer.username} />
+        <Link
+          className="inline-block py-1 text-sm underline underline-offset-4"
+          href={groupPath}
+        >
+          {t('backToGroup')}
+        </Link>
+      </main>
+    )
+  }
+
+  const [account, accountGroups] = await Promise.all([
+    prisma.account.findUniqueOrThrow({
+      where: { id: viewer.id },
+      select: { iban: true },
+    }),
+    getAccountGroups(viewer.id),
+  ])
   return (
     <main className="app-shell max-w-3xl space-y-4 py-6 sm:py-10">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -161,19 +207,17 @@ export default async function AccountPage({
       )}
       <section className="app-panel space-y-3 p-4 sm:p-6">
         <h2 className="text-lg font-semibold">{t('groups')}</h2>
-        {account.memberships.length ? (
+        {accountGroups.length ? (
           <ul className="divide-y">
-            {account.memberships.map(({ participant: { group, name } }) => (
-              <li key={group.id}>
+            {accountGroups.map(({ id, name, participantName }) => (
+              <li key={id}>
                 <Link
                   className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 py-2 hover:underline"
-                  href={`/groups/${group.id}/expenses`}
+                  href={`/groups/${id}/expenses`}
                 >
-                  <span className="font-medium wrap-anywhere">
-                    {group.name}
-                  </span>
+                  <span className="font-medium wrap-anywhere">{name}</span>
                   <span className="text-sm text-muted-foreground wrap-anywhere">
-                    {name}
+                    {participantName}
                   </span>
                 </Link>
               </li>

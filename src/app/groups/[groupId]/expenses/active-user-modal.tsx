@@ -24,6 +24,7 @@ import { trpc } from '@/trpc/client'
 import { AppRouterOutput } from '@/trpc/routers/_app'
 import { useTranslations } from 'next-intl'
 import { ComponentProps, useEffect, useState } from 'react'
+import { GroupAccountControl } from '../group-account-control'
 
 export function ActiveUserModal({ groupId }: { groupId: string }) {
   const t = useTranslations('Expenses.ActiveUserModal')
@@ -73,7 +74,8 @@ export function ActiveUserModal({ groupId }: { groupId: string }) {
             <DialogDescription>{t('description')}</DialogDescription>
           </DialogHeader>
           <ActiveUserForm group={group} close={() => setOpen(false)} />
-          <DialogFooter className="sm:justify-center">
+          <DialogFooter className="items-center sm:flex-col sm:justify-center">
+            <GroupAccountControl />
             <p className="text-sm text-center text-muted-foreground">
               {t('footer')}
             </p>
@@ -96,6 +98,7 @@ export function ActiveUserModal({ groupId }: { groupId: string }) {
           close={() => setOpen(false)}
         />
         <DrawerFooter className="pt-2">
+          <GroupAccountControl />
           <p className="text-sm text-center text-muted-foreground">
             {t('footer')}
           </p>

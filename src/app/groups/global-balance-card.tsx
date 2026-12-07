@@ -4,6 +4,7 @@ import { RecentGroups } from '@/app/groups/recent-groups-helpers'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { AccountGroup } from '@/lib/account-groups'
 import { Currency } from '@/lib/currency'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
@@ -17,20 +18,31 @@ type CurrencyBalance = {
   amount: number
 }
 
-export function GlobalBalanceCard({ groups }: { groups: RecentGroups }) {
+export function GlobalBalanceCard({
+  groups,
+  savedGroups,
+}: {
+  groups: RecentGroups
+  savedGroups: AccountGroup[]
+}) {
   const [activeUserGroups, setActiveUserGroups] = useState<
     { groupId: string; participantId: string }[] | null
   >(null)
 
   useEffect(() => {
+    const accountParticipants = new Map(
+      savedGroups.map(({ id, participantId }) => [id, participantId]),
+    )
     setActiveUserGroups(
       groups.flatMap((group) => {
-        const participantId = localStorage.getItem(`${group.id}-activeUser`)
+        const participantId =
+          accountParticipants.get(group.id) ??
+          localStorage.getItem(`${group.id}-activeUser`)
         if (!participantId || participantId === 'None') return []
         return [{ groupId: group.id, participantId }]
       }),
     )
-  }, [groups])
+  }, [groups, savedGroups])
 
   // Wait until local storage has been read on the client.
   if (activeUserGroups === null) return null
