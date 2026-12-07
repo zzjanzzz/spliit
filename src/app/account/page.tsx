@@ -21,7 +21,6 @@ export default async function AccountPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    mode?: string
     status?: string
     group?: string
     expense?: string
@@ -41,7 +40,6 @@ export default async function AccountPage({
     params.join === '1' ? null : accountExpenseReturn(groupId, params.expense)
   const groupPath =
     expenseReturn?.path ?? (groupId ? `/groups/${groupId}/expenses` : '/')
-  const register = params.mode === 'register'
   const group = groupId
     ? await prisma.group.findUnique({
         where: { id: groupId, deleteAt: null },
@@ -52,9 +50,7 @@ export default async function AccountPage({
   const statuses = [
     'invalid',
     'limited',
-    'invalidUsername',
     'invalidPassword',
-    'usernameTaken',
     'signinRequired',
     'invalidIban',
     'saved',
@@ -72,16 +68,9 @@ export default async function AccountPage({
   )
 
   if (!viewer) {
-    const switchMode = new URLSearchParams()
-    if (!register) switchMode.set('mode', 'register')
-    if (groupId) switchMode.set('group', groupId)
-    if (expenseReturn) switchMode.set('expense', expenseReturn.id)
-    if (join) switchMode.set('join', '1')
     return (
       <main className="app-panel mx-auto my-6 w-[calc(100%-2rem)] max-w-md space-y-4 p-5 sm:my-10 sm:p-7">
-        <h1 className="text-2xl font-semibold">
-          {t(register ? 'register' : 'login')}
-        </h1>
+        <h1 className="text-2xl font-semibold">{t('login')}</h1>
         {group && (
           <p className="text-sm text-muted-foreground wrap-anywhere">
             {t('forGroup', { name: group.name })}
@@ -89,11 +78,7 @@ export default async function AccountPage({
         )}
         {notice}
         <form action="/api/account" method="post" className="space-y-4">
-          <input
-            type="hidden"
-            name="intent"
-            value={register ? 'register' : 'login'}
-          />
+          <input type="hidden" name="intent" value="login" />
           {groupId && <input type="hidden" name="group" value={groupId} />}
           {expenseReturn && (
             <input type="hidden" name="expense" value={expenseReturn.id} />
@@ -110,11 +95,6 @@ export default async function AccountPage({
               maxLength={32}
               required
             />
-            {register && (
-              <p className="text-sm text-muted-foreground">
-                {t('usernameHint')}
-              </p>
-            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="account-password">{t('password')}</Label>
@@ -122,28 +102,16 @@ export default async function AccountPage({
               id="account-password"
               name="password"
               type="password"
-              autoComplete={register ? 'new-password' : 'current-password'}
-              minLength={register ? MIN_ACCOUNT_PASSWORD_LENGTH : undefined}
+              autoComplete="current-password"
               maxLength={256}
               required
             />
-            {register && (
-              <p className="text-sm text-muted-foreground">
-                {t('passwordHint', { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
-              </p>
-            )}
           </div>
           <Button type="submit" className="min-h-11 w-full">
-            {t(register ? 'register' : 'login')}
+            {t('login')}
           </Button>
         </form>
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-          <Link
-            className="underline underline-offset-4"
-            href={switchMode.size ? `/account?${switchMode}` : '/account'}
-          >
-            {t(register ? 'login' : 'register')}
-          </Link>
           <Link className="underline underline-offset-4" href={groupPath}>
             {t('continueAsGuest')}
           </Link>

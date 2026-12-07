@@ -1,4 +1,3 @@
-import { Prisma } from '@/generated/prisma/client'
 import {
   accountExpenseReturn,
   accountFormRedirect,
@@ -18,7 +17,6 @@ import {
 import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { normalizeIban } from '@/lib/iban'
 import { prisma } from '@/lib/prisma'
-import { randomId } from '@/lib/random'
 import { reserveUsage } from '@/lib/security-usage'
 
 export async function POST(request: Request) {
@@ -35,7 +33,6 @@ export async function POST(request: Request) {
     ? null
     : accountExpenseReturn(groupId, data.get('expense'))
   if (expenseReturn) params.set('expense', expenseReturn.id)
-  if (intent === 'register') params.set('mode', 'register')
   const status = (value: string) => {
     params.set('status', value)
     return accountFormRedirect('/account', params)
@@ -66,7 +63,10 @@ export async function POST(request: Request) {
       where: { id: viewer.id },
       select: { passwordHash: true },
     })
-    if (!(await verifyAccountPassword(data.get('password') ?? '', previous)))
+    if (
+      !previous ||
+      !(await verifyAccountPassword(data.get('password') ?? '', previous))
+    )
       return status('invalid')
     const passwordHash = await hashAccountPassword(password)
     const changed = await prisma.$transaction(async (tx) => {
@@ -83,50 +83,22 @@ export async function POST(request: Request) {
     return status('passwordChanged')
   }
 
-  if (intent !== 'register' && intent !== 'login')
-    return new Response(null, { status: 400 })
+  if (intent !== 'login') return new Response(null, { status: 400 })
   const username = normalizeUsername(data.get('username') ?? '')
   const password = data.get('password') ?? ''
-  let account
-  if (intent === 'register') {
-    if (!username) return status('invalidUsername')
-    if (!validAccountPassword(password)) return status('invalidPassword')
-    if (!(await reserveUsage('accountSignup'))) return status('limited')
-    try {
-      account = await prisma.account.create({
-        data: {
-          id: randomId(),
-          username,
-          passwordHash: await hashAccountPassword(password),
-        },
-        select: { id: true, passwordHash: true },
-      })
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      )
-        return status('usernameTaken')
-      throw error
-    }
-  } else {
-    if (!(await reserveUsage('accountSignin', username ?? undefined)))
-      return status('limited')
-    account =
-      username &&
-      (await prisma.account.findUnique({
+  if (!(await reserveUsage('accountSignin', username ?? undefined)))
+    return status('limited')
+  const account = username
+    ? await prisma.account.findUnique({
         where: { username },
         select: { id: true, passwordHash: true },
-      }))
-    if (
-      !(await verifyAccountPassword(
-        password,
-        account ? account.passwordHash : undefined,
-      )) ||
-      !account
-    )
-      return status('invalid')
-  }
+      })
+    : null
+  const verified = await verifyAccountPassword(
+    password,
+    account?.passwordHash ?? undefined,
+  )
+  if (!verified || !account?.passwordHash) return status('invalid')
   if (!(await startAccountSession(account.id, account.passwordHash)))
     return status('invalid')
   if (groupId && join) {

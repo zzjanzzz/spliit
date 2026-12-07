@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma'
 import { getTranslations } from 'next-intl/server'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { AccountInvitationForm } from './account-invitation-form'
 
 export const metadata = { robots: { index: false, follow: false } }
 
@@ -34,7 +35,11 @@ export default async function AdminAccountsPage({
   const [accounts, group] = await Promise.all([
     prisma.account.findMany({
       orderBy: { username: 'asc' },
-      select: { username: true, _count: { select: { memberships: true } } },
+      select: {
+        username: true,
+        setupTokenExpiresAt: true,
+        _count: { select: { memberships: true } },
+      },
       skip: (page - 1) * size,
       take: size + 1,
     }),
@@ -63,6 +68,7 @@ export default async function AdminAccountsPage({
     'notFound',
     'invalidPassword',
     'reset',
+    'pendingReset',
     'linked',
     'conflict',
     'merged',
@@ -97,6 +103,7 @@ export default async function AdminAccountsPage({
           {t(`status.${status}`, { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
         </p>
       )}
+      <AccountInvitationForm />
       {group && (
         <section className="app-panel space-y-4 p-4 sm:p-6">
           <h2 className="text-lg font-semibold">
@@ -262,17 +269,26 @@ export default async function AdminAccountsPage({
         <h2 className="text-lg font-semibold">{t('registered')}</h2>
         {accounts.length ? (
           <ul className="divide-y">
-            {accounts.slice(0, size).map(({ username, _count }) => (
-              <li
-                className="flex flex-wrap justify-between gap-x-2 py-2"
-                key={username}
-              >
-                <span className="font-medium">{username}</span>
-                <span className="text-sm text-muted-foreground">
-                  {t('groupCount', { count: _count.memberships })}
-                </span>
-              </li>
-            ))}
+            {accounts
+              .slice(0, size)
+              .map(({ username, setupTokenExpiresAt, _count }) => (
+                <li
+                  className="flex flex-wrap justify-between gap-x-2 py-2"
+                  key={username}
+                >
+                  <span className="font-medium">
+                    {username}
+                    {setupTokenExpiresAt && (
+                      <span className="ms-2 text-sm font-normal text-muted-foreground">
+                        {t('setupPending')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {t('groupCount', { count: _count.memberships })}
+                  </span>
+                </li>
+              ))}
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">{t('empty')}</p>

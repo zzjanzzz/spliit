@@ -5,6 +5,7 @@ import {
   normalizeUsername,
   validAccountPassword,
 } from '@/lib/account-password'
+import { issueAccountSetupLink } from '@/lib/account-setup'
 import { hasAdminSession } from '@/lib/admin-session'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { mergeGroupParticipants } from '@/lib/merge-group-participants'
@@ -33,6 +34,15 @@ export async function POST(request: Request) {
     return status(await mergeGroupParticipants(groupId, { sourceId, keepId }))
   }
   const username = normalizeUsername(data.get('username') ?? '')
+  if (intent === 'create' || intent === 'renew') {
+    const result = username
+      ? await issueAccountSetupLink(username, intent === 'renew')
+      : { status: 'invalidUsername' }
+    return Response.json(result, {
+      status: 'link' in result ? 200 : 400,
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
+  }
   if (!username) return status('invalidUsername')
   const account = await prisma.account.findUnique({
     where: { username },
@@ -55,12 +65,14 @@ export async function POST(request: Request) {
   const password = data.get('password') ?? ''
   if (!validAccountPassword(password)) return status('invalidPassword')
   const passwordHash = await hashAccountPassword(password)
-  await prisma.$transaction([
-    prisma.account.update({
-      where: { id: account.id },
+  const reset = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.account.updateMany({
+      where: { id: account.id, passwordHash: { not: null } },
       data: { passwordHash },
-    }),
-    prisma.accountSession.deleteMany({ where: { accountId: account.id } }),
-  ])
-  return status('reset')
+    })
+    if (!count) return false
+    await tx.accountSession.deleteMany({ where: { accountId: account.id } })
+    return true
+  })
+  return status(reset ? 'reset' : 'pendingReset')
 }

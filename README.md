@@ -233,8 +233,15 @@ the password and restarting invalidates existing admin sessions.
 
 ### Optional user accounts
 
-Users can register at `/account` or choose **Join with my account** from a
-group link. Groups saved to the account also appear on the home page after
+In **Admin → User accounts**, enter a username and create a setup link. Send it
+privately to the user so they can choose their password. The link can be used
+once and expires after 24 hours. An admin can generate a replacement for a
+pending account, which invalidates the previous link. Set `BASE_URL` to the
+public address so the generated links reach your instance.
+
+Users sign in at `/account` or choose **Join with my account** from a group
+link. Guests can still access a group through its link. Groups saved to the
+account also appear on the home page after
 signing in on another device. To retain an
 existing participant and their expense history, use the group's account-linking
 button in `/admin`, then select the participant and enter the username. If the

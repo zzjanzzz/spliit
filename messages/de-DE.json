@@ -84,7 +84,6 @@
   },
   "Account": {
     "title": "Mein Konto",
-    "register": "Konto erstellen",
     "login": "Anmelden",
     "logout": "Abmelden",
     "username": "Benutzername",
@@ -119,12 +118,19 @@
     "joinError": "Der Beitritt zur Gruppe ist fehlgeschlagen.",
     "linkedParticipant": "Mit einem Konto verknüpft",
     "protectedRestore": "Nur die zahlende Person kann diese Ausgabe mit ihrem verknüpften Konto wiederherstellen.",
+    "Setup": {
+      "title": "Passwort festlegen",
+      "confirm": "Passwort bestätigen",
+      "invalidLink": "Dieser Einrichtungslink ist ungültig, abgelaufen oder bereits verwendet. Bitte den Admin um einen neuen Link.",
+      "mismatch": "Die Passwörter stimmen nicht überein.",
+      "failed": "Das Passwort konnte nicht gespeichert werden. Versuche es erneut.",
+      "save": "Passwort speichern",
+      "ready": "Dein Passwort ist gesetzt. Du kannst dich jetzt als {username} anmelden."
+    },
     "status": {
       "invalid": "Der Benutzername oder das Passwort ist falsch.",
       "limited": "Zu viele Versuche. Versuche es später erneut.",
-      "invalidUsername": "Gib einen Benutzernamen mit den erlaubten Zeichen ein.",
       "invalidPassword": "Gib ein Passwort mit mindestens {min} Zeichen und höchstens 256 Byte ein.",
-      "usernameTaken": "Dieser Benutzername ist bereits vergeben.",
       "signinRequired": "Melde dich an, um dein Konto zu ändern.",
       "invalidIban": "Überprüfe die IBAN und versuche es erneut.",
       "saved": "IBAN gespeichert.",
@@ -133,6 +139,13 @@
   },
   "Admin": {
     "Accounts": {
+      "inviteTitle": "Nutzer einladen",
+      "createInvite": "Konto und Link erstellen",
+      "renewInvite": "Einrichtungslink ersetzen",
+      "inviteLink": "Einrichtungslink",
+      "copyInvite": "Einrichtungslink kopieren",
+      "inviteHint": "Teile diesen Link privat. Er ist einmalig für 24 Stunden gültig.",
+      "setupPending": "Einrichtung ausstehend",
       "title": "Benutzerkonten",
       "back": "Zurück zum Admin-Dashboard",
       "manageGroup": "Teilnehmer in {name} verknüpfen",
@@ -154,6 +167,10 @@
       "previous": "Zurück",
       "next": "Weiter",
       "status": {
+        "usernameTaken": "Es gibt bereits ein Konto mit diesem Benutzernamen.",
+        "notPending": "Für diesen Namen gibt es kein Konto, das auf die Einrichtung wartet.",
+        "inviteError": "Der Einrichtungslink konnte nicht erstellt werden. Versuche es erneut.",
+        "pendingReset": "Dieses Konto wartet auf die Einrichtung. Erstelle einen Link, damit der Nutzer sein Passwort festlegen kann.",
         "invalidUsername": "Gib einen gültigen Benutzernamen ein.",
         "notFound": "Zu diesem Benutzernamen gibt es kein Konto.",
         "invalidPassword": "Gib ein Passwort mit mindestens {min} Zeichen und höchstens 256 Byte ein.",

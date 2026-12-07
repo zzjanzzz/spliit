@@ -68,7 +68,9 @@ model AdminSession {
 model Account {
   id           String              @id
   username     String              @unique
-  passwordHash String
+  passwordHash String?
+  setupTokenHash String? @unique
+  setupTokenExpiresAt DateTime?
   iban         String?
   createdAt    DateTime            @default(now())
   sessions     AccountSession[]

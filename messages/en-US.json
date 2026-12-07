@@ -91,7 +91,6 @@
   },
   "Account": {
     "title": "My account",
-    "register": "Create account",
     "login": "Sign in",
     "logout": "Sign out",
     "username": "Username",
@@ -126,12 +125,19 @@
     "joinError": "Could not join this group.",
     "linkedParticipant": "Linked to an account",
     "protectedRestore": "Only the linked payer can restore this expense.",
+    "Setup": {
+      "title": "Set your password",
+      "confirm": "Confirm password",
+      "invalidLink": "This setup link is invalid, expired or already used. Ask the administrator for a new one.",
+      "mismatch": "The passwords do not match.",
+      "failed": "Could not save your password. Try again.",
+      "save": "Save password",
+      "ready": "Your password is set. You can now sign in as {username}."
+    },
     "status": {
       "invalid": "The username or password is incorrect.",
       "limited": "Too many attempts. Try again later.",
-      "invalidUsername": "Enter a username with the required characters.",
       "invalidPassword": "Enter a password with at least {min} characters and at most 256 bytes.",
-      "usernameTaken": "This username is already taken.",
       "signinRequired": "Sign in to change your account.",
       "invalidIban": "Check the IBAN and enter it again.",
       "saved": "IBAN saved.",
@@ -140,6 +146,13 @@
   },
   "Admin": {
     "Accounts": {
+      "inviteTitle": "Invite a user",
+      "createInvite": "Create account and link",
+      "renewInvite": "Replace setup link",
+      "inviteLink": "Setup link",
+      "copyInvite": "Copy setup link",
+      "inviteHint": "Send this link privately. It can be used once and expires in 24 hours.",
+      "setupPending": "Setup pending",
       "title": "User accounts",
       "back": "Back to admin dashboard",
       "manageGroup": "Link participants in {name}",
@@ -161,6 +174,10 @@
       "previous": "Previous",
       "next": "Next",
       "status": {
+        "usernameTaken": "An account already uses this username.",
+        "notPending": "There is no pending account with this username.",
+        "inviteError": "Could not generate the setup link. Try again.",
+        "pendingReset": "This account is pending. Generate a setup link to let the user set their password.",
         "invalidUsername": "Enter a valid username.",
         "notFound": "No account has that username.",
         "invalidPassword": "Enter a password with at least {min} characters and at most 256 bytes.",
