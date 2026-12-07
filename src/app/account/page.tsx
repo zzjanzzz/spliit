@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getAccountGroups } from '@/lib/account-groups'
+import { MIN_ACCOUNT_PASSWORD_LENGTH } from '@/lib/account-password'
 import { getAccount } from '@/lib/account-session'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
@@ -61,7 +62,7 @@ export default async function AccountPage({
       role={success ? 'status' : 'alert'}
       className={success ? 'text-sm' : 'text-sm text-destructive'}
     >
-      {t(`status.${status}`)}
+      {t(`status.${status}`, { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
     </p>
   )
 
@@ -113,13 +114,13 @@ export default async function AccountPage({
               name="password"
               type="password"
               autoComplete={register ? 'new-password' : 'current-password'}
-              minLength={register ? 12 : undefined}
+              minLength={register ? MIN_ACCOUNT_PASSWORD_LENGTH : undefined}
               maxLength={256}
               required
             />
             {register && (
               <p className="text-sm text-muted-foreground">
-                {t('passwordHint')}
+                {t('passwordHint', { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
               </p>
             )}
           </div>
@@ -267,11 +268,13 @@ export default async function AccountPage({
               name="newPassword"
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={MIN_ACCOUNT_PASSWORD_LENGTH}
               maxLength={256}
               required
             />
-            <p className="text-sm text-muted-foreground">{t('passwordHint')}</p>
+            <p className="text-sm text-muted-foreground">
+              {t('passwordHint', { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
+            </p>
           </div>
           <Button type="submit" variant="outline">
             {t('changePassword')}

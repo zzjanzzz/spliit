@@ -1,12 +1,17 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
+export const MIN_ACCOUNT_PASSWORD_LENGTH = 8
+
 export function normalizeUsername(value: string) {
   const username = value.trim().toLowerCase()
   return /^[a-z0-9][a-z0-9_.-]{2,31}$/.test(username) ? username : null
 }
 
 export function validAccountPassword(password: string) {
-  return password.length >= 12 && Buffer.byteLength(password) <= 256
+  return (
+    Buffer.byteLength(password) <= 256 &&
+    Array.from(password).length >= MIN_ACCOUNT_PASSWORD_LENGTH
+  )
 }
 
 const keyLength = 32

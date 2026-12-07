@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MIN_ACCOUNT_PASSWORD_LENGTH } from '@/lib/account-password'
 import { hasAdminSession } from '@/lib/admin-session'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { prisma } from '@/lib/prisma'
@@ -88,7 +89,7 @@ export default async function AdminAccountsPage({
           role={success ? 'status' : 'alert'}
           className={success ? undefined : 'text-destructive'}
         >
-          {t(`status.${status}`)}
+          {t(`status.${status}`, { min: MIN_ACCOUNT_PASSWORD_LENGTH })}
         </p>
       )}
       {group && (
@@ -170,12 +171,14 @@ export default async function AdminAccountsPage({
               name="password"
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={MIN_ACCOUNT_PASSWORD_LENGTH}
               maxLength={256}
               required
             />
             <p className="text-sm text-muted-foreground">
-              {accountText('passwordHint')}
+              {accountText('passwordHint', {
+                min: MIN_ACCOUNT_PASSWORD_LENGTH,
+              })}
             </p>
           </div>
           <Button type="submit" variant="outline">
