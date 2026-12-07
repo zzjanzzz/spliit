@@ -98,6 +98,14 @@ describe('extractExpenseInformationFromImage', () => {
       )
   }
 
+  function formatterLines() {
+    const body = JSON.parse(String(mockFetch.mock.calls[1][1]?.body)) as {
+      messages: { content: string }[]
+    }
+    return (JSON.parse(body.messages[1].content) as { receiptOcr: string[] })
+      .receiptOcr
+  }
+
   beforeAll(async () => {
     testImage = await sharp({
       create: { width: 32, height: 64, channels: 3, background: 'white' },
@@ -386,6 +394,53 @@ describe('extractExpenseInformationFromImage', () => {
         { content: expect.stringContaining('3 x 1.29 [unit price]') },
       ],
     })
+  })
+
+  it('only offers the printed line totals when quantity and unit-price columns agree', async () => {
+    mockScan(
+      '1,00 Tea 20 19,90 19,90\n1,00 Notebook 10 24,90\n24,90\n1,00 Socks 20 24,90 24,90 B\nTotal 69,70',
+      {
+        ...formatted,
+        totalPriceId: 4,
+        items: [
+          { name: 'Tea', kind: 'charge', priceId: 1 },
+          { name: 'Notebook', kind: 'charge', priceId: 2 },
+          { name: 'Socks', kind: 'charge', priceId: 3 },
+        ],
+      },
+    )
+
+    await expect(extract()).resolves.toMatchObject({
+      amount: 69.7,
+      items: [
+        { name: 'Tea', amount: 19.9 },
+        { name: 'Notebook', amount: 24.9 },
+        { name: 'Socks', amount: 24.9 },
+      ],
+    })
+    expect(formatterLines()).toEqual([
+      '1,00 [quantity] Tea 20 19,90 [unit price column] 19,90 [price:1]',
+      '1,00 [quantity] Notebook 10 24,90 [unit price column]',
+      '24,90 [price:2]',
+      '1,00 [quantity] Socks 20 24,90 [unit price column] 24,90 [price:3] B',
+      'Total 69,70 [price:4]',
+    ])
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the printed total for weighted items and keeps ambiguous money columns available', async () => {
+    mockScan('0.375 Cheese 5.00 1.88\n2.00 Bread 3.00 4.00', {
+      ...formatted,
+      totalPriceId: null,
+      items: [{ name: 'Cheese', kind: 'charge', priceId: 1 }],
+    })
+    await expect(extract()).resolves.toMatchObject({
+      items: [{ name: 'Cheese', amount: 1.88 }],
+    })
+    expect(formatterLines()).toEqual([
+      '0.375 [quantity] Cheese 5.00 [unit price column] 1.88 [price:1]',
+      '2.00 [price:2] Bread 3.00 [price:3] 4.00 [price:4]',
+    ])
   })
 
   it('stops without formatting when OCR truncates the text', async () => {
