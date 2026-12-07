@@ -51,6 +51,7 @@ import { uploadExpenseDocument } from '@/lib/upload-expense-document'
 import {
   amountAsDecimal,
   amountAsMinorUnits,
+  cn,
   formatCurrency,
   formatDate,
   getCurrencyFromGroup,
@@ -60,6 +61,7 @@ import type { AppRouter } from '@/trpc/routers/_app'
 import type { inferRouterOutputs } from '@trpc/server'
 import {
   Check,
+  ChevronDown,
   ChevronRight,
   FileQuestion,
   Loader2,
@@ -71,7 +73,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { PropsWithChildren, ReactNode, useRef, useState } from 'react'
+import { PropsWithChildren, ReactNode, useId, useRef, useState } from 'react'
 import { useCurrentGroup } from '../current-group-context'
 import {
   ReceiptItemTranslation,
@@ -174,12 +176,13 @@ export function CreateFromReceiptButton() {
       onOpenChange={setOpen}
       trigger={
         <Button
-          size="icon"
-          variant="secondary"
+          type="button"
+          variant="outline"
           title={t('Dialog.triggerTitle')}
-          aria-label={t('Dialog.triggerTitle')}
+          className="h-auto min-h-11 min-w-0 flex-1 gap-1.5 px-2 text-center whitespace-normal wrap-anywhere sm:min-h-10 sm:flex-none sm:px-4"
         >
-          <Receipt className="size-4" />
+          <Receipt className="size-4 shrink-0" aria-hidden />
+          {t('Dialog.scanReceipt')}
         </Button>
       }
       title={t('Queue.uploadTitle')}
@@ -589,7 +592,9 @@ function ReceiptDialogContent({
     : expense?.photo
   const currency = group ? getCurrencyFromGroup(group) : null
   const [items, setItems] = useState<ReceiptItem[]>(() => {
-    const savedItems = expense?.receipt.items ?? job?.draft?.items
+    const savedItems =
+      expense?.receipt.items ??
+      (job?.draft?.wholeReceiptParticipants ? undefined : job?.draft?.items)
     if (savedItems && currency) {
       return savedItems.map(({ name, amount, participants, weights }) => ({
         ...newReceiptItem(name, amountAsDecimal(amount, currency).toString()),
@@ -631,7 +636,16 @@ function ReceiptDialogContent({
     }
     return receiptInfo?.amount?.toString() ?? ''
   })
+  const [splitEntireReceipt, setSplitEntireReceipt] = useState(
+    Boolean(job?.draft?.wholeReceiptParticipants),
+  )
+  const [wholeReceiptParticipants, setWholeReceiptParticipants] = useState(
+    job?.draft?.wholeReceiptParticipants ?? [],
+  )
   const [showUnassigned, setShowUnassigned] = useState(false)
+  const [showReceiptDetails, setShowReceiptDetails] = useState(false)
+  const receiptDetailsId = useId()
+  const [expandedAssignments, setExpandedAssignments] = useState<string[]>([])
   const [confirmRescan, setConfirmRescan] = useState(false)
   const [preserveImageDetail, setPreserveImageDetail] = useState(
     job?.preserveImageDetail ?? false,
@@ -728,6 +742,9 @@ function ReceiptDialogContent({
   }
 
   const participantIds = group.participants.map(({ id }) => id)
+  const selectedParticipants = participantIds.filter((id) =>
+    wholeReceiptParticipants.includes(id),
+  )
   const pendingAssignments = items.filter(
     ({ participants }) => !participants.length,
   ).length
@@ -736,6 +753,7 @@ function ReceiptDialogContent({
     Boolean(totals.get(id)),
   )
   const draftEdited =
+    wholeReceiptParticipants.length > 0 ||
     receiptTotal !== (receiptInfo?.amount?.toString() ?? '') ||
     items.length !== (receiptInfo?.items.length ?? 0) ||
     items.some(({ name, price, participants }, index) => {
@@ -759,6 +777,36 @@ function ReceiptDialogContent({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col text-sm">
+      {job && (
+        <div
+          role="group"
+          aria-label={t('WholeReceipt.splitMode')}
+          className="grid shrink-0 grid-cols-2 gap-2 border-b px-4 py-2 sm:flex sm:flex-wrap sm:px-6"
+        >
+          <Button
+            type="button"
+            size="sm"
+            className="h-auto min-h-11 min-w-0 px-2 py-1.5 text-center whitespace-normal wrap-anywhere sm:min-h-9 sm:px-3"
+            variant={splitEntireReceipt ? 'outline' : 'default'}
+            aria-pressed={!splitEntireReceipt}
+            disabled={pending}
+            onClick={() => setSplitEntireReceipt(false)}
+          >
+            {t('WholeReceipt.byItem')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-auto min-h-11 min-w-0 px-2 py-1.5 text-center whitespace-normal wrap-anywhere sm:min-h-9 sm:px-3"
+            variant={splitEntireReceipt ? 'default' : 'outline'}
+            aria-pressed={splitEntireReceipt}
+            disabled={pending}
+            onClick={() => setSplitEntireReceipt(true)}
+          >
+            {t('WholeReceipt.byTotal')}
+          </Button>
+        </div>
+      )}
       <div className="grid min-h-0 flex-1 content-start items-start gap-4 overflow-y-auto overscroll-contain bg-background px-4 py-4 sm:px-6 md:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
         <section className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sm:p-4 md:sticky md:top-0 md:max-h-[calc(100dvh-14rem)] md:overflow-y-auto">
           {job?.status === 'FAILED' && (
@@ -771,149 +819,226 @@ function ReceiptDialogContent({
               {t('Queue.cancelledHint')}
             </p>
           )}
-          <div className="grid gap-x-4 gap-y-2 grid-cols-2">
-            <div className="col-span-2">
-              <strong>{t('Dialog.titleLabel')}</strong>
-              <div className="wrap-anywhere">
-                {receiptInfo?.title ?? <Unknown />}
-              </div>
-            </div>
-            <div className="col-span-2">
-              <strong>{t('Dialog.categoryLabel')}</strong>
-              <div>
-                {receiptInfo ? (
-                  receiptInfoCategory ? (
-                    <div className="flex flex-wrap items-center gap-x-1 wrap-anywhere">
-                      <CategoryIcon
-                        category={receiptInfoCategory}
-                        className="size-4 shrink-0"
-                      />
-                      <span>{receiptInfoCategory.grouping}</span>
-                      <ChevronRight className="size-3 shrink-0" />
-                      <span>{receiptInfoCategory.name}</span>
-                    </div>
-                  ) : (
-                    <Unknown />
-                  )
-                ) : (
-                  ''
-                )}
-              </div>
-            </div>
-            <label>
-              <strong>{t('Dialog.amountLabel')}</strong>
-              <Input
-                inputMode="decimal"
-                value={receiptTotal}
-                placeholder={currency.symbol}
-                disabled={pending}
-                onChange={(event) => setReceiptTotal(event.target.value)}
-              />
-              {receiptTotal.trim() !== '' && invalidTotal && (
-                <small className="text-destructive">
-                  {t('Items.invalidTotal')}
-                </small>
+          <label className="block space-y-1">
+            <strong>{t('Dialog.amountLabel')}</strong>
+            <Input
+              inputMode="decimal"
+              value={receiptTotal}
+              placeholder={currency.symbol}
+              disabled={pending}
+              onChange={(event) => setReceiptTotal(event.target.value)}
+            />
+            {receiptTotal.trim() !== '' && invalidTotal && (
+              <small className="text-destructive">
+                {t('Items.invalidTotal')}
+              </small>
+            )}
+          </label>
+          {receiptInfo?.currencyCode &&
+            currency.code &&
+            receiptInfo.currencyCode !== currency.code && (
+              <p role="status" className="text-destructive">
+                {t('Items.currencyMismatch', {
+                  receiptCurrency: receiptInfo.currencyCode,
+                  groupCurrency: currency.code,
+                })}
+              </p>
+            )}
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-11 w-full justify-between px-2 md:hidden"
+            aria-expanded={showReceiptDetails}
+            aria-controls={receiptDetailsId}
+            onClick={() => setShowReceiptDetails((visible) => !visible)}
+          >
+            {t('Dialog.receiptDetails')}
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                'size-4 shrink-0',
+                showReceiptDetails && 'rotate-180',
               )}
-            </label>
-            <div>
-              <strong>{t('Dialog.dateLabel')}</strong>
-              <div>
-                {receiptInfo ? (
-                  receiptInfo.date ? (
-                    formatDate(
-                      new Date(`${receiptInfo?.date}T12:00:00.000Z`),
-                      locale,
-                      { dateStyle: 'medium' },
+            />
+          </Button>
+          <div
+            id={receiptDetailsId}
+            className={cn(
+              'space-y-3 md:block',
+              !showReceiptDetails && 'hidden',
+            )}
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <div className="min-w-0 wrap-anywhere">
+                <strong>{t('Dialog.titleLabel')}</strong>
+                <div>{receiptInfo?.title ?? expense?.title ?? <Unknown />}</div>
+              </div>
+              <div className="min-w-0 wrap-anywhere">
+                <strong>{t('Dialog.categoryLabel')}</strong>
+                <div>
+                  {receiptInfo ? (
+                    receiptInfoCategory ? (
+                      <div className="flex flex-wrap items-center gap-x-1 wrap-anywhere">
+                        <CategoryIcon
+                          category={receiptInfoCategory}
+                          className="size-4 shrink-0"
+                        />
+                        <span>{receiptInfoCategory.grouping}</span>
+                        <ChevronRight className="size-3 shrink-0" />
+                        <span>{receiptInfoCategory.name}</span>
+                      </div>
+                    ) : (
+                      <Unknown />
+                    )
+                  ) : (
+                    ''
+                  )}
+                </div>
+              </div>
+              <div className="min-w-0 wrap-anywhere">
+                <strong>{t('Dialog.dateLabel')}</strong>
+                <div>
+                  {receiptInfo ? (
+                    receiptInfo.date ? (
+                      formatDate(
+                        new Date(`${receiptInfo?.date}T12:00:00.000Z`),
+                        locale,
+                        { dateStyle: 'medium' },
+                      )
+                    ) : (
+                      <Unknown />
                     )
                   ) : (
                     <Unknown />
-                  )
-                ) : (
-                  <Unknown />
-                )}
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-          {document && (
-            <details className="rounded-lg border bg-background/70 p-2.5">
-              <summary className="cursor-pointer font-medium">
-                {t('Dialog.viewImage')}
-              </summary>
-              <Image
-                src={document.url}
-                width={document.width}
-                height={document.height}
-                className="mt-2 h-auto max-h-[45dvh] w-full object-contain"
-                alt={t('Dialog.receiptImage')}
-              />
-              <a
-                href={document.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-block underline underline-offset-4"
+            {document && (
+              <details className="rounded-lg border bg-background/70 p-2.5">
+                <summary className="cursor-pointer py-2 font-medium sm:py-0">
+                  {t('Dialog.viewImage')}
+                </summary>
+                <Image
+                  src={document.url}
+                  width={document.width}
+                  height={document.height}
+                  className="mt-2 h-auto max-h-[45dvh] w-full object-contain"
+                  alt={t('Dialog.receiptImage')}
+                />
+                <a
+                  href={document.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block underline underline-offset-4"
+                >
+                  {t('Dialog.openImage')}
+                </a>
+              </details>
+            )}
+            {ocrText && <ReceiptOcrPreview text={ocrText} />}
+            {pending && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {t('Queue.adding')}
+              </p>
+            )}
+            {job && !pending && (
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0 accent-primary"
+                  checked={preserveImageDetail}
+                  onChange={(event) =>
+                    setPreserveImageDetail(event.currentTarget.checked)
+                  }
+                />
+                {t('Items.preserveImageDetail')}
+              </label>
+            )}
+            {!pending && confirmRescan && (
+              <div
+                className="space-y-2"
+                role="group"
+                aria-label={t('Items.rescanEdits')}
               >
-                {t('Dialog.openImage')}
-              </a>
-            </details>
-          )}
-          {ocrText && <ReceiptOcrPreview text={ocrText} />}
-          {pending && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t('Queue.adding')}
-            </p>
-          )}
-          {job && !pending && (
-            <label className="flex w-fit items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-4 shrink-0 accent-primary"
-                checked={preserveImageDetail}
-                onChange={(event) =>
-                  setPreserveImageDetail(event.currentTarget.checked)
-                }
-              />
-              {t('Items.preserveImageDetail')}
-            </label>
-          )}
-          {!pending && confirmRescan && (
-            <div
-              className="space-y-2"
-              role="group"
-              aria-label={t('Items.rescanEdits')}
-            >
-              <p>{t('Items.rescanEdits')}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={scan}
-                >
-                  {t('Items.replaceAndScan')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setConfirmRescan(false)}
-                >
-                  {t('Items.keepEdits')}
-                </Button>
+                <p>{t('Items.rescanEdits')}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={scan}
+                  >
+                    {t('Items.replaceAndScan')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setConfirmRescan(false)}
+                  >
+                    {t('Items.keepEdits')}
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-          {job && !pending && !confirmRescan && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={requestRescan}
-            >
-              {t('Items.retryScan')}
-            </Button>
-          )}
+            )}
+            {job && !pending && !confirmRescan && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={requestRescan}
+              >
+                {t('Items.retryScan')}
+              </Button>
+            )}
+          </div>
         </section>
-        <fieldset disabled={pending} className="min-w-0 space-y-3">
+        {splitEntireReceipt && (
+          <fieldset
+            disabled={pending}
+            className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-4"
+          >
+            <legend className="px-1 text-base font-semibold tracking-tight">
+              {t('WholeReceipt.participants')}
+            </legend>
+            <p className="text-muted-foreground">
+              {t('WholeReceipt.description')}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {group.participants.map(({ id, name }) => {
+                const selected = selectedParticipants.includes(id)
+                return (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="sm"
+                    variant={selected ? 'default' : 'outline'}
+                    aria-pressed={selected}
+                    className="h-auto min-h-11 max-w-full justify-start gap-1.5 rounded-full whitespace-normal wrap-anywhere sm:min-h-10"
+                    onClick={() =>
+                      setWholeReceiptParticipants((previous) =>
+                        previous.includes(id)
+                          ? previous.filter((participant) => participant !== id)
+                          : [...previous, id],
+                      )
+                    }
+                  >
+                    {selected && (
+                      <Check aria-hidden className="size-4 shrink-0" />
+                    )}
+                    {name}
+                  </Button>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
+        <fieldset
+          hidden={splitEntireReceipt}
+          disabled={pending || splitEntireReceipt}
+          className="min-w-0 space-y-3"
+        >
           <legend className="mb-1 text-base font-semibold tracking-tight">
             {t('Items.title')}
           </legend>
@@ -923,16 +1048,6 @@ function ReceiptDialogContent({
             })}
           </p>
           <ReceiptTranslationControls translation={translation} />
-          {receiptInfo?.currencyCode &&
-            currency.code &&
-            receiptInfo.currencyCode !== currency.code && (
-              <p role="status" className="text-sm text-destructive">
-                {t('Items.currencyMismatch', {
-                  receiptCurrency: receiptInfo.currencyCode,
-                  groupCurrency: currency.code,
-                })}
-              </p>
-            )}
           {items.length > 0 && (
             <div className="space-y-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:p-4 dark:border-border dark:bg-muted/50">
               <p className="font-medium tabular-nums" aria-live="polite">
@@ -953,7 +1068,7 @@ function ReceiptDialogContent({
                   size="sm"
                   variant="outline"
                   aria-pressed={showUnassigned}
-                  className="aria-pressed:border-primary aria-pressed:bg-primary/10"
+                  className="h-auto min-h-11 max-w-full py-1.5 whitespace-normal sm:min-h-9 aria-pressed:border-primary aria-pressed:bg-primary/10"
                   onClick={() => setShowUnassigned(!showUnassigned)}
                 >
                   {t('Items.onlyUnassigned')}
@@ -963,7 +1078,7 @@ function ReceiptDialogContent({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal"
+                    className="h-auto min-h-11 max-w-full py-1.5 whitespace-normal sm:min-h-9"
                     onClick={() =>
                       setItems((previous) =>
                         previous.map((item) =>
@@ -983,6 +1098,7 @@ function ReceiptDialogContent({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="h-auto min-h-11 max-w-full py-1.5 whitespace-normal sm:min-h-9"
                   disabled={assignedCount === 0}
                   onClick={() =>
                     setItems((previous) =>
@@ -1004,6 +1120,11 @@ function ReceiptDialogContent({
           )}
           {pricedItems.map((item, index) => {
             if (showUnassigned && item.participants.length) return null
+            const assignmentsExpanded = expandedAssignments.includes(item.id)
+            const assignmentsId = `${receiptDetailsId}-${item.id}`
+            const assignmentCount = t('Items.assignmentCount', {
+              count: item.participants.length,
+            })
             const allSelected =
               item.participants.length === participantIds.length
             const itemShares =
@@ -1122,22 +1243,48 @@ function ReceiptDialogContent({
                   className="space-y-2 border-t pt-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={
-                        item.participants.length
-                          ? 'text-sm font-medium text-primary'
-                          : 'text-sm font-medium text-muted-foreground'
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-1 px-2 text-start whitespace-normal wrap-anywhere sm:hidden"
+                      aria-expanded={assignmentsExpanded}
+                      aria-controls={assignmentsId}
+                      onClick={() =>
+                        setExpandedAssignments((previous) =>
+                          previous.includes(item.id)
+                            ? previous.filter((id) => id !== item.id)
+                            : [...previous, item.id],
+                        )
                       }
                     >
-                      {t('Items.assignmentCount', {
-                        count: item.participants.length,
-                      })}
+                      {item.participants.length
+                        ? assignmentCount
+                        : t('Items.chooseParticipants')}
+                      <ChevronDown
+                        aria-hidden
+                        className={cn(
+                          'size-4 shrink-0',
+                          assignmentsExpanded && 'rotate-180',
+                        )}
+                      />
+                    </Button>
+                    <span
+                      className={cn(
+                        'hidden text-sm font-medium sm:inline',
+                        item.participants.length
+                          ? 'text-primary'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {assignmentCount}
                     </span>
                     {participantIds.length > 1 && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="h-auto min-h-11 max-w-full whitespace-normal sm:min-h-9"
                         onClick={() =>
                           updateItem(item.id, (line) =>
                             setItemParticipants(
@@ -1155,116 +1302,128 @@ function ReceiptDialogContent({
                       </Button>
                     )}
                   </div>
-                  <div className="flex max-h-36 flex-wrap gap-2 overflow-auto p-0.5">
-                    {group.participants.map(({ id, name }) => {
-                      const selected = item.participants.includes(id)
-                      return (
-                        <Button
-                          key={id}
-                          type="button"
-                          size="sm"
-                          variant={selected ? 'default' : 'outline'}
-                          aria-pressed={selected}
-                          className="h-auto min-h-10 max-w-full justify-start gap-1.5 rounded-full whitespace-normal wrap-anywhere"
-                          onClick={() =>
-                            updateItem(item.id, (line) =>
-                              setItemParticipants(
-                                line,
-                                line.participants.includes(id)
-                                  ? line.participants.filter(
-                                      (participant) => participant !== id,
-                                    )
-                                  : [...line.participants, id],
-                              ),
-                            )
-                          }
-                        >
-                          {selected && (
-                            <Check aria-hidden className="size-4 shrink-0" />
-                          )}
-                          {name}
-                        </Button>
-                      )
-                    })}
-                  </div>
-                  {item.participants.length > 1 && (
-                    <details className="rounded-md border p-2">
-                      <summary className="cursor-pointer font-medium">
-                        {t(
-                          customWeights
-                            ? 'Items.customShares'
-                            : 'Items.adjustShares',
-                        )}
-                      </summary>
-                      <div className="mt-2 space-y-2">
-                        <p className="text-xs text-muted-foreground">
-                          {t('Items.sharesHint')}
-                        </p>
-                        {group.participants
-                          .filter(({ id }) => item.participants.includes(id))
-                          .map(({ id, name }) => {
-                            const input = item.weightInputs[id] ?? '1'
-                            const amount = itemShares?.get(id)
-                            return (
-                              <label
-                                key={id}
-                                className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-2 gap-y-1"
-                              >
-                                <span className="min-w-0 wrap-anywhere">
-                                  {name}
-                                  {amount !== undefined && (
-                                    <span className="block text-xs text-muted-foreground tabular-nums">
-                                      {formatCurrency(currency, amount, locale)}
-                                    </span>
-                                  )}
-                                </span>
-                                <Input
-                                  inputMode="numeric"
-                                  aria-label={t('Items.sharesFor', { name })}
-                                  aria-invalid={
-                                    readReceiptWeight(input) === null
-                                  }
-                                  className="text-center tabular-nums aria-invalid:border-destructive"
-                                  value={input}
-                                  onChange={(event) => {
-                                    const value = event.target.value
-                                    updateItem(item.id, (line) => ({
-                                      ...line,
-                                      weightInputs: {
-                                        ...line.weightInputs,
-                                        [id]: value,
-                                      },
-                                    }))
-                                  }}
-                                />
-                              </label>
-                            )
-                          })}
-                        {item.weights === null && (
-                          <p role="status" className="text-destructive">
-                            {t('Items.invalidShares', {
-                              max: MAX_RECEIPT_WEIGHT,
-                            })}
-                          </p>
-                        )}
-                        {customWeights && (
+                  <div
+                    id={assignmentsId}
+                    className={cn(
+                      'space-y-2 sm:block',
+                      !assignmentsExpanded && 'hidden',
+                    )}
+                  >
+                    <div className="flex flex-wrap gap-2 p-0.5 sm:max-h-36 sm:overflow-auto">
+                      {group.participants.map(({ id, name }) => {
+                        const selected = item.participants.includes(id)
+                        return (
                           <Button
+                            key={id}
                             type="button"
                             size="sm"
-                            variant="outline"
+                            variant={selected ? 'default' : 'outline'}
+                            aria-pressed={selected}
+                            className="h-auto min-h-11 max-w-full sm:min-h-10 justify-start gap-1.5 rounded-full whitespace-normal wrap-anywhere"
                             onClick={() =>
-                              updateItem(item.id, (line) => ({
-                                ...line,
-                                weightInputs: {},
-                              }))
+                              updateItem(item.id, (line) =>
+                                setItemParticipants(
+                                  line,
+                                  line.participants.includes(id)
+                                    ? line.participants.filter(
+                                        (participant) => participant !== id,
+                                      )
+                                    : [...line.participants, id],
+                                ),
+                              )
                             }
                           >
-                            {t('Items.splitEvenly')}
+                            {selected && (
+                              <Check aria-hidden className="size-4 shrink-0" />
+                            )}
+                            {name}
                           </Button>
-                        )}
-                      </div>
-                    </details>
-                  )}
+                        )
+                      })}
+                    </div>
+                    {item.participants.length > 1 && (
+                      <details className="rounded-md border p-2">
+                        <summary className="cursor-pointer font-medium">
+                          {t(
+                            customWeights
+                              ? 'Items.customShares'
+                              : 'Items.adjustShares',
+                          )}
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          <p className="text-xs text-muted-foreground">
+                            {t('Items.sharesHint')}
+                          </p>
+                          {group.participants
+                            .filter(({ id }) => item.participants.includes(id))
+                            .map(({ id, name }) => {
+                              const input = item.weightInputs[id] ?? '1'
+                              const amount = itemShares?.get(id)
+                              return (
+                                <label
+                                  key={id}
+                                  className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-2 gap-y-1"
+                                >
+                                  <span className="min-w-0 wrap-anywhere">
+                                    {name}
+                                    {amount !== undefined && (
+                                      <span className="block text-xs text-muted-foreground tabular-nums">
+                                        {formatCurrency(
+                                          currency,
+                                          amount,
+                                          locale,
+                                        )}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <Input
+                                    inputMode="numeric"
+                                    aria-label={t('Items.sharesFor', { name })}
+                                    aria-invalid={
+                                      readReceiptWeight(input) === null
+                                    }
+                                    className="text-center tabular-nums aria-invalid:border-destructive"
+                                    value={input}
+                                    onChange={(event) => {
+                                      const value = event.target.value
+                                      updateItem(item.id, (line) => ({
+                                        ...line,
+                                        weightInputs: {
+                                          ...line.weightInputs,
+                                          [id]: value,
+                                        },
+                                      }))
+                                    }}
+                                  />
+                                </label>
+                              )
+                            })}
+                          {item.weights === null && (
+                            <p role="status" className="text-destructive">
+                              {t('Items.invalidShares', {
+                                max: MAX_RECEIPT_WEIGHT,
+                              })}
+                            </p>
+                          )}
+                          {customWeights && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                updateItem(item.id, (line) => ({
+                                  ...line,
+                                  weightInputs: {},
+                                }))
+                              }
+                            >
+                              {t('Items.splitEvenly')}
+                            </Button>
+                          )}
+                        </div>
+                      </details>
+                    )}
+                  </div>
                 </div>
               </div>
             )
@@ -1316,51 +1475,67 @@ function ReceiptDialogContent({
         </fieldset>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
-        <div className="min-w-0 flex-1 wrap-anywhere" aria-live="polite">
-          {items.length > 0 && validPrices && (
-            <>
-              <p className="font-semibold tabular-nums">
-                {t('Items.total', {
-                  amount: formatCurrency(currency, itemTotal, locale),
-                })}
-              </p>
-              {totalMismatch && enteredTotal !== null && (
-                <p className="text-destructive tabular-nums">
-                  {t('Items.difference', {
-                    amount: formatCurrency(
-                      currency,
-                      enteredTotal - itemTotal,
-                      locale,
-                    ),
+        <div className="min-w-28 flex-1 wrap-anywhere" aria-live="polite">
+          {splitEntireReceipt
+            ? enteredTotal !== null &&
+              !invalidTotal && (
+                <p className="font-semibold tabular-nums">
+                  {t('WholeReceipt.total', {
+                    amount: formatCurrency(currency, enteredTotal, locale),
                   })}
                 </p>
+              )
+            : items.length > 0 &&
+              validPrices && (
+                <>
+                  <p className="font-semibold tabular-nums">
+                    {t('Items.total', {
+                      amount: formatCurrency(currency, itemTotal, locale),
+                    })}
+                  </p>
+                  {totalMismatch && enteredTotal !== null && (
+                    <p className="text-destructive tabular-nums">
+                      {t('Items.difference', {
+                        amount: formatCurrency(
+                          currency,
+                          enteredTotal - itemTotal,
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  )}
+                </>
               )}
-            </>
-          )}
         </div>
         <Button
-          className="shrink-0"
+          className="h-auto min-h-11 max-w-full shrink-0 whitespace-normal sm:min-h-10"
           disabled={
             pending ||
             (expense !== null && items.length === 0) ||
-            (items.length > 0
-              ? invalidSplit
-              : receiptTotal.trim() !== '' && invalidTotal)
+            (splitEntireReceipt
+              ? invalidTotal ||
+                enteredTotal === null ||
+                selectedParticipants.length === 0
+              : items.length > 0
+                ? invalidSplit
+                : receiptTotal.trim() !== '' && invalidTotal)
           }
           onClick={async () => {
-            const savedItems: SavedReceiptItems = pricedItems.flatMap(
-              ({ name, participants, amount, weights }) =>
-                amount === null || weights === null
-                  ? []
-                  : [
-                      {
-                        name: name.trim(),
-                        participants,
-                        amount,
-                        ...(Object.keys(weights).length > 0 && { weights }),
-                      },
-                    ],
-            )
+            const savedItems: SavedReceiptItems = splitEntireReceipt
+              ? []
+              : pricedItems.flatMap(
+                  ({ name, participants, amount, weights }) =>
+                    amount === null || weights === null
+                      ? []
+                      : [
+                          {
+                            name: name.trim(),
+                            participants,
+                            amount,
+                            ...(Object.keys(weights).length > 0 && { weights }),
+                          },
+                        ],
+                )
             try {
               if (expense) {
                 await saveSaved.mutateAsync({
@@ -1382,11 +1557,17 @@ function ReceiptDialogContent({
               }
               if (!job) return
               const amount = savedItems.length ? total : enteredTotal
+              const draft = {
+                items: savedItems,
+                amount,
+                wholeReceiptParticipants: splitEntireReceipt
+                  ? selectedParticipants
+                  : undefined,
+              }
               const draftId = await saveDraft.mutateAsync({
                 groupId,
                 id: job.id,
-                items: savedItems,
-                amount,
+                ...draft,
               })
               utils.groups.receipts.get.setData(
                 { groupId, id: job.id },
@@ -1394,7 +1575,7 @@ function ReceiptDialogContent({
                   previous
                     ? {
                         ...previous,
-                        draft: { id: draftId, items: savedItems, amount },
+                        draft: { id: draftId, ...draft },
                       }
                     : previous,
               )
@@ -1423,7 +1604,9 @@ export function ReceiptOcrPreview({ text }: { text: string }) {
   const t = useTranslations('CreateFromReceipt.Dialog')
   return (
     <details className="min-w-0 rounded-lg border bg-background/70 p-2.5">
-      <summary className="cursor-pointer font-medium">{t('viewOcr')}</summary>
+      <summary className="cursor-pointer py-2 font-medium sm:py-0">
+        {t('viewOcr')}
+      </summary>
       <pre
         role="region"
         aria-label={t('ocrText')}

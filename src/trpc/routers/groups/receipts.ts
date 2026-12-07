@@ -92,18 +92,32 @@ export const receiptsRouter = createTRPCRouter({
           .positive()
           .max(MAX_RECEIPT_MINOR_UNITS)
           .nullish(),
+        wholeReceiptParticipants: z
+          .array(z.string().min(1).max(64))
+          .min(1)
+          .max(100)
+          .refine((ids) => ids.length === new Set(ids).size)
+          .optional(),
       }),
     )
     .mutation(async ({ input }) => {
       const currentGroup = await getGroup(input.groupId)
       if (!currentGroup || currentGroup.deleteAt)
         throw new TRPCError({ code: 'NOT_FOUND' })
+      const participantIds = currentGroup.participants.map(({ id }) => id)
+      if (
+        input.wholeReceiptParticipants &&
+        (input.amount == null ||
+          input.items.length > 0 ||
+          input.wholeReceiptParticipants.some(
+            (id) => !participantIds.includes(id),
+          ))
+      ) {
+        throw new TRPCError({ code: 'BAD_REQUEST' })
+      }
       let amount = input.amount
       if (input.items.length) {
-        const allocation = getReceiptAllocation(
-          input.items,
-          currentGroup.participants.map(({ id }) => id),
-        )
+        const allocation = getReceiptAllocation(input.items, participantIds)
         if (!allocation) throw new TRPCError({ code: 'BAD_REQUEST' })
         amount = allocation.amount
       }

@@ -47,7 +47,7 @@ export function GroupTabs({ groupId }: Props) {
             value={value}
             title={label}
             aria-label={label}
-            className="h-full min-h-12 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-1 text-center text-[0.6875rem] leading-tight whitespace-normal hover:bg-accent/70 data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground sm:text-xs lg:min-h-10 lg:flex-row lg:gap-2 lg:px-1.5 lg:text-sm dark:data-[state=active]:bg-primary/15 dark:data-[state=active]:text-primary"
+            className="h-full min-h-12 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-1 text-center text-xs leading-tight whitespace-normal hover:bg-accent/70 data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground lg:min-h-10 lg:flex-row lg:gap-2 lg:px-1.5 lg:text-sm dark:data-[state=active]:bg-primary/15 dark:data-[state=active]:text-primary"
           >
             <Icon className="size-3.5 shrink-0 lg:size-4" aria-hidden />
             {value === 'information' ? (

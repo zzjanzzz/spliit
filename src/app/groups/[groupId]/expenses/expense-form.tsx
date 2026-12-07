@@ -201,6 +201,7 @@ export function ExpenseForm({
     categoryId?: string | null
     amount: number
     document: { url: string; width: number; height: number }
+    wholeReceiptParticipants?: string[]
   }
   onSubmit: (value: ExpenseFormValues, participantId?: string) => Promise<void>
   onDelete?: (participantId?: string) => Promise<void>
@@ -261,6 +262,14 @@ export function ExpenseForm({
       ? { url: imageUrl, width: imageWidth, height: imageHeight }
       : null
   const receiptImage = receiptPrefill?.document ?? legacyReceiptImage
+  const wholeReceiptParticipants = receiptPrefill?.wholeReceiptParticipants
+  const wholeReceiptPaidFor =
+    wholeReceiptParticipants &&
+    group.participants.flatMap(({ id }) =>
+      wholeReceiptParticipants.includes(id)
+        ? [{ participant: id, shares: '1' }]
+        : [],
+    )
   const receiptShares = itemAllocation
     ? new Map(
         itemAllocation.paidFor.map(({ participant, shares }) => [
@@ -356,12 +365,14 @@ export function ExpenseForm({
                   participant,
                   shares: formatAmountAsDecimal(shares, groupCurrency),
                 }))
-              : defaultSplittingOptions.paidFor,
+              : (wholeReceiptPaidFor ?? defaultSplittingOptions.paidFor),
             paidBy: getSelectedPayer(),
             isReimbursement: false,
             splitMode: receiptShares
               ? 'BY_AMOUNT'
-              : defaultSplittingOptions.splitMode,
+              : wholeReceiptPaidFor
+                ? 'EVENLY'
+                : defaultSplittingOptions.splitMode,
             saveDefaultSplittingOptions: false,
             documents: receiptImage
               ? [
@@ -698,7 +709,7 @@ export function ExpenseForm({
               {t(`${sExpense}.${isCreate ? 'create' : 'edit'}`)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="grid sm:grid-cols-2 gap-6">
+          <CardContent className="grid min-w-0 gap-4 sm:grid-cols-2 sm:gap-6">
             <FormField
               control={form.control}
               name="title"
@@ -1193,11 +1204,12 @@ export function ExpenseForm({
                             data-id={`${id}/${form.getValues().splitMode}/${
                               group.currency
                             }`}
-                            className="flex flex-wrap gap-y-4 items-center border-t last-of-type:border-b last-of-type:!mb-4 -mx-6 px-6 py-3"
+                            className="-mx-4 flex flex-wrap items-center gap-y-2 border-t px-4 py-1 last-of-type:mb-4! last-of-type:border-b sm:-mx-6 sm:gap-y-4 sm:px-6 sm:py-3"
                           >
-                            <FormItem className="flex-1 flex flex-row items-start space-x-3 space-y-0">
+                            <FormItem className="flex min-w-0 flex-1 items-center gap-3 space-y-0">
                               <FormControl>
                                 <Checkbox
+                                  className="size-5 sm:size-4"
                                   checked={isSelected}
                                   onCheckedChange={(checked) => {
                                     const options = {
@@ -1228,7 +1240,7 @@ export function ExpenseForm({
                                   }}
                                 />
                               </FormControl>
-                              <FormLabel className="text-sm font-normal flex-1">
+                              <FormLabel className="min-h-11 min-w-0 flex-1 cursor-pointer content-center py-1.5 text-sm font-normal wrap-anywhere sm:min-h-0 sm:py-0">
                                 {name}
                                 {isSelected &&
                                   !form.watch('isReimbursement') && (
@@ -1567,9 +1579,9 @@ export function ExpenseForm({
           </Card>
         )}
 
-        <div className="flex flex-col sm:flex-row mt-4 gap-2">
+        <div className="bottom-0 z-10 mt-4 flex flex-wrap items-center gap-2 border-t bg-background pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:[@media(min-height:32rem)]:sticky sm:border-0 sm:bg-transparent sm:p-0">
           <SubmitButton
-            className="w-full sm:w-auto"
+            className="min-h-11 flex-1 sm:min-h-10 sm:flex-none"
             loadingContent={t(isCreate ? 'creating' : 'saving')}
           >
             <Save className="w-4 h-4 mr-2" />
@@ -1586,7 +1598,7 @@ export function ExpenseForm({
               }}
             ></DeletePopup>
           )}
-          <Button variant="ghost" className="w-full sm:w-auto" asChild>
+          <Button variant="ghost" className="min-h-11 sm:min-h-10" asChild>
             <Link href={`/groups/${group.id}`}>{t('cancel')}</Link>
           </Button>
         </div>

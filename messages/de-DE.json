@@ -25,6 +25,7 @@
       "next": "Weiter"
     },
     "title": "Ausgaben",
+    "moreActions": "Weitere Aktionen",
     "description": "Hier sind die Ausgaben, die du für deine Gruppe erstellt hast.",
     "create": "Neue Ausgabe",
     "createFirst": "Erstelle die Erste",
@@ -507,6 +508,8 @@
       "openImage": "Bild in neuem Tab öffnen",
       "scanning": "Beleg wird gelesen…",
       "triggerTitle": "Ausgabe aus Rechnungsbeleg erstellen",
+      "scanReceipt": "Beleg scannen",
+      "receiptDetails": "Belegdetails",
       "title": "Aus Rechnungsbeleg erstellen",
       "description": "Ausgabeninformationen aus einem Foto einer Rechnung auslesen.",
       "body": "Lade ein Foto der Rechnung hoch und wir versuchen, die Ausgabeinformationen zu extrahieren.",
@@ -518,6 +521,14 @@
       "dateLabel": "Datum:",
       "editNext": "Als Nächstes kannst du die Ausgabeninformationen bearbeiten.",
       "continue": "Weiter"
+    },
+    "WholeReceipt": {
+      "splitMode": "Belegaufteilung",
+      "byItem": "Nach Positionen teilen",
+      "byTotal": "Gesamten Beleg teilen",
+      "participants": "Wer teilt den Beleg?",
+      "description": "Der Belegbetrag wird gleichmäßig auf die ausgewählten Personen aufgeteilt.",
+      "total": "Belegsumme {amount}"
     },
     "Items": {
       "title": "Belegpositionen",
@@ -539,6 +550,7 @@
       "shareUnassigned": "{count, plural, one {# offene Position} other {# offene Positionen}} mit allen teilen",
       "applyDiscount": "Mit Produkt verrechnen",
       "assignFor": "Anteil an {name}",
+      "chooseParticipants": "Personen auswählen",
       "assignmentCount": "{count, plural, =0 {Noch nicht zugewiesen} one {# Person beteiligt} other {# Personen beteiligt}}",
       "assignmentProgress": "{assigned} von {total} Positionen zugewiesen",
       "assignedTotals": "Bisher zugewiesene Beträge",

@@ -32,6 +32,7 @@
       "next": "Next"
     },
     "title": "Expenses",
+    "moreActions": "More actions",
     "description": "Here are the expenses that you created for your group.",
     "create": "Add expense",
     "createFirst": "Create the first one",
@@ -510,6 +511,8 @@
       "openImage": "Open image in new tab",
       "scanning": "Reading the receipt…",
       "triggerTitle": "Create expense from receipt",
+      "scanReceipt": "Scan receipt",
+      "receiptDetails": "Receipt details",
       "title": "Create from receipt",
       "description": "Scan a receipt photo and split its items.",
       "body": "Upload the photo of a receipt, and we’ll scan it to extract the expense information if we can.",
@@ -521,6 +524,14 @@
       "dateLabel": "Date:",
       "editNext": "You’ll be able to edit the expense information next.",
       "continue": "Continue"
+    },
+    "WholeReceipt": {
+      "splitMode": "Receipt split mode",
+      "byItem": "Split by item",
+      "byTotal": "Split entire receipt",
+      "participants": "Who's sharing this receipt?",
+      "description": "The receipt total is split evenly among the selected people.",
+      "total": "Receipt total {amount}"
     },
     "Items": {
       "preserveImageDetail": "Keep more image detail on rescan",
@@ -536,6 +547,7 @@
       "price": "Price",
       "applyDiscount": "Apply to product",
       "assignFor": "People sharing {name}",
+      "chooseParticipants": "Choose people",
       "assignmentCount": "{count, plural, =0 {Unassigned} one {# person sharing} other {# people sharing}}",
       "assignmentProgress": "{assigned} of {total} items assigned",
       "assignedTotals": "Assigned amounts so far",

@@ -95,6 +95,7 @@ export function CreateExpenseForm({
                 amount: draft.amount
                   ? amountAsDecimal(draft.amount, getCurrencyFromGroup(group))
                   : 0,
+                wholeReceiptParticipants: draft.wholeReceiptParticipants,
                 document: {
                   url: `${documentUploadPath(groupId)}/${job.id}`,
                   width: job.width,

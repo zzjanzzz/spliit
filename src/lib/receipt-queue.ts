@@ -31,6 +31,7 @@ type ReceiptDraft = {
   id: string
   items: SavedReceiptItems
   amount?: number | null
+  wholeReceiptParticipants?: string[]
 }
 type ScanResult = Receipt & { translations?: ReceiptTranslationItem[] }
 type JobDetails = JobSummary & {
@@ -177,8 +178,9 @@ export async function saveReceiptDraft({
   id,
   items,
   amount,
+  wholeReceiptParticipants,
 }: JobKey & Omit<ReceiptDraft, 'id'>) {
-  const draft = { id: randomUUID(), items, amount }
+  const draft = { id: randomUUID(), items, amount, wholeReceiptParticipants }
   const updated = await prisma.$executeRaw`
     UPDATE "ReceiptScan" SET draft = ${JSON.stringify(draft)}::jsonb
     WHERE "groupId" = ${groupId} AND id = ${id}

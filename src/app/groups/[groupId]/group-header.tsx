@@ -13,7 +13,7 @@ export const GroupHeader = () => {
   const t = useTranslations('Groups')
 
   return (
-    <div className="group-banner app-panel flex min-w-0 flex-col gap-4 p-3 sm:gap-5 sm:p-5">
+    <div className="group-banner app-panel flex min-w-0 flex-col gap-2.5 p-3 sm:gap-5 sm:p-5">
       <div className="flex items-center gap-3 p-1 sm:gap-4 sm:p-2">
         <div
           className="grid size-11 shrink-0 place-items-center rounded-xl icon-tile sm:size-13"
