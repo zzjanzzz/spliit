@@ -117,12 +117,10 @@ export async function createExpense(
         throw new Error(`Invalid participant ID: ${participant}`)
     }
 
-    const actor = await authorizeGroupActor(
-      tx,
-      groupId,
-      { accountId, participantId },
-      [expenseFormValues.paidBy],
-    )
+    const actor = await authorizeGroupActor(tx, groupId, {
+      accountId,
+      participantId,
+    })
     await requireExpenseWrite(tx, groupId)
     await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId

@@ -4,6 +4,7 @@ import Decimal from 'decimal.js'
 import * as z from 'zod'
 
 export const GROUP_INFORMATION_MAX = 10_000
+export const EXPENSE_COMMENT_MAX = 2000
 export const EXPENSE_NOTES_MAX = 5_000
 const MAX_STORED_SHARE = 2_147_483_647
 

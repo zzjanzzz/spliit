@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { accountExpenseReturn } from '@/lib/account-form'
 import { getAccountGroups } from '@/lib/account-groups'
 import { MIN_ACCOUNT_PASSWORD_LENGTH } from '@/lib/account-password'
 import { getAccount } from '@/lib/account-session'
@@ -23,6 +24,7 @@ export default async function AccountPage({
     mode?: string
     status?: string
     group?: string
+    expense?: string
     join?: string
   }>
 }) {
@@ -35,7 +37,10 @@ export default async function AccountPage({
     typeof params.group === 'string' && isDocumentGroupId(params.group)
       ? params.group
       : null
-  const groupPath = groupId ? `/groups/${groupId}/expenses` : '/'
+  const expenseReturn =
+    params.join === '1' ? null : accountExpenseReturn(groupId, params.expense)
+  const groupPath =
+    expenseReturn?.path ?? (groupId ? `/groups/${groupId}/expenses` : '/')
   const register = params.mode === 'register'
   const group = groupId
     ? await prisma.group.findUnique({
@@ -70,6 +75,7 @@ export default async function AccountPage({
     const switchMode = new URLSearchParams()
     if (!register) switchMode.set('mode', 'register')
     if (groupId) switchMode.set('group', groupId)
+    if (expenseReturn) switchMode.set('expense', expenseReturn.id)
     if (join) switchMode.set('join', '1')
     return (
       <main className="app-panel mx-auto my-6 w-[calc(100%-2rem)] max-w-md space-y-4 p-5 sm:my-10 sm:p-7">
@@ -89,6 +95,9 @@ export default async function AccountPage({
             value={register ? 'register' : 'login'}
           />
           {groupId && <input type="hidden" name="group" value={groupId} />}
+          {expenseReturn && (
+            <input type="hidden" name="expense" value={expenseReturn.id} />
+          )}
           {join && <input type="hidden" name="join" value="1" />}
           <div className="space-y-2">
             <Label htmlFor="account-username">{t('username')}</Label>

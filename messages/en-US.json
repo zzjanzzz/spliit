@@ -68,6 +68,24 @@
     "yourBalance": "Your balance:",
     "notInvolved": "You are not involved"
   },
+  "ExpenseComments": {
+    "views": "Transaction view",
+    "expense": "Transaction",
+    "title": "Comments",
+    "loading": "Loading comments…",
+    "loadError": "Could not load comments.",
+    "retry": "Retry",
+    "empty": "No comments on this transaction yet.",
+    "older": "Load older comments",
+    "message": "Write a comment",
+    "send": "Send",
+    "sending": "Sending…",
+    "signIn": "Sign in to comment",
+    "readOnly": "This group’s comment thread is read-only.",
+    "limited": "Too many comments in a short time. Try again later.",
+    "postError": "Could not send your comment.",
+    "visibility": "Anyone with the group link can read the comments."
+  },
   "Account": {
     "title": "My account",
     "register": "Create account",
@@ -105,7 +123,7 @@
     "joinError": "Could not join this group.",
     "linkedParticipant": "Linked to an account",
     "protectedPayer": "Only the linked payer can edit this expense.",
-    "protectedPayersHint": "Participants with linked accounts can record their own payments.",
+    "protectedPayersHint": "When editing an expense, a linked payer can be selected only from their own account.",
     "status": {
       "invalid": "The username or password is incorrect.",
       "limited": "Too many attempts. Try again later.",

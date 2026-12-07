@@ -559,8 +559,8 @@ function errorMessage(code) {
         'Die Gruppe ist nicht mehr verfügbar.',
       ),
       account: message(
-        'Sign in with the payer’s account before retrying this entry.',
-        'Melde dich mit dem Konto der zahlenden Person an und versuche es erneut.',
+        'Edit and save this entry to try syncing it again.',
+        'Bearbeite und speichere diesen Eintrag erneut, um ihn zu synchronisieren.',
       ),
       participants: message(
         'Participants changed. Update the group data before editing.',

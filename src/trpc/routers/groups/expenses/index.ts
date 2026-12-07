@@ -2,6 +2,7 @@ import { updateExpenseReceipt } from '@/lib/expense-receipt'
 import { listTrashedExpenses, restoreTrashedExpense } from '@/lib/expense-trash'
 import { receiptItemsSchema } from '@/lib/receipt-items'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
+import { expenseCommentsRouter } from '@/trpc/routers/groups/expenses/comments'
 import { createGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/create.procedure'
 import { deleteGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/delete.procedure'
 import { getGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/get.procedure'
@@ -11,6 +12,7 @@ import { z } from 'zod'
 
 export const groupExpensesRouter = createTRPCRouter({
   list: listGroupExpensesProcedure,
+  comments: expenseCommentsRouter,
   get: getGroupExpenseProcedure,
   create: createGroupExpenseProcedure,
   update: updateGroupExpenseProcedure,

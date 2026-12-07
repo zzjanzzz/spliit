@@ -218,6 +218,7 @@ export function ExpenseForm({
   /** Whether the form was opened from a suggested reimbursement ("Mark as paid"). */
   const isRepayment =
     isCreate && !receiptPrefill && !!searchParams.get('reimbursement')
+  const repaymentPayer = searchParams.get('from')
 
   const getSelectedPayer = (field?: { value: string }) => {
     if (isCreate && typeof window !== 'undefined') {
@@ -344,11 +345,8 @@ export function ExpenseForm({
             originalAmount: '',
             conversionRate: undefined,
             category: 1, // category with Id 1 is Payment
-            paidBy:
-              searchParams.get('from') &&
-              canActAsPayer(group, searchParams.get('from')!)
-                ? searchParams.get('from')!
-                : undefined,
+            paidBy: group.participants.find(({ id }) => id === repaymentPayer)
+              ?.id,
             paidFor: [
               searchParams.get('to')
                 ? {
@@ -1092,7 +1090,7 @@ export function ExpenseForm({
                           <SelectItem
                             key={id}
                             value={id}
-                            disabled={!canActAsPayer(group, id)}
+                            disabled={!isCreate && !canActAsPayer(group, id)}
                           >
                             {name}
                           </SelectItem>
@@ -1101,7 +1099,8 @@ export function ExpenseForm({
                     </Select>
                     <FormDescription>
                       {t(`${sExpense}.paidByField.description`)}
-                      {!readOnly &&
+                      {!isCreate &&
+                        !readOnly &&
                         group.participants.some(
                           ({ id }) => !canActAsPayer(group, id),
                         ) && (

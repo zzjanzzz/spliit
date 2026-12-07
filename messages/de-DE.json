@@ -61,6 +61,24 @@
     "everyone": "jeder",
     "notInvolved": "Du bist nicht involviert"
   },
+  "ExpenseComments": {
+    "views": "Transaktionsansicht",
+    "expense": "Transaktion",
+    "title": "Kommentare",
+    "loading": "Kommentare werden geladen …",
+    "loadError": "Kommentare konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "empty": "Noch keine Kommentare zu dieser Transaktion.",
+    "older": "Ältere Kommentare laden",
+    "message": "Kommentar schreiben",
+    "send": "Senden",
+    "sending": "Wird gesendet …",
+    "signIn": "Zum Kommentieren anmelden",
+    "readOnly": "Der Kommentarverlauf dieser Gruppe ist schreibgeschützt.",
+    "limited": "Zu viele Kommentare in kurzer Zeit. Versuche es später erneut.",
+    "postError": "Der Kommentar konnte nicht gesendet werden.",
+    "visibility": "Alle mit dem Gruppenlink können die Kommentare lesen."
+  },
   "Account": {
     "title": "Mein Konto",
     "register": "Konto erstellen",
@@ -98,7 +116,7 @@
     "joinError": "Der Beitritt zur Gruppe ist fehlgeschlagen.",
     "linkedParticipant": "Mit einem Konto verknüpft",
     "protectedPayer": "Nur die zahlende Person kann diese Ausgabe mit ihrem verknüpften Konto bearbeiten.",
-    "protectedPayersHint": "Teilnehmer mit verknüpftem Konto erfassen ihre Zahlungen selbst.",
+    "protectedPayersHint": "Beim Bearbeiten stehen verknüpfte Zahler nur mit ihrem jeweiligen Konto zur Auswahl.",
     "status": {
       "invalid": "Der Benutzername oder das Passwort ist falsch.",
       "limited": "Zu viele Versuche. Versuche es später erneut.",

@@ -1,5 +1,9 @@
 import { Prisma } from '@/generated/prisma/client'
-import { accountFormRedirect, readAccountForm } from '@/lib/account-form'
+import {
+  accountExpenseReturn,
+  accountFormRedirect,
+  readAccountForm,
+} from '@/lib/account-form'
 import {
   hashAccountPassword,
   normalizeUsername,
@@ -27,6 +31,10 @@ export async function POST(request: Request) {
   if (groupId) params.set('group', groupId)
   const join = !!groupId && data.get('join') === '1'
   if (join) params.set('join', '1')
+  const expenseReturn = join
+    ? null
+    : accountExpenseReturn(groupId, data.get('expense'))
+  if (expenseReturn) params.set('expense', expenseReturn.id)
   if (intent === 'register') params.set('mode', 'register')
   const status = (value: string) => {
     params.set('status', value)
@@ -133,6 +141,7 @@ export async function POST(request: Request) {
       )
   }
   return accountFormRedirect(
-    groupId ? `/groups/${groupId}/expenses` : '/account',
+    expenseReturn?.path ??
+      (groupId ? `/groups/${groupId}/expenses` : '/account'),
   )
 }

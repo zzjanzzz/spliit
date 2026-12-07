@@ -1,4 +1,5 @@
 import 'server-only'
+import { isDocumentGroupId } from '@/lib/expense-document-url'
 import { readLimitedHttpRequest } from '@/lib/request-body'
 import { isSameOriginWrite } from '@/lib/request-origin'
 
@@ -29,4 +30,21 @@ export function accountFormRedirect(
       'Cache-Control': 'private, no-store',
     },
   })
+}
+
+export function accountExpenseReturn(
+  groupId: string | null,
+  expenseId: unknown,
+) {
+  if (
+    !groupId ||
+    !isDocumentGroupId(groupId) ||
+    typeof expenseId !== 'string' ||
+    !isDocumentGroupId(expenseId)
+  )
+    return null
+  return {
+    id: expenseId,
+    path: `/groups/${groupId}/expenses/${expenseId}/edit?view=comments`,
+  }
 }

@@ -15,7 +15,12 @@ jest.mock('./prisma', () => ({
     accountMembership: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
-    expense: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    expense: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
     group: { findUnique: jest.fn() },
     recurringExpenseLink: { findMany: jest.fn() },
   },
@@ -53,7 +58,21 @@ describe('expense group boundary', () => {
     expect(prisma.activity.create).not.toHaveBeenCalled()
   })
 
-  it('rejects a guest recording a payment as a linked participant', async () => {
+  const payment: ExpenseFormValues = {
+    expenseDate: new Date('2026-12-07'),
+    title: 'Payment',
+    category: 0,
+    amount: 1000,
+    paidBy: 'linked-payer',
+    paidFor: [{ participant: 'guest', shares: 100 }],
+    splitMode: 'EVENLY',
+    saveDefaultSplittingOptions: false,
+    isReimbursement: false,
+    documents: [],
+    recurrenceRule: 'NONE',
+  }
+
+  function mockExpenseCreation() {
     jest
       .mocked(prisma.$transaction)
       .mockImplementationOnce((async (callback: (tx: unknown) => unknown) =>
@@ -62,28 +81,37 @@ describe('expense group boundary', () => {
     jest.mocked(prisma.group.findUnique).mockResolvedValueOnce({
       participants: [{ id: 'linked-payer' }, { id: 'guest' }],
     } as never)
+  }
+
+  it('lets a guest record a linked payer without attributing the action to the payer', async () => {
+    mockExpenseCreation()
+    jest
+      .mocked(prisma.expense.create)
+      .mockResolvedValueOnce({ paidById: 'linked-payer' } as never)
+    await expect(createExpense(payment, 'group-1')).resolves.toMatchObject({
+      paidById: 'linked-payer',
+    })
+    expect(prisma.expense.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paidById: 'linked-payer' }),
+      }),
+    )
+    expect(prisma.activity.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ participantId: undefined }),
+      }),
+    )
+  })
+
+  it('rejects a guest claiming the linked account as the person who submitted the payment', async () => {
+    mockExpenseCreation()
     jest
       .mocked(prisma.accountMembership.findMany)
       .mockResolvedValueOnce([
         { participantId: 'linked-payer', accountId: 'linked-account' },
       ] as never)
     await expect(
-      createExpense(
-        {
-          expenseDate: new Date('2026-12-07'),
-          title: 'Payment',
-          category: 0,
-          amount: 1000,
-          paidBy: 'linked-payer',
-          paidFor: [{ participant: 'guest', shares: 100 }],
-          splitMode: 'EVENLY',
-          saveDefaultSplittingOptions: false,
-          isReimbursement: false,
-          documents: [],
-          recurrenceRule: 'NONE',
-        },
-        'group-1',
-      ),
+      createExpense(payment, 'group-1', { participantId: 'linked-payer' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(prisma.activity.create).not.toHaveBeenCalled()
   })

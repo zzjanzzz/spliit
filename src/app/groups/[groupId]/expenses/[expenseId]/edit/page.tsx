@@ -12,12 +12,19 @@ export async function generateMetadata() {
 
 export default async function EditExpensePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ groupId: string; expenseId: string }>
+  searchParams: Promise<{ view?: string }>
 }) {
-  const { groupId, expenseId } = await params
+  const [{ groupId, expenseId }, { view }] = await Promise.all([
+    params,
+    searchParams,
+  ])
   return (
     <EditExpenseForm
+      key={expenseId}
+      initialView={view === 'comments' ? 'comments' : 'expense'}
       groupId={groupId}
       expenseId={expenseId}
       runtimeFeatureFlags={await getRuntimeFeatureFlags()}

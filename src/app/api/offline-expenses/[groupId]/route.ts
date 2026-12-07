@@ -276,8 +276,6 @@ export async function POST(request: Request, { params }: RouteContext) {
       return json({ error: error.message }, 409)
     if (error instanceof DocumentUnavailable)
       return json({ error: 'upload' }, 409)
-    if (error instanceof TRPCError && error.code === 'FORBIDDEN')
-      return json({ error: 'account' }, 409)
     if (error instanceof TRPCError && error.code === 'TOO_MANY_REQUESTS')
       return json({ error: 'busy' }, 429)
     throw error

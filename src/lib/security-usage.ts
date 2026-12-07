@@ -13,6 +13,7 @@ const quotas = {
   exports: { group: 12, instance: 120 },
   categories: { group: 40, instance: 200 },
   expenseWrites: { group: 300, instance: 3000 },
+  expenseComments: { group: 120, instance: 3000 },
   offlineHistory: { group: 180, instance: 2400 },
 } as const
 
@@ -44,6 +45,14 @@ export async function requireExpenseWrite(
       code: 'TOO_MANY_REQUESTS',
       message: 'Expense write limit reached. Try again later.',
     })
+}
+
+export async function requireExpenseCommentWrite(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+) {
+  if (!(await takeUsage(tx, 'expenseComments', accountId)))
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS' })
 }
 
 export async function reserveUsage(

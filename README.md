@@ -192,10 +192,10 @@ Defaults to `http://localhost:3000`.
 
 ### Access to a self-hosted instance
 
-Anyone with a group link can open the group and record expenses as a guest
-participant. Recording or modifying a payment for a participant linked to an
-account requires signing in with that account. The guest participant selection
-is a display preference.
+Anyone with a group link can open the group and record a payment for any
+participant, including one linked to an account. Editing or deleting a payment
+for a linked participant requires signing in with that account. The guest
+participant selection is a display preference.
 You can add instance-wide authentication at your web application firewall or
 reverse proxy without configuring authentication headers in Spliit.
 
@@ -242,9 +242,12 @@ person created a second entry while joining, select **Merge participants** on
 that page. Choose the duplicate with the account and the original entry to keep.
 Spliit moves the account, payments and receipt assignments to the original entry.
 
-Guests can include linked participants in an expense split. Each linked
-participant records their own payments. In **User accounts**, an admin can set
-a temporary password. Resetting a password revokes the user's active sessions.
+Guests can include linked participants in an expense split and select them as
+the payer. In **User accounts**, an admin can set a temporary password.
+Resetting a password revokes the user's active sessions.
+
+Signed-in users can post to the **Comments** tab of a transaction. Anyone with
+the group link can read the thread.
 
 Users can save or clear their IBAN in **My account**. Spliit displays it in
 suggested settlements where they are the recipient. Anyone with that group's

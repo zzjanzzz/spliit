@@ -73,6 +73,7 @@ model Account {
   createdAt    DateTime            @default(now())
   sessions     AccountSession[]
   memberships  AccountMembership[]
+  expenseComments ExpenseComment[]
 }
 
 model AccountSession {
@@ -165,6 +166,7 @@ model Expense {
   splitMode        SplitMode         @default(EVENLY)
   createdAt        DateTime          @default(now())
   documents        ExpenseDocument[]
+  comments         ExpenseComment[]
   notes            String?
   receipt          ExpenseReceipt?
   trashedAt        DateTime?         @db.Timestamptz(3)
@@ -174,6 +176,20 @@ model Expense {
   recurringExpenseLinkId String?
 
   @@index([trashedAt])
+}
+
+model ExpenseComment {
+  id         String   @id
+  expenseId  String
+  expense    Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     Account? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([expenseId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([authorId])
 }
 
 model ExpenseReceipt {

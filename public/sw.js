@@ -18,7 +18,7 @@
 
 importScripts('/offline-expenses/queue.js')
 
-const CACHE_VERSION = 'v8'
+const CACHE_VERSION = 'v9'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 
