@@ -56,6 +56,7 @@
   "ExpenseCard": {
     "commentCount": "{count, plural, one {# Nachricht} other {# Nachrichten}}",
     "unreadCommentCount": "{count} ungelesen",
+    "newCommentCount": "{count} neu",
     "reviewSplit": "Aufteilung prüfen",
     "paidBy": "Gezahlt von <strong>{paidBy}</strong> für <paidFor></paidFor>",
     "receivedBy": "Empfangen von <strong>{paidBy}</strong> für <paidFor></paidFor>",

@@ -63,9 +63,11 @@ export function ExpenseCard({
 
   const expensePath = `/groups/${groupId}/expenses/${expense.id}/edit`
   const { commentCount, unreadCommentCount } = expense
-  const unreadLabel = unreadCommentCount
-    ? t('unreadCommentCount', { count: unreadCommentCount })
-    : null
+  const hasUnreadComments = unreadCommentCount > 0
+  const commentLabel = t('commentCount', { count: commentCount })
+  const chatLabel = hasUnreadComments
+    ? `${commentLabel}, ${t('unreadCommentCount', { count: unreadCommentCount })}`
+    : commentLabel
 
   const originalAmount =
     expense.originalAmount != null &&
@@ -82,7 +84,7 @@ export function ExpenseCard({
     <div
       data-testid="expense-card"
       data-expense-id={expense.id}
-      className="group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:items-center sm:gap-4 sm:px-6"
+      className="group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:gap-4 sm:px-6"
     >
       <span
         className="grid size-9 shrink-0 place-items-center rounded-xl icon-tile sm:size-10"
@@ -114,6 +116,29 @@ export function ExpenseCard({
             {t('reviewSplit')}
           </div>
         )}
+        {commentCount > 0 && (
+          <Link
+            href={`${expensePath}?view=comments`}
+            aria-label={chatLabel}
+            className={cn(
+              'relative z-10 mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+              hasUnreadComments
+                ? 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+          >
+            <MessageCircle aria-hidden className="size-3.5 shrink-0" />
+            <span aria-hidden>{commentCount}</span>
+            {hasUnreadComments && (
+              <span
+                aria-hidden
+                className="rounded-full bg-primary/15 px-1.5 py-0.5"
+              >
+                {t('newCommentCount', { count: unreadCommentCount })}
+              </span>
+            )}
+          </Link>
+        )}
       </div>
       <div className="flex min-w-0 max-w-[42%] flex-col items-end gap-0.5 text-end">
         <div
@@ -137,27 +162,9 @@ export function ExpenseCard({
             })}
           </span>
         </div>
-        {commentCount > 0 && (
-          <Link
-            href={`${expensePath}?view=comments`}
-            className={cn(
-              'relative z-10 inline-flex min-h-9 flex-wrap items-center justify-end gap-x-1.5 rounded-md px-1.5 text-xs tabular-nums hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-              unreadLabel
-                ? 'bg-primary/10 font-semibold text-primary'
-                : 'text-muted-foreground',
-            )}
-          >
-            <MessageCircle aria-hidden className="size-3.5" />
-            <span className="sr-only">
-              {t('commentCount', { count: commentCount })}
-            </span>
-            <span aria-hidden>{commentCount}</span>
-            {unreadLabel && <span>{unreadLabel}</span>}
-          </Link>
-        )}
       </div>
       <ChevronRight
-        className="hidden size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary sm:block rtl:rotate-180"
+        className="hidden size-4 shrink-0 self-center text-muted-foreground transition-colors group-hover:text-primary sm:block rtl:rotate-180"
         aria-hidden
       />
     </div>
