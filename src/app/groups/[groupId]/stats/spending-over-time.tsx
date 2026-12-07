@@ -77,20 +77,25 @@ function MonthlyBars({
 }) {
   const locale = useLocale()
   const t = useTranslations('Stats.OverTime')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<MonthlySpending | null>(null)
   const max = Math.max(...months.map((month) => month.total))
   const monthFormat = new Intl.DateTimeFormat(locale, {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   })
-  const formatMonth = (month: string) =>
-    monthFormat.format(new Date(`${month}-01T00:00:00Z`))
+  const formatMonth = ({ month, endMonth }: MonthlySpending) => {
+    const start = new Date(`${month}-01T00:00:00Z`)
+    return endMonth
+      ? monthFormat.formatRange(start, new Date(`${endMonth}-01T00:00:00Z`))
+      : monthFormat.format(start)
+  }
 
   const { data, isLoading } = trpc.groups.stats.monthExpenses.useQuery(
     {
       groupId,
-      month: selected ?? '',
+      month: selected?.month ?? '',
+      endMonth: selected?.endMonth,
       from,
       to,
     },
@@ -104,12 +109,12 @@ function MonthlyBars({
           <button
             key={month.month}
             type="button"
-            onClick={() => setSelected(month.month)}
+            onClick={() => setSelected(month)}
             className="group -mx-2 flex w-full cursor-pointer flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t('showExpenses', { month: formatMonth(month.month) })}
+            aria-label={t('showExpenses', { month: formatMonth(month) })}
           >
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="capitalize">{formatMonth(month.month)}</span>
+              <span className="capitalize">{formatMonth(month)}</span>
               <div className="flex shrink-0 items-center gap-1">
                 <span className="tabular-nums text-muted-foreground">
                   {formatCurrency(currency, month.total, locale)}

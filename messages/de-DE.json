@@ -53,6 +53,7 @@
     "export": "Exportieren"
   },
   "ExpenseCard": {
+    "reviewSplit": "Aufteilung prüfen",
     "paidBy": "Gezahlt von <strong>{paidBy}</strong> für <paidFor></paidFor>",
     "receivedBy": "Empfangen von <strong>{paidBy}</strong> für <paidFor></paidFor>",
     "yourBalance": "Dein Saldo:",

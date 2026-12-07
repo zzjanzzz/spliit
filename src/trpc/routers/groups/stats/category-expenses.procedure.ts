@@ -1,7 +1,8 @@
 import { getGroupExpenses } from '@/lib/api'
-import { filterExpensesByDateRange, getExpensesByCategory } from '@/lib/totals'
+import { getExpensesByCategory } from '@/lib/totals'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
+import { statsInput } from './input'
 
 /**
  * Lists the expenses that make up a single category's spending on the stats
@@ -11,16 +12,12 @@ import { z } from 'zod'
  */
 export const getStatsCategoryExpensesProcedure = baseProcedure
   .input(
-    z.object({
-      groupId: z.string().min(1),
+    statsInput.safeExtend({
       categoryId: z.number().int(),
-      from: z.string().optional(),
-      to: z.string().optional(),
     }),
   )
   .query(async ({ input: { groupId, categoryId, from, to } }) => {
-    const allExpenses = await getGroupExpenses(groupId)
-    const expenses = filterExpensesByDateRange(allExpenses, from, to)
+    const expenses = await getGroupExpenses(groupId, { from, to })
 
     return {
       expenses: getExpensesByCategory(expenses, categoryId).map((expense) => ({

@@ -21,6 +21,25 @@ export type ShareInput = {
   paidFor: { participantId: string; shares: number }[]
 }
 
+export function hasInvalidStoredSplit({
+  amount,
+  splitMode,
+  paidFor,
+}: Pick<ShareInput, 'amount' | 'splitMode'> & {
+  paidFor: { shares: number }[]
+}) {
+  if (
+    !paidFor.length ||
+    paidFor.some(({ shares }) => !Number.isInteger(shares) || shares < 1)
+  )
+    return true
+  const total = paidFor.reduce((sum, { shares }) => sum + shares, 0)
+  return (
+    (splitMode === 'BY_AMOUNT' && total !== amount) ||
+    (splitMode === 'BY_PERCENTAGE' && total !== 10_000)
+  )
+}
+
 /**
  * A small deterministic string hash (FNV-1a, 32 bit).
  *

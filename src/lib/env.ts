@@ -52,6 +52,15 @@ const envSchema = z
           : 'http://localhost:3000',
       ),
     SPLIIT_ADMIN_USERNAME: z.string().trim().min(1).max(64).default('admin'),
+    SPLIIT_ADMIN_CLIENT_IP_HEADER: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z
+        .string()
+        .trim()
+        .max(64)
+        .regex(/^[A-Za-z0-9-]+$/)
+        .optional(),
+    ),
     SPLIIT_ADMIN_PASSWORD: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z

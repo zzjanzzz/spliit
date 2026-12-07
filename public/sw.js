@@ -18,7 +18,7 @@
 
 importScripts('/offline-expenses/queue.js')
 
-const CACHE_VERSION = 'v6'
+const CACHE_VERSION = 'v7'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 
@@ -212,7 +212,10 @@ function refreshOfflineHistory(groupId) {
     // Older offline setups add history only after the user updates group data.
     if (!(await offline.readGroup(groupId))?.history) return
     const snapshot = await offline.downloadGroup(groupId)
-    if (await offline.saveGroup(snapshot, true))
+    const changed = snapshot
+      ? await offline.saveGroup(snapshot, true)
+      : await offline.clearHistory(groupId, true)
+    if (changed)
       await notifyOfflineClients({ type: 'OFFLINE_HISTORY_REFRESHED', groupId })
   })()
     .catch(() => undefined)
@@ -227,12 +230,21 @@ self.addEventListener('message', (event) => {
     event.waitUntil(Promise.resolve(refreshOfflineHistory(event.data.groupId)))
     return
   }
+  if (event.data?.type === 'OFFLINE_HISTORY_CLEARED') {
+    event.waitUntil(
+      notifyOfflineClients({
+        type: 'OFFLINE_HISTORY_REFRESHED',
+        groupId: event.data.groupId,
+      }),
+    )
+    return
+  }
   if (event.data !== 'SYNC_OFFLINE_EXPENSES') return
 
   if (!offlineSync) {
     const syncedGroups = new Set()
     offlineSync = self.SpliitOffline.sync(async (groupId, status) => {
-      if (status === 'synced') syncedGroups.add(groupId)
+      if (status !== 'retry') syncedGroups.add(groupId)
       await notifyOfflineClients({
         type: 'OFFLINE_EXPENSES_CHANGED',
         groupId,

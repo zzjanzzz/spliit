@@ -1,26 +1,7 @@
 import type { RecurrenceRule } from '@/generated/prisma/client'
 import { getGroupExpenses } from '@/lib/api'
 import { getExpenseShares, getParticipantShare, ShareInput } from '@/lib/shares'
-
-/**
- * Filters expenses to those whose `expenseDate` falls within an inclusive
- * `[from, to]` range. Bounds are `YYYY-MM-DD` strings; either may be omitted.
- * Expense dates are stored as date-only values (UTC midnight), so the
- * comparison is done on the date portion to stay timezone-safe.
- */
-export function filterExpensesByDateRange<T extends { expenseDate: Date }>(
-  expenses: T[],
-  from?: string,
-  to?: string,
-): T[] {
-  if (!from && !to) return expenses
-  return expenses.filter((expense) => {
-    const date = expense.expenseDate.toISOString().slice(0, 10)
-    if (from && date < from) return false
-    if (to && date > to) return false
-    return true
-  })
-}
+import { monthBuckets, monthIndex, monthKey } from '@/lib/stat-months'
 
 export function getTotalGroupSpending(
   expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
@@ -169,13 +150,14 @@ export function getExpensesByCategory<
  */
 export function getExpensesByMonth<
   T extends { isReimbursement: boolean; expenseDate: Date },
->(expenses: T[], month: string): T[] {
+>(expenses: T[], month: string, endMonth = month): T[] {
+  const first = monthIndex(new Date(`${month}-01T00:00:00Z`))
+  const last = monthIndex(new Date(`${endMonth}-01T00:00:00Z`))
   return expenses
-    .filter(
-      (expense) =>
-        !expense.isReimbursement &&
-        expense.expenseDate.toISOString().slice(0, 7) === month,
-    )
+    .filter((expense) => {
+      const index = monthIndex(expense.expenseDate)
+      return !expense.isReimbursement && index >= first && index <= last
+    })
     .sort((a, b) => b.expenseDate.getTime() - a.expenseDate.getTime())
 }
 
@@ -239,6 +221,7 @@ export function getSpendingByParticipant(
 
 export type MonthlySpending = {
   month: string
+  endMonth?: string
   total: number
 }
 
@@ -250,33 +233,33 @@ export type MonthlySpending = {
 export function getSpendingOverTime(
   expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
 ): MonthlySpending[] {
-  const totals = new Map<string, number>()
+  const totals = new Map<number, number>()
+  let first = Infinity
+  let last = -Infinity
   for (const expense of expenses) {
     if (expense.isReimbursement) continue
-    const month = expense.expenseDate.toISOString().slice(0, 7)
-    totals.set(month, (totals.get(month) ?? 0) + expense.amount)
+    const index = monthIndex(expense.expenseDate)
+    if (!Number.isFinite(index)) continue
+    first = Math.min(first, index)
+    last = Math.max(last, index)
+    totals.set(index, (totals.get(index) ?? 0) + expense.amount)
   }
 
-  if (totals.size === 0) return []
-
-  const months = [...totals.keys()].sort()
-  const [firstYear, firstMonth] = months[0].split('-').map(Number)
-  const [lastYear, lastMonth] = months[months.length - 1].split('-').map(Number)
-
-  const result: MonthlySpending[] = []
-  let year = firstYear
-  let month = firstMonth
-  while (year < lastYear || (year === lastYear && month <= lastMonth)) {
-    const key = `${year}-${String(month).padStart(2, '0')}`
-    result.push({ month: key, total: totals.get(key) ?? 0 })
-    month += 1
-    if (month > 12) {
-      month = 1
-      year += 1
-    }
+  const { buckets, bucketFor } = monthBuckets(first, last)
+  const bucketTotals = new Map<number, number>()
+  for (const [index, total] of totals) {
+    const bucket = bucketFor(index)
+    if (bucket)
+      bucketTotals.set(
+        bucket.start,
+        (bucketTotals.get(bucket.start) ?? 0) + total,
+      )
   }
-
-  return result
+  return buckets.map(({ start, end }) => ({
+    month: monthKey(start),
+    ...(start !== end && { endMonth: monthKey(end) }),
+    total: bucketTotals.get(start) ?? 0,
+  }))
 }
 
 export type SpendingSummary = {

@@ -1,6 +1,6 @@
 import { createExpense } from '@/lib/api'
 import { isDocumentFileId } from '@/lib/expense-document-url'
-import { expenseFormSchema } from '@/lib/schemas'
+import { expenseSubmissionSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -8,7 +8,7 @@ export const createGroupExpenseProcedure = baseProcedure
   .input(
     z.object({
       groupId: z.string().min(1),
-      expenseFormValues: expenseFormSchema,
+      expenseFormValues: expenseSubmissionSchema,
       participantId: z.string().optional(),
       receiptScanId: z.string().refine(isDocumentFileId).optional(),
       receiptDraftId: z.uuid().optional(),

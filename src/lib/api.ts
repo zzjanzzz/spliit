@@ -20,13 +20,14 @@ import {
   requireMatchingReceipt,
   saveExpenseReceipt,
 } from '@/lib/expense-receipt'
-import { availableGroupWhere } from '@/lib/group-availability'
+import { availableGroup, availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { lockReceiptScanForExpense } from '@/lib/receipt-queue'
 import { moveReceiptTranslations } from '@/lib/receipt-translation-queue'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
+import { requireExpenseWrite } from '@/lib/security-usage'
 import { TRPCError } from '@trpc/server'
 
 export async function createGroup(groupFormValues: GroupFormValues) {
@@ -103,6 +104,7 @@ export async function createExpense(
   )
 
   const writeExpense = async (tx: Prisma.TransactionClient) => {
+    await requireExpenseWrite(tx, groupId)
     await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId
       ? await lockReceiptScanForExpense(tx, {
@@ -201,6 +203,8 @@ export async function deleteExpense(
   participantId?: string,
 ) {
   return prisma.$transaction(async (transaction) => {
+    if (!(await availableGroup(groupId, true, transaction))) return false
+    await requireExpenseWrite(transaction, groupId)
     const [trashed] = await transaction.$queryRaw<{ title: string }[]>`
       UPDATE "Expense" e SET "trashedAt" = CURRENT_TIMESTAMP
       FROM "Group" g
@@ -274,14 +278,15 @@ export async function restoreGroup(groupId: string, participantId?: string) {
 }
 
 export async function getGroupExpensesParticipants(groupId: string) {
+  const expense = { groupId, group: availableGroupWhere() }
   const [payers, paidFor] = await Promise.all([
     prisma.expense.findMany({
-      where: { groupId },
+      where: expense,
       distinct: ['paidById'],
       select: { paidById: true },
     }),
     prisma.expensePaidFor.findMany({
-      where: { expense: { groupId } },
+      where: { expense },
       distinct: ['participantId'],
       select: { participantId: true },
     }),
@@ -322,6 +327,7 @@ export async function updateExpense(
   const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
 
+  await requireExpenseWrite(transaction, groupId)
   await lockExpenseForReceipt(transaction, groupId, expenseId)
   const existingExpense = await getExpense(groupId, expenseId, database)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
@@ -576,7 +582,13 @@ export async function getCategories() {
 
 export async function getGroupExpenses(
   groupId: string,
-  options?: { offset?: number; length?: number; filter?: string },
+  options?: {
+    offset?: number
+    length?: number
+    filter?: string
+    from?: string
+    to?: string
+  },
 ) {
   await createRecurringExpenses(groupId)
 
@@ -604,7 +616,15 @@ export async function getGroupExpenses(
     },
     where: {
       groupId,
+      group: availableGroupWhere(),
       trashedAt: null,
+      expenseDate:
+        options?.from || options?.to
+          ? {
+              gte: options.from ? new Date(options.from) : undefined,
+              lte: options.to ? new Date(options.to) : undefined,
+            }
+          : undefined,
       // Search matches the title or the notes (#601).
       OR: options?.filter
         ? [
@@ -642,6 +662,7 @@ export async function getActiveRecurringExpenses(groupId: string) {
     },
     where: {
       groupId,
+      group: availableGroupWhere(),
       trashedAt: null,
       isReimbursement: false,
       recurrenceRule: { not: RecurrenceRule.NONE },
@@ -657,7 +678,12 @@ export async function getExpense(
   database: Prisma.TransactionClient = prisma,
 ) {
   return database.expense.findUnique({
-    where: { id: expenseId, groupId, trashedAt: null },
+    where: {
+      id: expenseId,
+      groupId,
+      trashedAt: null,
+      group: availableGroupWhere(),
+    },
     include: {
       paidBy: true,
       paidFor: true,
@@ -673,7 +699,7 @@ export async function getActivities(
   options?: { offset?: number; length?: number },
 ) {
   const activities = await prisma.activity.findMany({
-    where: { groupId },
+    where: { groupId, group: availableGroupWhere() },
     orderBy: [{ time: 'desc' }],
     skip: options?.offset,
     take: options?.length,
@@ -685,6 +711,7 @@ export async function getActivities(
   const expenses = await prisma.expense.findMany({
     where: {
       groupId,
+      group: availableGroupWhere(),
       trashedAt: null,
       id: { in: expenseIds },
     },
@@ -737,7 +764,7 @@ async function createRecurringExpenses(groupId: string) {
     await prisma.recurringExpenseLink.findMany({
       where: {
         groupId,
-        currentFrameExpense: { trashedAt: null },
+        currentFrameExpense: { trashedAt: null, group: availableGroupWhere() },
         nextExpenseCreatedAt: null,
         nextExpenseDate: {
           lte: utcDateFromLocal,
@@ -797,6 +824,7 @@ async function createRecurringExpenses(groupId: string) {
       // just in case two clients are processing the same RecurringExpenseLink at the same time
       const newExpense = await prisma
         .$transaction(async (transaction) => {
+          await requireExpenseWrite(transaction, groupId)
           await lockExpenseForReceipt(
             transaction,
             groupId,
@@ -867,13 +895,17 @@ async function createRecurringExpenses(groupId: string) {
 
           return newExpense
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof TRPCError && error.code === 'TOO_MANY_REQUESTS')
+            return 'quotaReached' as const
           console.error(
             'Failed to created recurringExpense for expenseId: %s',
             currentExpenseRecord.id,
           )
           return null
         })
+
+      if (newExpense === 'quotaReached') return
 
       // If the new expense failed to be created, break out of the while-loop
       if (newExpense === null) break

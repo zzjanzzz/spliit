@@ -1,6 +1,6 @@
 import { updateExpense } from '@/lib/api'
 import { prisma } from '@/lib/prisma'
-import { expenseFormSchema } from '@/lib/schemas'
+import { expenseSubmissionSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -9,7 +9,7 @@ export const updateGroupExpenseProcedure = baseProcedure
     z.object({
       expenseId: z.string().min(1),
       groupId: z.string().min(1),
-      expenseFormValues: expenseFormSchema,
+      expenseFormValues: expenseSubmissionSchema,
       participantId: z.string().optional(),
     }),
   )

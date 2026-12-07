@@ -1,7 +1,7 @@
 import { getGroupExpenses } from '@/lib/api'
-import { filterExpensesByDateRange, getExpensesByMonth } from '@/lib/totals'
+import { getExpensesByMonth } from '@/lib/totals'
 import { baseProcedure } from '@/trpc/init'
-import { z } from 'zod'
+import { chartMonth, statsInput } from './input'
 
 /**
  * Lists the expenses that make up a single month's spending on the stats page.
@@ -12,23 +12,22 @@ import { z } from 'zod'
  */
 export const getStatsMonthExpensesProcedure = baseProcedure
   .input(
-    z.object({
-      groupId: z.string().min(1),
-      month: z.string().regex(/^\d{4}-\d{2}$/),
-      from: z.string().optional(),
-      to: z.string().optional(),
+    statsInput.safeExtend({
+      month: chartMonth,
+      endMonth: chartMonth.optional(),
     }),
   )
-  .query(async ({ input: { groupId, month, from, to } }) => {
-    const allExpenses = await getGroupExpenses(groupId)
-    const expenses = filterExpensesByDateRange(allExpenses, from, to)
+  .query(async ({ input: { groupId, month, endMonth, from, to } }) => {
+    const expenses = await getGroupExpenses(groupId, { from, to })
 
     return {
-      expenses: getExpensesByMonth(expenses, month).map((expense) => ({
-        id: expense.id,
-        title: expense.title,
-        amount: expense.amount,
-        expenseDate: expense.expenseDate,
-      })),
+      expenses: getExpensesByMonth(expenses, month, endMonth).map(
+        (expense) => ({
+          id: expense.id,
+          title: expense.title,
+          amount: expense.amount,
+          expenseDate: expense.expenseDate,
+        }),
+      ),
     }
   })

@@ -1,3 +1,5 @@
+import { monthBuckets, monthIndex, monthKey } from './stat-months'
+
 export const monthlySpendingGroupingOptions = [
   'categoryGroup',
   'category',
@@ -31,6 +33,7 @@ export type MonthlySpendingCategory = {
 
 export type MonthlySpendingMonth = {
   key: string
+  endMonth?: string
   year: number
   month: number
   amount: number
@@ -51,8 +54,6 @@ type MutableMonthlySpendingMonth = Omit<MonthlySpendingMonth, 'categories'> & {
   categories: Map<string, MutableMonthlySpendingCategory>
 }
 
-type MonthParts = { year: number; month: number }
-
 export function getMonthlyCategorySpending(
   expenses: MonthlySpendingExpense[],
   options: {
@@ -71,35 +72,30 @@ export function getMonthlyCategorySpending(
     return { months: [], categories: [], maxExpenseAmount: 0 }
   }
 
-  const expenseMonthKeys = expensesForStats.map((expense) =>
-    getMonthKeyFromDate(expense.expenseDate),
+  let first = Infinity
+  let last = -Infinity
+  for (const { expenseDate } of expensesForStats) {
+    const index = monthIndex(expenseDate)
+    if (!Number.isFinite(index)) continue
+    first = Math.min(first, index)
+    last = Math.max(last, index)
+  }
+  const { buckets, bucketFor } = monthBuckets(
+    options.from ? monthIndex(new Date(options.from)) : first,
+    options.to
+      ? monthIndex(new Date(options.to))
+      : Math.max(last, monthIndex(options.now ?? new Date())),
   )
-  const firstExpenseMonthKey = expenseMonthKeys.reduce((first, monthKey) =>
-    monthKey < first ? monthKey : first,
-  )
-  const lastExpenseMonthKey = expenseMonthKeys.reduce((last, monthKey) =>
-    monthKey > last ? monthKey : last,
-  )
-
-  const firstExpenseMonth = getMonthPartsFromKey(firstExpenseMonthKey)
-  const lastExpenseMonth = getMonthPartsFromKey(lastExpenseMonthKey)
-  const nowMonth = getMonthPartsFromDate(options.now ?? new Date())
-  const firstMonth = options.from
-    ? getMonthPartsFromDateString(options.from)
-    : firstExpenseMonth
-  const lastMonth = options.to
-    ? getMonthPartsFromDateString(options.to)
-    : maxMonth(lastExpenseMonth, nowMonth)
-  const monthKeys = getMonthKeysBetween(firstMonth, lastMonth)
-  const months = new Map<string, MutableMonthlySpendingMonth>()
+  const months = new Map<number, MutableMonthlySpendingMonth>()
   const categoryTotals = new Map<string, MutableMonthlySpendingCategory>()
 
-  for (const monthKey of monthKeys) {
-    const { year, month } = getMonthPartsFromKey(monthKey)
-    months.set(monthKey, {
-      key: monthKey,
+  for (const { start, end } of buckets) {
+    const year = Math.floor(start / 12)
+    months.set(start, {
+      key: monthKey(start),
+      ...(start !== end && { endMonth: monthKey(end) }),
       year,
-      month,
+      month: start - year * 12,
       amount: 0,
       expenseAmount: 0,
       incomeAmount: 0,
@@ -108,7 +104,8 @@ export function getMonthlyCategorySpending(
   }
 
   for (const expense of expensesForStats) {
-    const month = months.get(getMonthKeyFromDate(expense.expenseDate))
+    const bucket = bucketFor(monthIndex(expense.expenseDate))
+    const month = bucket && months.get(bucket.start)
     if (!month) continue
 
     const category = getCategoryForGrouping(expense.category, grouping)
@@ -287,52 +284,4 @@ function sortCategories(categories: MonthlySpendingCategory[]) {
     if (amountDifference !== 0) return amountDifference
     return categoryA.key.localeCompare(categoryB.key)
   })
-}
-
-function getMonthKeyFromDate(date: Date) {
-  return getMonthKey(date.getUTCFullYear(), date.getUTCMonth())
-}
-
-function getMonthPartsFromDate(date: Date): MonthParts {
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() }
-}
-
-function getMonthPartsFromDateString(value: string): MonthParts {
-  const [year, month] = value.split('-').map(Number)
-  return { year, month: month - 1 }
-}
-
-function getMonthKey(year: number, month: number) {
-  return `${year}-${String(month + 1).padStart(2, '0')}`
-}
-
-function getMonthPartsFromKey(monthKey: string): MonthParts {
-  const [year, month] = monthKey.split('-').map(Number)
-  return { year, month: month - 1 }
-}
-
-function maxMonth(left: MonthParts, right: MonthParts) {
-  return getMonthKey(left.year, left.month) >=
-    getMonthKey(right.year, right.month)
-    ? left
-    : right
-}
-
-function addMonths(year: number, month: number, monthsToAdd: number) {
-  const date = new Date(Date.UTC(year, month + monthsToAdd, 1))
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() }
-}
-
-function getMonthKeysBetween(start: MonthParts, end: MonthParts) {
-  const monthKeys: string[] = []
-  let current = start
-
-  while (
-    getMonthKey(current.year, current.month) <= getMonthKey(end.year, end.month)
-  ) {
-    monthKeys.push(getMonthKey(current.year, current.month))
-    current = addMonths(current.year, current.month, 1)
-  }
-
-  return monthKeys
 }

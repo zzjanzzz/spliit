@@ -56,6 +56,7 @@ const translations = {
   outbox: 'Auf diesem Gerät gespeichert',
   historyTitle: 'Transaktionen',
   historyMore: 'Weitere anzeigen',
+  clearHistory: 'Gespeicherte Transaktionen löschen',
 }
 
 const message = (en, de) => (german ? de : en)
@@ -162,11 +163,17 @@ function renderHistory() {
   const more = select('history-more')
   list.replaceChildren()
   more.hidden = true
+  select('clear-history').hidden = !history
   if (!history) {
-    status.textContent = message(
-      'Update group data online to save recent transactions on this device.',
-      'Aktualisiere die Gruppendaten online, um die letzten Transaktionen auf diesem Gerät zu speichern.',
-    )
+    status.textContent = group?.historyUnavailable
+      ? message(
+          'This group is no longer available.',
+          'Diese Gruppe ist nicht mehr verfügbar.',
+        )
+      : message(
+          'Update group data online to save recent transactions on this device.',
+          'Aktualisiere die Gruppendaten online, um die letzten Transaktionen auf diesem Gerät zu speichern.',
+        )
     return
   }
   const locale = german ? 'de-DE' : 'en-US'
@@ -662,6 +669,26 @@ async function refreshGroup(groupId) {
   select('forget').disabled = true
   try {
     const snapshot = await offline.downloadGroup(groupId)
+    if (!snapshot) {
+      await offline.clearHistory(groupId, true)
+      navigator.serviceWorker.controller?.postMessage({
+        type: 'OFFLINE_HISTORY_CLEARED',
+        groupId,
+      })
+      if (group?.id === groupId) {
+        delete group.history
+        group.historyUnavailable = true
+        renderHistory()
+      }
+      notice(
+        message(
+          'This group is no longer available.',
+          'Diese Gruppe ist nicht mehr verfügbar.',
+        ),
+        true,
+      )
+      return
+    }
     await offline.saveGroup(snapshot)
     groups = await offline.readAll('groups')
     populateGroups(groupId)
@@ -719,6 +746,26 @@ async function init() {
     shownTransactions += historyPageSize
     renderHistory()
   })
+  select('clear-history').addEventListener('click', async () => {
+    if (!group || refreshing) return
+    const current = group
+    if (
+      !confirm(
+        message(
+          'Clear saved transactions on this device?',
+          'Gespeicherte Transaktionen auf diesem Gerät löschen?',
+        ),
+      )
+    )
+      return
+    await offline.clearHistory(current.id)
+    delete current.history
+    if (group === current) renderHistory()
+    navigator.serviceWorker.controller?.postMessage({
+      type: 'OFFLINE_HISTORY_CLEARED',
+      groupId: current.id,
+    })
+  })
   select('forget').addEventListener('click', async () => {
     if (
       !confirm(
@@ -764,16 +811,13 @@ async function init() {
     refreshHistory()
   })
   navigator.serviceWorker.addEventListener('message', async ({ data }) => {
-    if (
-      data?.type === 'OFFLINE_HISTORY_REFRESHED' &&
-      data.groupId === group?.id
-    ) {
-      const current = group
+    if (data?.type === 'OFFLINE_HISTORY_REFRESHED') {
+      const current = groups.find(({ id }) => id === data.groupId)
+      if (!current) return
       const refreshed = await offline.readGroup(current.id)
-      if (group === current && refreshed?.history) {
-        group.history = refreshed.history
-        renderHistory()
-      }
+      current.history = refreshed?.history
+      current.historyUnavailable = refreshed?.historyUnavailable
+      if (group === current) renderHistory()
       return
     }
     if (data?.type !== 'OFFLINE_EXPENSES_CHANGED') return

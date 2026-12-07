@@ -1,7 +1,6 @@
 import { getBalances } from './balances'
 import {
   calculateShare,
-  filterExpensesByDateRange,
   getExpensesByCategory,
   getExpensesByMonth,
   getRecurringSpending,
@@ -385,32 +384,6 @@ describe('getRecurringSpending', () => {
     expect(result.byPeriod).toEqual([])
     expect(result.estimatedMonthly).toBe(0)
     expect(result.estimatedYearly).toBe(0)
-  })
-})
-
-describe('filterExpensesByDateRange', () => {
-  const expenses = [
-    { expenseDate: new Date('2026-01-15T00:00:00Z') },
-    { expenseDate: new Date('2026-02-10T00:00:00Z') },
-    { expenseDate: new Date('2026-03-20T00:00:00Z') },
-  ]
-
-  it('returns everything when no bounds are given', () => {
-    expect(filterExpensesByDateRange(expenses)).toHaveLength(3)
-  })
-
-  it('filters inclusively on both bounds', () => {
-    const result = filterExpensesByDateRange(
-      expenses,
-      '2026-02-01',
-      '2026-02-28',
-    )
-    expect(result).toHaveLength(1)
-    expect(result[0].expenseDate.toISOString().slice(0, 10)).toBe('2026-02-10')
-  })
-
-  it('supports an open-ended lower bound', () => {
-    expect(filterExpensesByDateRange(expenses, '2026-02-10')).toHaveLength(2)
   })
 })
 

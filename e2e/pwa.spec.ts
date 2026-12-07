@@ -136,7 +136,15 @@ test('shows saved transactions and captures an expense offline without creating 
     await page.getByRole('textbox', { name: /^Amount/ }).fill('12.50')
     await page.getByRole('button', { name: 'Save on this device' }).click()
     await expect(page.getByText('Waiting to sync')).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Clear saved transactions' }).click()
+    await expect(page.getByText('Already booked', { exact: true })).toHaveCount(
+      0,
+    )
     await page.reload()
+    await expect(page.getByText('Already booked', { exact: true })).toHaveCount(
+      0,
+    )
     await expect(page.getByText('Waiting to sync')).toBeVisible()
     submission = await page.evaluate(async () => {
       const { SpliitOffline } = window as Window & {

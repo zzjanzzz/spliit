@@ -148,14 +148,21 @@ export function formatPercent(value: number, locale: string) {
 }
 
 export function formatMonth(
-  month: Pick<MonthlySpendingMonth, 'year' | 'month'>,
+  month: Pick<MonthlySpendingMonth, 'key' | 'endMonth'>,
   locale: string,
   length: 'short' | 'long' | 'narrow',
   includeYear = false,
 ) {
-  return new Intl.DateTimeFormat(locale, {
+  const format = new Intl.DateTimeFormat(locale, {
     month: length === 'narrow' ? 'short' : length,
     timeZone: 'UTC',
-    year: length === 'long' || includeYear ? 'numeric' : undefined,
-  }).format(new Date(Date.UTC(month.year, month.month, 1)))
+    year:
+      length === 'long' || includeYear || month.endMonth
+        ? 'numeric'
+        : undefined,
+  })
+  const start = new Date(`${month.key}-01T00:00:00Z`)
+  return month.endMonth
+    ? format.formatRange(start, new Date(`${month.endMonth}-01T00:00:00Z`))
+    : format.format(start)
 }

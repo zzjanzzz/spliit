@@ -84,6 +84,25 @@ self.SpliitOffline = (() => {
     })
   }
 
+  function clearHistory(groupId, unavailable = false) {
+    return transaction('groups', 'readwrite', (tx, result) => {
+      const groups = tx.objectStore('groups')
+      const read = groups.get(groupId)
+      read.onsuccess = () => {
+        const group = read.result
+        if (
+          !group ||
+          (!group.history && (!unavailable || group.historyUnavailable))
+        )
+          return result(false)
+        delete group.history
+        group.historyUnavailable = unavailable || group.historyUnavailable
+        groups.put(group)
+        result(true)
+      }
+    })
+  }
+
   function saveDraft(draft, replaces) {
     return transaction(['groups', 'drafts'], 'readwrite', (tx, result) => {
       const group = tx.objectStore('groups').getKey(draft.groupId)
@@ -189,6 +208,7 @@ self.SpliitOffline = (() => {
     const { status, data } = await request(
       `/api/offline-expenses/${encodeURIComponent(groupId)}?history=1`,
     )
+    if (status === 410 && data?.error === 'groupUnavailable') return null
     if (
       status !== 200 ||
       data?.id !== groupId ||
@@ -275,6 +295,7 @@ self.SpliitOffline = (() => {
     readGroup,
     saveGroup,
     downloadGroup,
+    clearHistory,
     forgetGroup,
     saveDraft,
     discardDraft,

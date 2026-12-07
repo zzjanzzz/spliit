@@ -5,7 +5,6 @@ import {
 } from '@/lib/api'
 import { getMonthlyCategorySpending } from '@/lib/monthly-spending'
 import {
-  filterExpensesByDateRange,
   getRecurringSpending,
   getSpendingByCategory,
   getSpendingByParticipant,
@@ -16,7 +15,9 @@ import {
   getTotalGroupSpending,
 } from '@/lib/totals'
 import { baseProcedure } from '@/trpc/init'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import { statsInput } from './input'
 
 /**
  * Single data-loader for the whole stats page. Fetches the group's expenses
@@ -28,25 +29,20 @@ import { z } from 'zod'
  */
 export const getStatsOverviewProcedure = baseProcedure
   .input(
-    z.object({
-      groupId: z.string().min(1),
+    statsInput.safeExtend({
       participantId: z.string().optional(),
-      from: z.string().optional(),
-      to: z.string().optional(),
     }),
   )
   .query(async ({ input: { groupId, participantId, from, to } }) => {
     // getGroupExpenses and getActiveRecurringExpenses both materialize due
     // recurring frames; run them sequentially so the two passes don't race
     // each other (the second is a no-op once the first has materialized).
-    const [group, allExpenses] = await Promise.all([
-      getGroup(groupId),
-      getGroupExpenses(groupId),
-    ])
+    const group = await getGroup(groupId)
+    if (!group) throw new TRPCError({ code: 'NOT_FOUND' })
+    const expenses = await getGroupExpenses(groupId, { from, to })
     const recurringExpenses = await getActiveRecurringExpenses(groupId)
 
-    const expenses = filterExpensesByDateRange(allExpenses, from, to)
-    const participants = group?.participants ?? []
+    const participants = group.participants
 
     return {
       totalGroupSpendings: getTotalGroupSpending(expenses),

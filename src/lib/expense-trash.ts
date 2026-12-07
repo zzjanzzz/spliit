@@ -1,7 +1,9 @@
 import { ActivityType } from '@/generated/prisma/client'
 import { lockDocuments } from '@/lib/document-access'
+import { availableGroup } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
+import { requireExpenseWrite } from '@/lib/security-usage'
 import { TRPCError } from '@trpc/server'
 
 const retentionHours = 7 * 24
@@ -36,6 +38,9 @@ export function restoreTrashedExpense(
   participantId?: string,
 ) {
   return prisma.$transaction(async (tx) => {
+    if (!(await availableGroup(groupId, true, tx)))
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    await requireExpenseWrite(tx, groupId)
     const [restored] = await tx.$queryRaw<{ title: string }[]>`
       UPDATE "Expense" e SET "trashedAt" = NULL
       FROM "Group" g

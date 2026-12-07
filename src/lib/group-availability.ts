@@ -7,8 +7,12 @@ export function availableGroupWhere() {
   } satisfies Prisma.GroupWhereInput
 }
 
-export function availableGroup(groupId: string, activeOnly = false) {
-  return prisma.group.findFirst({
+export function availableGroup(
+  groupId: string,
+  activeOnly = false,
+  database: Prisma.TransactionClient = prisma,
+) {
+  return database.group.findFirst({
     where: {
       id: groupId,
       ...(activeOnly ? { deleteAt: null } : availableGroupWhere()),

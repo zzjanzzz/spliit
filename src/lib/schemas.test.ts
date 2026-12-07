@@ -1,4 +1,4 @@
-import { expenseFormSchema } from './schemas'
+import { expenseFormSchema, expenseSubmissionSchema } from './schemas'
 
 function byAmountExpense(amount: string, shares: string[]) {
   return {
@@ -59,4 +59,24 @@ describe('expenseFormSchema, split by amount', () => {
       'amountSum',
     ])
   })
+})
+
+it('validates a share after rounding it to stored units', () => {
+  expect(
+    issueMessages({
+      ...byAmountExpense('100', ['0.001']),
+      splitMode: 'BY_SHARES',
+    }),
+  ).toContain('noZeroShares')
+})
+
+it('expects whole minor units when persisting amounts', () => {
+  expect(
+    expenseSubmissionSchema.safeParse(byAmountExpense('12.50', ['12.50']))
+      .success,
+  ).toBe(false)
+  expect(
+    expenseSubmissionSchema.safeParse(byAmountExpense('1250', ['1250']))
+      .success,
+  ).toBe(true)
 })

@@ -4,12 +4,14 @@ import {
   logExpenseChanges,
   readExpenseChangesSnapshot,
 } from '@/lib/expense-activity'
+import { availableGroup } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import {
   getReceiptAllocation,
   matchesReceiptAllocation,
   type SavedReceiptItems,
 } from '@/lib/receipt-items'
+import { requireExpenseWrite } from '@/lib/security-usage'
 import { TRPCError } from '@trpc/server'
 
 export async function getExpenseReceipt(
@@ -21,7 +23,9 @@ export async function getExpenseReceipt(
     { items: SavedReceiptItems; version: string }[]
   >`
     SELECT r.items, r.version FROM "ExpenseReceipt" r JOIN "Expense" e ON e.id = r."expenseId"
+    JOIN "Group" g ON g.id = e."groupId"
     WHERE e."groupId" = ${groupId} AND e.id = ${expenseId} AND e."trashedAt" IS NULL
+      AND (g."deleteAt" IS NULL OR g."deleteAt" > CURRENT_TIMESTAMP)
   `
   return receipt ?? null
 }
@@ -44,7 +48,10 @@ export async function lockExpenseForReceipt(
   expenseId: string,
 ) {
   const [expense] = await tx.$queryRaw<{ title: string; amount: number }[]>`
-    SELECT title, amount FROM "Expense" WHERE "groupId" = ${groupId} AND id = ${expenseId} AND "trashedAt" IS NULL FOR UPDATE
+    SELECT e.title, e.amount FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
+    WHERE e."groupId" = ${groupId} AND e.id = ${expenseId} AND e."trashedAt" IS NULL
+      AND (g."deleteAt" IS NULL OR g."deleteAt" > CURRENT_TIMESTAMP)
+    FOR UPDATE OF e
   `
   if (!expense) throw new TRPCError({ code: 'NOT_FOUND' })
   return expense
@@ -78,6 +85,9 @@ export function updateExpenseReceipt({
   version: string
 }) {
   return prisma.$transaction(async (tx) => {
+    if (!(await availableGroup(groupId, true, tx)))
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    await requireExpenseWrite(tx, groupId)
     const expense = await lockExpenseForReceipt(tx, groupId, expenseId)
     const previous = await getExpenseReceipt(groupId, expenseId, tx)
     if (previous?.version !== version) {

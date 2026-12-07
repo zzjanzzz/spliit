@@ -129,6 +129,9 @@ synced transactions or enter new expenses. If enabled, you can also attach a
 receipt photo or save a photo for the scan queue. The app syncs saved entries
 when it is open with a connection. If you enabled offline capture before
 transaction history was available, choose **Update group data** once online.
+Use **Clear saved transactions** in the transaction list to remove the local
+history while keeping drafts. When refreshing an offline group, Spliit clears
+its saved history if the server confirms the group has expired or been removed.
 
 The deployment migration adds the table that prevents duplicate entries on
 retries. `npm ci` runs this migration when the database is configured.
@@ -193,6 +196,12 @@ Spliit is accessible without a login. Anyone with a group link can read and
 edit that group. The active participant selection is a display preference.
 You can add instance-wide authentication at your web application firewall or
 reverse proxy without configuring authentication headers in Spliit.
+
+To protect only administration at your WAF, cover both `/admin` (including
+subpaths) and `/api/admin/*`. Spliit still checks the administrator session.
+If the WAF overwrites a dedicated header with a single client IP and is the only
+way to reach the Node server, optionally set `SPLIIT_ADMIN_CLIENT_IP_HEADER` to
+that header name. This adds a per-client sign-in limit to the instance limit.
 
 For HTTPS deployments, set `BASE_URL` to the browser-facing origin. If you use
 a proxy or WAF, restrict direct access to the Node port. Keep PostgreSQL and

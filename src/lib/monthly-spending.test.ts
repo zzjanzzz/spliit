@@ -25,6 +25,22 @@ function expense(
 }
 
 describe('getMonthlyCategorySpending', () => {
+  it('keeps totals and bounds the chart for a long history', () => {
+    const stats = getMonthlyCategorySpending(
+      [expense('2002-04-03', 500), expense('2025-10-12', 800)],
+      { to: '2025-12-31' },
+    )
+    expect(stats.months.length).toBeLessThanOrEqual(120)
+    expect(stats.months[0]).toMatchObject({
+      key: '2002-04',
+      endMonth: '2002-12',
+      amount: 500,
+    })
+    expect(stats.months.reduce((sum, month) => sum + month.amount, 0)).toBe(
+      1300,
+    )
+  })
+
   it('groups expenses by UTC calendar month', () => {
     const stats = getMonthlyCategorySpending(
       [expense('2026-06-01T00:00:00.000Z', 1200)],

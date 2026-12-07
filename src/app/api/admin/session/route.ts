@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { SocketAddress } from 'node:net'
 import { verifyAdminPassword } from '@/lib/admin-password'
 import { endAdminSession, startAdminSession } from '@/lib/admin-session'
 import { env } from '@/lib/env'
@@ -32,7 +34,17 @@ export async function POST(request: Request) {
   }
   const configuredPassword = env.SPLIIT_ADMIN_PASSWORD
   if (!configuredPassword) return adminRedirect()
-  if (!(await reserveUsage('adminSignin')))
+  const ipHeader = env.SPLIIT_ADMIN_CLIENT_IP_HEADER
+  const ip = ipHeader ? request.headers.get(ipHeader)?.trim() : undefined
+  // Only trust a single address from a header explicitly managed by the
+  // deployment's reverse proxy. Forwarded address lists are never used.
+  const address =
+    ip && SocketAddress.parse(ip.includes(':') ? `[${ip}]:0` : `${ip}:0`)
+  if (ipHeader && !address) return new Response(null, { status: 403 })
+  const source = address
+    ? createHash('sha256').update(address.address).digest('hex')
+    : undefined
+  if (!(await reserveUsage('adminSignin', source)))
     return adminRedirect('/admin?signin=limited')
   const password = data.get('password') ?? ''
   if (

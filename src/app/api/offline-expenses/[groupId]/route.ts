@@ -13,7 +13,7 @@ import { prisma } from '@/lib/prisma'
 import { enqueueReceiptScan } from '@/lib/receipt-queue'
 import { readLimitedHttpRequest } from '@/lib/request-body'
 import { isSameOriginWrite } from '@/lib/request-origin'
-import { EXPENSE_NOTES_MAX, expenseFormSchema } from '@/lib/schemas'
+import { EXPENSE_NOTES_MAX, expenseSubmissionSchema } from '@/lib/schemas'
 import { reserveUsage } from '@/lib/security-usage'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { TRPCError } from '@trpc/server'
@@ -89,15 +89,19 @@ export async function GET(request: Request, { params }: RouteContext) {
 
   const [group, flags] = await Promise.all([
     prisma.group.findUnique({
-      where: { id: groupId, deleteAt: null },
-      select: groupSelect,
+      where: { id: groupId },
+      select: { ...groupSelect, deleteAt: true },
     }),
     getRuntimeFeatureFlags(),
   ])
-  if (!group) return json({ error: 'group' }, 404)
+  if (!group || (group.deleteAt && group.deleteAt <= new Date()))
+    return json({ error: 'groupUnavailable' }, 410)
+  if (group.deleteAt) return json({ error: 'group' }, 404)
   const { code, symbol, decimal_digits } = getCurrencyFromGroup(group)
   let history
   if (new URL(request.url).searchParams.get('history') === '1') {
+    if (!(await reserveUsage('offlineHistory', groupId)))
+      return json({ error: 'busy' }, 429)
     const syncedAt = Date.now()
     const transactions = await prisma.expense.findMany({
       where: { groupId, trashedAt: null, group: { deleteAt: null } },
@@ -244,7 +248,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         )
           throw new OfflineInputError('participants')
 
-        const values = expenseFormSchema.safeParse({
+        const values = expenseSubmissionSchema.safeParse({
           expenseDate: expense.date,
           title: expense.title,
           amount: expense.amount,

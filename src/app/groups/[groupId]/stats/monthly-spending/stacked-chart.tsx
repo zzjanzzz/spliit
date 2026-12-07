@@ -336,7 +336,7 @@ function MonthlyCategoryStackedColumns({
                 <div className="truncate">
                   {formatMonth(month, locale, 'narrow')}
                 </div>
-                {includeYear && <div>{month.year}</div>}
+                {includeYear && !month.endMonth && <div>{month.year}</div>}
               </div>
             </div>
           )

@@ -5,6 +5,7 @@ import * as z from 'zod'
 
 export const GROUP_INFORMATION_MAX = 10_000
 export const EXPENSE_NOTES_MAX = 5_000
+const MAX_STORED_SHARE = 2_147_483_647
 
 export const groupFormSchema = z
   .object({
@@ -132,17 +133,10 @@ export const expenseFormSchema = z
       .max(100)
       .superRefine((paidFor, ctx) => {
         const participants = new Set<string>()
-        for (const { shares, participant } of paidFor) {
+        for (const { participant } of paidFor) {
           if (participants.has(participant))
             ctx.addIssue({ code: 'custom', message: 'invalidNumber' })
           participants.add(participant)
-          const shareNumber = Number(String(shares).replace(/,/g, '.'))
-          if (shareNumber <= 0) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: 'noZeroShares',
-            })
-          }
         }
       }),
     splitMode: z.enum(SplitMode).default('EVENLY'),
@@ -169,78 +163,91 @@ export const expenseFormSchema = z
     notes: z.string().max(EXPENSE_NOTES_MAX, 'max5000').optional(),
     recurrenceRule: z.enum(RecurrenceRule).default('NONE'),
   })
+  .transform((expense) => ({
+    ...expense,
+    paidFor: expense.paidFor.map((paidFor) => {
+      const { shares } = paidFor
+      const value =
+        typeof shares === 'string' ? Number(shares.replace(/,/g, '.')) : shares
+      return {
+        ...paidFor,
+        shares:
+          typeof shares === 'string' && expense.splitMode !== 'BY_AMOUNT'
+            ? Math.round(value * 100)
+            : value,
+      }
+    }),
+  }))
   .superRefine((expense, ctx) => {
-    switch (expense.splitMode) {
-      case 'EVENLY':
-        break // noop
-      case 'BY_SHARES':
-        break // noop
-      case 'BY_AMOUNT': {
-        const sum = expense.paidFor.reduce((sum, { shares }) => {
-          // Same normalisation as the share itself above. An emptied or
-          // half-typed input is reported as an invalid share on its own; it
-          // must not make the sum of the others throw.
-          const value = String(shares).replace(/,/g, '.').trim()
-          return value === '' || !Number.isFinite(Number(value))
-            ? sum
-            : sum.add(value)
-        }, new Decimal(0))
-        if (!sum.equals(new Decimal(expense.amount))) {
-          // The message names the sum and how far off it is. Issue params do
-          // not survive the form resolver, so the expense form computes those
-          // values itself and hands them to the message.
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: 'amountSum',
-            path: ['paidFor'],
-          })
-        }
-        break
-      }
-      case 'BY_PERCENTAGE': {
-        const sum = expense.paidFor.reduce(
-          (sum, { shares }) =>
-            sum +
-            (typeof shares === 'string'
-              ? Math.round(Number(shares.replace(/,/g, '.')) * 100)
-              : Number(shares)),
-          0,
-        )
-        if (sum !== 10000) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: 'percentageSum',
-            path: ['paidFor'],
-          })
-        }
-        break
-      }
+    const { paidFor, splitMode } = expense
+    if (paidFor.some(({ shares }) => shares <= 0))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'noZeroShares',
+        path: ['paidFor'],
+      })
+
+    if (
+      splitMode !== 'BY_AMOUNT' &&
+      paidFor.some(
+        ({ shares }) => !Number.isInteger(shares) || shares > MAX_STORED_SHARE,
+      )
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'invalidNumber',
+        path: ['paidFor'],
+      })
+
+    if (splitMode === 'BY_AMOUNT') {
+      // The form still holds decimal currency values at this point. Its
+      // submit handler converts them to minor units before calling the API.
+      const sum = paidFor.reduce(
+        (total, { shares }) => total.add(shares),
+        new Decimal(0),
+      )
+      if (!sum.equals(expense.amount))
+        ctx.addIssue({
+          code: 'custom',
+          message: 'amountSum',
+          path: ['paidFor'],
+        })
     }
+    if (
+      splitMode === 'BY_PERCENTAGE' &&
+      paidFor.reduce((sum, { shares }) => sum + shares, 0) !== 10_000
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'percentageSum',
+        path: ['paidFor'],
+      })
   })
-  .transform((expense) => {
-    // Format the share split as a number (if from form submission)
-    return {
-      ...expense,
-      paidFor: expense.paidFor.map((paidFor) => {
-        const shares =
-          typeof paidFor.shares === 'string'
-            ? paidFor.shares.replace(/,/g, '.')
-            : paidFor.shares
-        if (typeof shares === 'string' && expense.splitMode !== 'BY_AMOUNT') {
-          // For splitting not by amount, preserve the previous behaviour of multiplying the share by 100
-          return {
-            ...paidFor,
-            shares: Math.round(Number(shares) * 100),
-          }
-        }
-        // Otherwise, no need as the number will have been formatted according to currency.
-        return {
-          ...paidFor,
-          shares: Number(shares),
-        }
-      }),
+
+export const expenseSubmissionSchema = expenseFormSchema.superRefine(
+  (expense, ctx) => {
+    for (const field of ['amount', 'originalAmount'] as const) {
+      const value = expense[field]
+      if (value !== undefined && !Number.isInteger(value))
+        ctx.addIssue({
+          code: 'custom',
+          message: 'invalidNumber',
+          path: [field],
+        })
     }
-  })
+    if (
+      expense.splitMode === 'BY_AMOUNT' &&
+      expense.paidFor.some(
+        ({ shares }) => !Number.isInteger(shares) || shares > MAX_STORED_SHARE,
+      )
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'invalidNumber',
+        path: ['paidFor'],
+      })
+  },
+)
 
 export type ExpenseFormValues = z.output<typeof expenseFormSchema>
 // Raw form input type (before zod transforms/coercions). react-hook-form

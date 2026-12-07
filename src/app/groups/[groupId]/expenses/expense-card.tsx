@@ -6,6 +6,7 @@ import { DocumentsCount } from '@/app/groups/[groupId]/expenses/documents-count'
 import { Locale } from '@/i18n/request'
 import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
+import { hasInvalidStoredSplit } from '@/lib/shares'
 import { cn, formatCurrency, formatDateOnly } from '@/lib/utils'
 import { ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -58,6 +59,7 @@ export function ExpenseCard({
   participantCount,
 }: Props) {
   const locale = useLocale() as Locale
+  const t = useTranslations('ExpenseCard')
 
   const originalAmount =
     expense.originalAmount != null &&
@@ -101,6 +103,11 @@ export function ExpenseCard({
         <div className="text-xs text-muted-foreground">
           <ActiveUserBalance {...{ groupId, currency, expense }} />
         </div>
+        {hasInvalidStoredSplit(expense) && (
+          <div className="text-xs font-medium text-destructive">
+            {t('reviewSplit')}
+          </div>
+        )}
       </div>
       <div className="flex min-w-0 max-w-[42%] flex-col items-end gap-0.5 text-end">
         <div
