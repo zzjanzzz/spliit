@@ -374,10 +374,7 @@ export async function updateExpense(
   await lockExpenseForReceipt(transaction, groupId, expenseId)
   const existingExpense = await getExpense(groupId, expenseId, database)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
-  const participantId = await authorizeGroupActor(transaction, groupId, actor, [
-    existingExpense.paidById,
-    expenseFormValues.paidBy,
-  ])
+  const participantId = await authorizeGroupActor(transaction, groupId, actor)
 
   for (const participant of [
     expenseFormValues.paidBy,

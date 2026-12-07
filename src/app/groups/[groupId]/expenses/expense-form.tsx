@@ -209,8 +209,7 @@ export function ExpenseForm({
   runtimeFeatureFlags: RuntimeFeatureFlags
 }) {
   const t = useTranslations('ExpenseForm')
-  const accountText = useTranslations('Account')
-  const readOnly = expense && !canActAsPayer(group, expense.paidById)
+  const canDelete = expense && canActAsPayer(group, expense.paidById)
   const locale = useLocale() as Locale
   const isCreate = expense === undefined
   const searchParams = useSearchParams()
@@ -714,25 +713,8 @@ export function ExpenseForm({
 
   return (
     <Form {...form}>
-      <form
-        onSubmit={
-          readOnly
-            ? (event) => event.preventDefault()
-            : form.handleSubmit(submit)
-        }
-      >
-        {readOnly && (
-          <p role="status" className="app-panel mb-4 p-4 text-sm">
-            {accountText('protectedPayer')}{' '}
-            <Link
-              className="underline underline-offset-4"
-              href={`/account?group=${group.id}`}
-            >
-              {accountText('login')}
-            </Link>
-          </p>
-        )}
-        <fieldset disabled={readOnly} className="min-w-0">
+      <form onSubmit={form.handleSubmit(submit)}>
+        <div className="min-w-0">
           <Card>
             <CardHeader>
               <CardTitle>
@@ -1087,11 +1069,7 @@ export function ExpenseForm({
                       </SelectTrigger>
                       <SelectContent>
                         {group.participants.map(({ id, name }) => (
-                          <SelectItem
-                            key={id}
-                            value={id}
-                            disabled={!isCreate && !canActAsPayer(group, id)}
-                          >
+                          <SelectItem key={id} value={id}>
                             {name}
                           </SelectItem>
                         ))}
@@ -1099,15 +1077,6 @@ export function ExpenseForm({
                     </Select>
                     <FormDescription>
                       {t(`${sExpense}.paidByField.description`)}
-                      {!isCreate &&
-                        !readOnly &&
-                        group.participants.some(
-                          ({ id }) => !canActAsPayer(group, id),
-                        ) && (
-                          <span className="mt-1 block">
-                            {accountText('protectedPayersHint')}
-                          </span>
-                        )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1648,7 +1617,7 @@ export function ExpenseForm({
               <Save className="w-4 h-4 mr-2" />
               {t(isCreate ? 'create' : 'save')}
             </SubmitButton>
-            {!isCreate && onDelete && !readOnly && (
+            {canDelete && onDelete && (
               <DeletePopup
                 onDelete={async () => {
                   sendEvent(
@@ -1663,7 +1632,7 @@ export function ExpenseForm({
               <Link href={`/groups/${group.id}`}>{t('cancel')}</Link>
             </Button>
           </div>
-        </fieldset>
+        </div>
       </form>
     </Form>
   )

@@ -125,8 +125,7 @@
     "joinFull": "The group has reached its participant limit.",
     "joinError": "Could not join this group.",
     "linkedParticipant": "Linked to an account",
-    "protectedPayer": "Only the linked payer can edit this expense.",
-    "protectedPayersHint": "When editing an expense, a linked payer can be selected only from their own account.",
+    "protectedRestore": "Only the linked payer can restore this expense.",
     "status": {
       "invalid": "The username or password is incorrect.",
       "limited": "Too many attempts. Try again later.",

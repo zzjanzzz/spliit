@@ -118,8 +118,7 @@
     "joinFull": "Die maximale Teilnehmerzahl ist erreicht.",
     "joinError": "Der Beitritt zur Gruppe ist fehlgeschlagen.",
     "linkedParticipant": "Mit einem Konto verknüpft",
-    "protectedPayer": "Nur die zahlende Person kann diese Ausgabe mit ihrem verknüpften Konto bearbeiten.",
-    "protectedPayersHint": "Beim Bearbeiten stehen verknüpfte Zahler nur mit ihrem jeweiligen Konto zur Auswahl.",
+    "protectedRestore": "Nur die zahlende Person kann diese Ausgabe mit ihrem verknüpften Konto wiederherstellen.",
     "status": {
       "invalid": "Der Benutzername oder das Passwort ist falsch.",
       "limited": "Zu viele Versuche. Versuche es später erneut.",

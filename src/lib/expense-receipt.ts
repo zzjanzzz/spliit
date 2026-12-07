@@ -50,10 +50,8 @@ export async function lockExpenseForReceipt(
   groupId: string,
   expenseId: string,
 ) {
-  const [expense] = await tx.$queryRaw<
-    { title: string; amount: number; paidById: string }[]
-  >`
-    SELECT e.title, e.amount, e."paidById" FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
+  const [expense] = await tx.$queryRaw<{ title: string; amount: number }[]>`
+    SELECT e.title, e.amount FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
     WHERE e."groupId" = ${groupId} AND e.id = ${expenseId} AND e."trashedAt" IS NULL
       AND (g."deleteAt" IS NULL OR g."deleteAt" > CURRENT_TIMESTAMP)
     FOR UPDATE OF e
@@ -97,12 +95,10 @@ export function updateExpenseReceipt({
       throw new TRPCError({ code: 'NOT_FOUND' })
     await requireExpenseWrite(tx, groupId)
     const expense = await lockExpenseForReceipt(tx, groupId, expenseId)
-    const actor = await authorizeGroupActor(
-      tx,
-      groupId,
-      { participantId, accountId },
-      [expense.paidById],
-    )
+    const actor = await authorizeGroupActor(tx, groupId, {
+      participantId,
+      accountId,
+    })
     const previous = await getExpenseReceipt(groupId, expenseId, tx)
     if (previous?.version !== version) {
       throw new TRPCError({ code: 'CONFLICT' })

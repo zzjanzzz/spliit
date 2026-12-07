@@ -7,7 +7,6 @@ import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { canActAsPayer } from '../current-group-context'
 import {
   EditSavedReceiptButton,
   ReceiptOcrPreview,
@@ -52,7 +51,6 @@ export function EditExpenseForm({
 
   if (!group || !categories || !expense) return null
 
-  const canEdit = canActAsPayer(group, expense.paidById)
   const receiptPhoto =
     expense.documents.find(({ ocrText }) => Boolean(ocrText)) ??
     expense.documents.find(
@@ -87,7 +85,7 @@ export function EditExpenseForm({
                 : undefined
             }
           >
-            {canEdit && (
+            {!group.deleteAt && (
               <EditSavedReceiptButton
                 expense={{
                   id: expense.id,

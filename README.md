@@ -192,8 +192,8 @@ Defaults to `http://localhost:3000`.
 
 ### Access to a self-hosted instance
 
-Anyone with a group link can open the group and record a payment for any
-participant, including one linked to an account. Editing or deleting a payment
+Anyone with a group link can open the group and add or edit payments for any
+participant, including one linked to an account. Deleting or restoring a payment
 for a linked participant requires signing in with that account. The guest
 participant selection is a display preference.
 You can add instance-wide authentication at your web application firewall or

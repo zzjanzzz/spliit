@@ -94,7 +94,7 @@ export default function ExpenseTrashPage() {
             ) : (
               group && (
                 <p className="text-sm text-muted-foreground">
-                  {accountText('protectedPayer')}
+                  {accountText('protectedRestore')}
                 </p>
               )
             )}
