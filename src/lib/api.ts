@@ -29,9 +29,6 @@ import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
 import { TRPCError } from '@trpc/server'
 
-// Re-exported for backwards compatibility with existing server-side importers.
-export { randomId }
-
 export async function createGroup(groupFormValues: GroupFormValues) {
   return prisma.group.create({
     data: {
@@ -612,10 +609,6 @@ export async function getGroupExpenses(
     skip: options && options.offset,
     take: options && options.length,
   })
-}
-
-export async function getGroupExpenseCount(groupId: string) {
-  return prisma.expense.count({ where: { groupId, trashedAt: null } })
 }
 
 /**

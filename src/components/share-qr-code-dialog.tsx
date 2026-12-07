@@ -28,7 +28,7 @@ export function ShareQrCodeDialog({ url, groupName }: Props) {
     // Load the Spliit logo and convert it to a data URL
     const loadLogo = async () => {
       try {
-        const response = await fetch('/logo/192x192.png')
+        const response = await fetch('/icons/spliit-192.png')
         const blob = await response.blob()
         const reader = new FileReader()
         reader.onloadend = () => {

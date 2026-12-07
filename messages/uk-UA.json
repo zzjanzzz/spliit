@@ -1,19 +1,4 @@
 {
-  "Homepage": {
-    "title": "Ділися <strong>витратами</strong> з <strong>друзями та родиною</strong>",
-    "description": "Ласкаво просимо у ваш новий <strong>Spliit</strong>!",
-    "button": {
-      "groups": "Перейти до груп",
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "Групи"
-  },
-  "Footer": {
-    "madeIn": "Зроблено в Монреалі, Квебек 🇨🇦",
-    "builtBy": "Створено <author>Себастіаном Кастіелем</author> та <source>учасниками</source>"
-  },
   "Expenses": {
     "title": "Витрати",
     "description": "Тут знаходяться витрати вашої групи",

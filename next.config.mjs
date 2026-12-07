@@ -12,7 +12,7 @@ const nextConfig = {
     typescript: { tsconfigPath: `${testBuildDir}/../tsconfig.json` },
   }),
   images: {
-    localPatterns: [{ pathname: '/logo-with-text.png', search: '' }],
+    unoptimized: true,
   },
   reactCompiler: true,
   // Required to run in a codespace (see https://github.com/vercel/next.js/issues/58019)

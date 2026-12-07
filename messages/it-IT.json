@@ -1,19 +1,6 @@
 {
   "Homepage": {
-    "title": "Condividi <strong>Spese</strong> con <strong>Amici & Familiari</strong>",
-    "description": "Benvenuto nella tua nuova installazione di <strong>Spliit</strong>!",
-    "button": {
-      "groups": "Vai ai gruppi",
-      "github": "GitHub"
-    },
     "metaTitle": "Spliit • Condividi le Spese con Amici e Familiari"
-  },
-  "Header": {
-    "groups": "Gruppi"
-  },
-  "Footer": {
-    "madeIn": "Realizzato a Montréal, Québec 🇨🇦",
-    "builtBy": "Sviluppato da <author>Sebastien Castiel</author> e <source>contributori</source>"
   },
   "Expenses": {
     "title": "Spese",

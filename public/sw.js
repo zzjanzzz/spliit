@@ -6,9 +6,8 @@
  * for dynamic/API requests.
  *
  * Caching strategy:
- *  - Immutable, content-hashed assets (/_next/static, /logo, icons, fonts):
+ *  - Static assets (bundles, icons, fonts):
  *    cache-first — fetched from the network once, then served from cache.
- *  - Optimized images (/_next/image): stale-while-revalidate.
  *  - Public page navigations: network-first with a cached fallback.
  *  - Group pages: network only with the generic offline page for navigations.
  *  - API / tRPC requests and any non-GET request: never cached (always network),
@@ -17,10 +16,9 @@
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v3'
+const CACHE_VERSION = 'v4'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
-const IMAGE_CACHE = `spliit-images-${CACHE_VERSION}`
 
 const OFFLINE_URL = '/offline.html'
 
@@ -28,9 +26,10 @@ const OFFLINE_URL = '/offline.html'
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
-  '/logo-with-text.png',
-  '/logo/192x192.png',
-  '/logo/512x512.png',
+  '/favicon.ico',
+  '/icons/spliit-192.png',
+  '/icons/spliit-512.png',
+  '/icons/spliit-maskable-512.png',
 ]
 
 self.addEventListener('install', (event) => {
@@ -54,7 +53,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([PRECACHE, RUNTIME, IMAGE_CACHE])
+      const keep = new Set([PRECACHE, RUNTIME])
       const keys = await caches.keys()
       await Promise.all(
         keys.map((key) =>
@@ -80,19 +79,6 @@ async function cacheFirst(request, cacheName) {
   return response
 }
 
-/** Stale-while-revalidate: serve cache immediately, refresh in the background. */
-async function staleWhileRevalidate(request, cacheName) {
-  const cache = await caches.open(cacheName)
-  const cached = await cache.match(request)
-  const network = fetch(request)
-    .then((response) => {
-      if (response && response.ok) cache.put(request, response.clone())
-      return response
-    })
-    .catch(() => undefined)
-  return cached || (await network) || Response.error()
-}
-
 /** Network-first: try the network, fall back to cache, then the offline page. */
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName)
@@ -115,7 +101,6 @@ async function networkFirst(request, cacheName) {
 function isStaticAsset(url) {
   return (
     url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/logo/') ||
     /\.(?:js|css|woff2?|ttf|otf|eot|png|svg|ico|webp|gif|jpg|jpeg)$/.test(
       url.pathname,
     )
@@ -154,13 +139,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Optimized images: stale-while-revalidate (URLs vary by query params).
-  if (url.pathname.startsWith('/_next/image')) {
-    event.respondWith(staleWhileRevalidate(request, IMAGE_CACHE))
-    return
-  }
-
-  // Immutable static assets: cache-first.
+  // Static assets: cache-first.
   if (isStaticAsset(url)) {
     event.respondWith(cacheFirst(request, RUNTIME))
     return

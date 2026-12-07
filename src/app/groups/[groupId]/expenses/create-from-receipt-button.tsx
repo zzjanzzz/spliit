@@ -393,7 +393,6 @@ export function ReceiptScanQueue() {
                 src={`${documentUploadPath(groupId)}/${job.id}`}
                 width={job.width}
                 height={job.height}
-                unoptimized
                 loading="lazy"
                 className="size-10 self-start rounded-lg bg-card object-contain"
                 alt=""
@@ -844,7 +843,6 @@ function ReceiptDialogContent({
                 src={document.url}
                 width={document.width}
                 height={document.height}
-                unoptimized
                 className="mt-2 h-auto max-h-[45dvh] w-full object-contain"
                 alt={t('Dialog.receiptImage')}
               />

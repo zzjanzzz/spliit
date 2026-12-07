@@ -1,18 +1,4 @@
 {
-  "Homepage": {
-    "button": {
-      "groups": "به صفحه گروه ها برو",
-      "github": "گیت هاب"
-    },
-    "title": "اشتراک گذاری <strong>Expenes</strong> با <strong>دوستان و Family</strong>",
-    "description": "به نمونه جدید <strong>Spliit</strong> خوش آمدید !"
-  },
-  "Header": {
-    "groups": "گروه ها"
-  },
-  "Footer": {
-    "madeIn": "ساخت مونترال، کانادا🇨🇦"
-  },
   "Expenses": {
     "title": "مخارج",
     "create": "افزودن هزینه",

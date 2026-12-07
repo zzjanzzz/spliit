@@ -2,16 +2,15 @@
 
 import { useEffect } from 'react'
 
-export function ApplePwaSplash({
-  icon,
-  color,
-}: {
-  icon: string
-  color?: string
-}) {
+export function ApplePwaSplash({ icon }: { icon: string }) {
   useEffect(() => {
-    iosPWASplash(icon, color)
-  }, [icon, color])
+    const isAppleMobile =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+
+    if (isAppleMobile)
+      return iosPWASplash(icon, getComputedStyle(document.body).backgroundColor)
+  }, [icon])
 
   return null
 }
@@ -22,7 +21,7 @@ export function ApplePwaSplash({
  * Copyright (c) 2023, Avadhesh B.
  * Released under the MIT License.
  */
-function iosPWASplash(icon: string, color = 'white') {
+function iosPWASplash(icon: string, color: string) {
   // Check if the provided 'icon' is a valid URL
   if (typeof icon !== 'string' || icon.length === 0) {
     throw new Error('Invalid icon URL provided')
@@ -41,14 +40,13 @@ function iosPWASplash(icon: string, color = 'white') {
 
   // Create an image element for the icon
   const iconImage = new Image()
+  const links: HTMLLinkElement[] = []
 
   iconImage.onerror = function () {
     throw new Error('Failed to load icon image')
   }
 
   iconImage.src = icon
-  // Load the icon image, make sure it is served from the same domain (ideal size 512pxX512px). If not then set the proper CORS headers on the image and uncomment the next line.
-  //iconImage.crossOrigin="anonymous"
   iconImage.onload = function () {
     // Calculate the icon size based on the device's pixel ratio
     const iconSizew = iconImage.width / (3 / pixelRatio)
@@ -95,5 +93,12 @@ function iosPWASplash(icon: string, color = 'white') {
     )
     appleTouchStartupImageLink2.setAttribute('href', imageDataURL2)
     document.head.appendChild(appleTouchStartupImageLink2)
+    links.push(appleTouchStartupImageLink, appleTouchStartupImageLink2)
+  }
+
+  return () => {
+    iconImage.onload = null
+    iconImage.onerror = null
+    links.forEach((link) => link.remove())
   }
 }

@@ -1,19 +1,6 @@
 {
   "Homepage": {
-    "title": "Comparte <strong>Gastos</strong> con <strong>Amigos y Familia</strong>",
-    "metaTitle": "Spliit · Comparte gastos con amigos y familia",
-    "description": "¡Te damos la bienvenida a tu nueva instancia de <strong>Spliit</strong>!",
-    "button": {
-      "groups": "Ir a grupos",
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "Grupos"
-  },
-  "Footer": {
-    "madeIn": "Hecho en Montréal, Québec 🇨🇦",
-    "builtBy": "Desarrollado por <author>Sebastien Castiel</author> y <source>colaboradores</source>"
+    "metaTitle": "Spliit · Comparte gastos con amigos y familia"
   },
   "Expenses": {
     "title": "Gastos",

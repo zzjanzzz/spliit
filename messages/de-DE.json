@@ -1,25 +1,14 @@
 {
   "Homepage": {
-    "title": "Teile <strong>Ausgaben</strong> mit <strong>Freunden & Familie</strong>",
-    "description": "Willkommen zu deiner neuen <strong>Spliit</strong>-Instanz!",
-    "button": {
-      "groups": "Zu den Gruppen",
-      "github": "GitHub"
-    },
     "metaTitle": "Teile Ausgaben mit Freunden & Familie"
   },
   "Header": {
-    "groups": "Gruppen",
     "appearance": {
       "label": "Darstellung",
       "light": "Hell",
       "dark": "Dunkel",
       "system": "Systemeinstellung"
     }
-  },
-  "Footer": {
-    "madeIn": "Entwickelt in Montréal, Québec 🇨🇦",
-    "builtBy": "Erstellt von <author>Sebastien Castiel</author> und <source>Mitwirkenden</source>"
   },
   "Expenses": {
     "Trash": {

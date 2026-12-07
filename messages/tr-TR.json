@@ -1,19 +1,4 @@
 {
-  "Homepage": {
-    "title": "<strong>Masrafları</strong> <strong>Arkadaşlar ve Aile</strong> ile paylaş",
-    "description": "Yeni <strong>Spliit</strong> kurulumunuza hoş geldiniz !",
-    "button": {
-      "groups": "Gruplara git",
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "Gruplar"
-  },
-  "Footer": {
-    "madeIn": "Montréal, Québec 🇨🇦'da yapıldı",
-    "builtBy": "<author>Sebastien Castiel</author> ve <source>katkıda bulunanlar</source> tarafından geliştirildi"
-  },
   "Expenses": {
     "title": "Masraflar",
     "description": "Grubunuz için oluşturduğunuz masraflar burada.",

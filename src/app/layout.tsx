@@ -49,25 +49,13 @@ export async function generateMetadata(): Promise<Metadata> {
       title: 'Spliit',
     },
     applicationName: 'Spliit',
-    icons: [
-      {
-        url: '/android-chrome-192x192.png',
-        sizes: '192x192',
-        type: 'image/png',
-      },
-      {
-        url: '/android-chrome-512x512.png',
-        sizes: '512x512',
-        type: 'image/png',
-      },
-    ],
   }
 }
 
 export const viewport: Viewport = {
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#18181b' },
+    { media: '(prefers-color-scheme: dark)', color: '#14161a' },
   ],
 }
 
@@ -112,7 +100,6 @@ export default async function RootLayout({
       dir={['ar', 'he'].includes(locale) ? 'rtl' : 'ltr'}
       suppressHydrationWarning
     >
-      <ApplePwaSplash icon="/logo-with-text.png" color="#047857" />
       <body className="flex min-h-[100dvh] flex-col items-stretch">
         <NextIntlClientProvider messages={messages}>
           {/* Rendered inside the provider because it reads translations via
@@ -129,6 +116,7 @@ export default async function RootLayout({
               <Suspense>
                 <ProgressBar />
               </Suspense>
+              <ApplePwaSplash icon="/icons/spliit-512.png" />
               <Content>{children}</Content>
             </ThemeProvider>
           </Analytics>

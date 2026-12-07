@@ -1,19 +1,6 @@
 {
   "Homepage": {
-    "title": "Zdieľajte <strong>výdavky</strong> s <strong>priateľmi a rodinou</strong>",
-    "description": "Vitajte vo vašej novej inštancii <strong>Spliit</strong>!",
-    "button": {
-      "groups": "Prejsť na skupiny",
-      "github": "GitHub"
-    },
     "metaTitle": "Spliit · Zdielaj výdavky medzi kamarátmi alebo rodinou"
-  },
-  "Header": {
-    "groups": "Skupiny"
-  },
-  "Footer": {
-    "madeIn": "Vyrobené v Montréale, Québec 🇨🇦",
-    "builtBy": "Vytvoril <author>Sebastien Castiel</author> a <source>spolupracovníci</source>"
   },
   "Expenses": {
     "title": "Výdavky/Náklady",

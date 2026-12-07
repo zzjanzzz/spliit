@@ -7,10 +7,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function delay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 export type DateTimeStyle = NonNullable<
   ConstructorParameters<typeof Intl.DateTimeFormat>[1]
 >['dateStyle']
@@ -147,27 +143,4 @@ export function amountAsMinorUnits(amount: number, currency: Currency) {
  */
 export function formatAmountAsDecimal(amount: number, currency: Currency) {
   return amountAsDecimal(amount, currency).toFixed(currency.decimal_digits)
-}
-
-export function formatFileSize(size: number, locale: string) {
-  const formatNumber = (num: number) =>
-    num.toLocaleString(locale, {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 1,
-    })
-
-  if (size > 1024 ** 3) return `${formatNumber(size / 1024 ** 3)} GB`
-  if (size > 1024 ** 2) return `${formatNumber(size / 1024 ** 2)} MB`
-  if (size > 1024) return `${formatNumber(size / 1024)} kB`
-  return `${formatNumber(size)} B`
-}
-
-export function normalizeString(input: string): string {
-  // Replaces special characters
-  // Input: áäåèéę
-  // Output: aaaeee
-  return input
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
 }

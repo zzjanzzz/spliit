@@ -70,23 +70,6 @@ module.exports = {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
       },
-      fontFamily: {
-        rounded: [
-          'ui-rounded',
-          'Hiragino Maru Gothic ProN',
-          'Quicksand',
-          'Comfortaa',
-          'Manjari',
-          'Arial Rounded MT',
-          'Arial Rounded MT Bold',
-          'Calibri',
-          'source-sans-pro',
-          'sans-serif',
-        ],
-      },
-      dropShadow: {
-        title: '.25vw .25vw 0 rgb(252 165 165 / var(--tw-text-opacity))',
-      },
     },
   },
   plugins: [require('tailwindcss-animate'), require('@tailwindcss/typography')],

@@ -1,19 +1,4 @@
 {
-  "Homepage": {
-    "title": "<strong>खर्चहरू</strong> <strong>साथीहरू र परिवारसँग</strong> साझा गर्नुहोस्",
-    "description": "तपाईंको नयाँ <strong>Spliit</strong> इन्स्ट्यान्समा स्वागत छ!",
-    "button": {
-      "groups": "समूहहरूमा जानुहोस्",
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "समूहहरू"
-  },
-  "Footer": {
-    "madeIn": "मोन्ट्रियल, क्युबेकमा बनाइएको 🇨🇦",
-    "builtBy": "<author>Sebastien Castiel</author> र <source>contributors</source> द्वारा निर्माण गरिएको"
-  },
   "Expenses": {
     "title": "खर्चहरू",
     "description": "तपाईंले आफ्नो समूहका लागि सिर्जना गर्नुभएको खर्चहरू यहाँ छन्।",

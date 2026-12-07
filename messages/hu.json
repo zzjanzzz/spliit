@@ -1,19 +1,4 @@
 {
-  "Homepage": {
-    "title": "Oszd szét a <strong>kiadásokat</strong> a <strong>barátaiddal és családoddal</strong>",
-    "description": "Üdv az <strong>Spliit</strong> alkalmazásban!",
-    "button": {
-      "groups": "Irány a csoportjaid",
-      "github": "GitHub"
-    }
-  },
-  "Footer": {
-    "madeIn": "Készült: Montréal, Québec 🇨🇦",
-    "builtBy": "Készítette: <author>Sebastien Castiel</author> és <source>további közreműködők</source>"
-  },
-  "Header": {
-    "groups": "Csoportok"
-  },
   "Expenses": {
     "title": "Kiadások",
     "description": "Itt vannak a kiadások, amiket létrehoztál a csoportodnak.",

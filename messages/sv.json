@@ -1,19 +1,4 @@
 {
-  "Homepage": {
-    "title": "Dela <strong>Utgifter</strong> med <strong>Vänner & Familj</strong>",
-    "description": "Välkommen till din nya <strong>Dela</strong> instans !",
-    "button": {
-      "groups": "Gå till grupper",
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "Grupper"
-  },
-  "Footer": {
-    "madeIn": "Gjord i Montréal, Québec 🇨🇦",
-    "builtBy": "Byggt av <author>Sebastien Castiel</author> och <source>bidragsgivare</source>"
-  },
   "Expenses": {
     "title": "Utgifter",
     "description": "Här är utgifterna som du skapat för din grupp.",

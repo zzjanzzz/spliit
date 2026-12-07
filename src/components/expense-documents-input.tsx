@@ -193,7 +193,6 @@ export function DocumentThumbnail({
               height={300}
               className="object-contain"
               src={document.url}
-              unoptimized
               alt=""
             />
           ) : (
@@ -247,7 +246,6 @@ export function DocumentThumbnail({
                       <Image
                         className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
                         src={document.url}
-                        unoptimized
                         width={document.width}
                         height={document.height}
                         alt=""

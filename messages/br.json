@@ -1,15 +1,6 @@
 {
   "Homepage": {
-    "title": "Rannit <strong>ho tispignoù</strong> gant <strong>ho Mignoned & ho Familh</strong>",
-    "metaTitle": "Spliit · Rannañ Dispignoù gant Mignoned & Familh",
-    "button": {
-      "github": "GitHub",
-      "groups": "Mont d'ar strolladoù"
-    },
-    "description": "Donemat deoc'h war hoc'h istañs nevez <strong>Spliit</strong> !"
-  },
-  "Header": {
-    "groups": "Strolladoù"
+    "metaTitle": "Spliit · Rannañ Dispignoù gant Mignoned & Familh"
   },
   "Errors": {
     "title": "Ur gudenn a zo bet",
@@ -17,10 +8,6 @@
     "generic": "Klaskit en-dro mar plij. Ma c'hoarvez c'hoazh, adkargit ar bajenn-mañ.",
     "reference": "Dave : {digest}",
     "retry": "Klaskit en-dro"
-  },
-  "Footer": {
-    "madeIn": "Graet e Montreal, Kebek 🇨🇦",
-    "builtBy": "Savet gant <author>Sebastien Castiel</author> ha <source>perzhidi</source>"
   },
   "Expenses": {
     "title": "Dispignoù",

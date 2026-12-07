@@ -1,12 +1,4 @@
 {
-  "Homepage": {
-    "button": {
-      "github": "GitHub"
-    }
-  },
-  "Header": {
-    "groups": "Групы"
-  },
   "Expenses": {
     "export": "Экспартаваць",
     "exportJson": "Экспартаваць у JSON",
