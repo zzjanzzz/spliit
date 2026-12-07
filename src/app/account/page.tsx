@@ -159,13 +159,19 @@ export default async function AccountPage({
             {t('signedInAs', { username: viewer.username })}
           </p>
         </div>
+        <section className="space-y-2 rounded-lg border p-3 text-sm">
+          <h2 className="font-semibold">{t('alreadyListed')}</h2>
+          <p className="text-muted-foreground">{t('joinHint')}</p>
+        </section>
         <details className="rounded-lg border p-3 text-sm">
-          <summary className="cursor-pointer font-medium">
-            {t('alreadyListed')}
+          <summary className="cursor-pointer font-semibold">
+            {t('newToGroup')}
           </summary>
-          <p className="mt-2 text-muted-foreground">{t('joinHint')}</p>
+          <div className="mt-3 space-y-3">
+            <p className="text-muted-foreground">{t('newEntryHint')}</p>
+            <JoinGroupForm groupId={group.id} username={viewer.username} />
+          </div>
         </details>
-        <JoinGroupForm groupId={group.id} username={viewer.username} />
         <Link
           className="inline-block py-1 text-sm underline underline-offset-4"
           href={groupPath}

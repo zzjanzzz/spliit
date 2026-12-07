@@ -898,11 +898,29 @@ async function createRecurringExpenses(groupId: string) {
       // just in case two clients are processing the same RecurringExpenseLink at the same time
       const newExpense = await prisma
         .$transaction(async (transaction) => {
+          const lockedGroup = await lockGroupMemberships(transaction, groupId)
+          if (!lockedGroup) throw new TRPCError({ code: 'NOT_FOUND' })
           await requireExpenseWrite(transaction, groupId)
           await lockExpenseForReceipt(
             transaction,
             groupId,
             currentExpenseRecord.id,
+          )
+          // A participant merge may have moved shares after the recurrence
+          // was fetched. Copy the allocation protected by the expense lock.
+          const currentAllocation = await transaction.expense.findUniqueOrThrow(
+            {
+              where: { id: currentExpenseRecord.id, groupId },
+              select: {
+                amount: true,
+                originalAmount: true,
+                originalCurrency: true,
+                conversionRate: true,
+                paidById: true,
+                splitMode: true,
+                paidFor: true,
+              },
+            },
           )
           if (documents.length) await lockDocuments(transaction)
           const currentDocuments = documents.length
@@ -914,10 +932,15 @@ async function createRecurringExpenses(groupId: string) {
             data: {
               ...destructeredCurrentExpenseRecord,
               categoryId: currentExpenseRecord.categoryId,
-              paidById: currentExpenseRecord.paidById,
+              amount: currentAllocation.amount,
+              originalAmount: currentAllocation.originalAmount,
+              originalCurrency: currentAllocation.originalCurrency,
+              conversionRate: currentAllocation.conversionRate,
+              paidById: currentAllocation.paidById,
+              splitMode: currentAllocation.splitMode,
               paidFor: {
                 createMany: {
-                  data: currentExpenseRecord.paidFor.map((paidFor) => ({
+                  data: currentAllocation.paidFor.map((paidFor) => ({
                     participantId: paidFor.participantId,
                     shares: paidFor.shares,
                   })),

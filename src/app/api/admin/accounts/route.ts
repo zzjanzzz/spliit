@@ -7,6 +7,7 @@ import {
 } from '@/lib/account-password'
 import { hasAdminSession } from '@/lib/admin-session'
 import { isDocumentGroupId } from '@/lib/expense-document-url'
+import { mergeGroupParticipants } from '@/lib/merge-group-participants'
 import { prisma } from '@/lib/prisma'
 
 export async function POST(request: Request) {
@@ -20,6 +21,16 @@ export async function POST(request: Request) {
   const status = (value: string) => {
     params.set('status', value)
     return accountFormRedirect('/admin/accounts', params)
+  }
+  if (intent === 'merge') {
+    const sourceId = data.get('sourceId') ?? ''
+    const keepId = data.get('keepId') ?? ''
+    if (
+      ![groupId, sourceId, keepId].every(isDocumentGroupId) ||
+      data.get('confirmMerge') !== 'yes'
+    )
+      return status('mergeConflict')
+    return status(await mergeGroupParticipants(groupId, { sourceId, keepId }))
   }
   const username = normalizeUsername(data.get('username') ?? '')
   if (!username) return status('invalidUsername')

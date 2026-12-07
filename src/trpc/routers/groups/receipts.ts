@@ -1,4 +1,5 @@
 import { locales } from '@/i18n/request'
+import { lockGroupMemberships } from '@/lib/account-membership'
 import { getGroup } from '@/lib/api'
 import { documentImageExists } from '@/lib/expense-document-storage'
 import {
@@ -7,6 +8,7 @@ import {
   MAX_DOCUMENT_SIDE,
 } from '@/lib/expense-document-url'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
+import { prisma } from '@/lib/prisma'
 import { getReceiptAllocation, receiptItemsSchema } from '@/lib/receipt-items'
 import {
   cancelReceiptScan,
@@ -100,29 +102,34 @@ export const receiptsRouter = createTRPCRouter({
           .optional(),
       }),
     )
-    .mutation(async ({ input }) => {
-      const currentGroup = await getGroup(input.groupId)
-      if (!currentGroup || currentGroup.deleteAt)
-        throw new TRPCError({ code: 'NOT_FOUND' })
-      const participantIds = currentGroup.participants.map(({ id }) => id)
-      if (
-        input.wholeReceiptParticipants &&
-        (input.amount == null ||
-          input.items.length > 0 ||
-          input.wholeReceiptParticipants.some(
-            (id) => !participantIds.includes(id),
-          ))
-      ) {
-        throw new TRPCError({ code: 'BAD_REQUEST' })
-      }
-      let amount = input.amount
-      if (input.items.length) {
-        const allocation = getReceiptAllocation(input.items, participantIds)
-        if (!allocation) throw new TRPCError({ code: 'BAD_REQUEST' })
-        amount = allocation.amount
-      }
-      return saveReceiptDraft({ ...input, amount })
-    }),
+    .mutation(({ input }) =>
+      prisma.$transaction(async (tx) => {
+        const lockedGroup = await lockGroupMemberships(tx, input.groupId)
+        if (!lockedGroup || lockedGroup.deleteAt)
+          throw new TRPCError({ code: 'NOT_FOUND' })
+        const currentGroup = await getGroup(input.groupId, tx)
+        if (!currentGroup || currentGroup.deleteAt)
+          throw new TRPCError({ code: 'NOT_FOUND' })
+        const participantIds = currentGroup.participants.map(({ id }) => id)
+        if (
+          input.wholeReceiptParticipants &&
+          (input.amount == null ||
+            input.items.length > 0 ||
+            input.wholeReceiptParticipants.some(
+              (id) => !participantIds.includes(id),
+            ))
+        ) {
+          throw new TRPCError({ code: 'BAD_REQUEST' })
+        }
+        let amount = input.amount
+        if (input.items.length) {
+          const allocation = getReceiptAllocation(input.items, participantIds)
+          if (!allocation) throw new TRPCError({ code: 'BAD_REQUEST' })
+          amount = allocation.amount
+        }
+        return saveReceiptDraft({ ...input, amount }, tx)
+      }),
+    ),
   enqueue: receiptProcedure
     .input(
       job.extend({

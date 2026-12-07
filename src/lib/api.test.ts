@@ -123,7 +123,10 @@ describe('getGroupExpenses', () => {
     const transaction = {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
-      expense: { create: createExpense },
+      expense: {
+        create: createExpense,
+        findUniqueOrThrow: jest.fn().mockResolvedValue(currentFrameExpense),
+      },
       expenseDocument: { findMany: jest.fn().mockResolvedValue([document]) },
       recurringExpenseLink: { update: jest.fn() },
     }
@@ -211,7 +214,10 @@ describe('createRecurringExpenses', () => {
     const transaction = {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
-      expense: { create: createExpense },
+      expense: {
+        create: createExpense,
+        findUniqueOrThrow: jest.fn().mockResolvedValue(currentFrameExpense),
+      },
       recurringExpenseLink: { update: updateLink },
     }
     jest.mocked(prisma.recurringExpenseLink.findMany).mockResolvedValue([

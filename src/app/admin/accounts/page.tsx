@@ -65,15 +65,20 @@ export default async function AdminAccountsPage({
     'reset',
     'linked',
     'conflict',
+    'merged',
+    'mergeConflict',
+    'mergeBlocked',
     'unavailable',
     'invalid',
     'full',
   ] as const
   const status = statuses.find((value) => value === params.status)
-  const success = status === 'reset' || status === 'linked'
+  const success =
+    status === 'reset' || status === 'linked' || status === 'merged'
   const pageUrl = (page: number) =>
     `/admin/accounts?page=${page}${groupId ? `&group=${groupId}` : ''}`
   const unlinked = group?.participants.filter(({ membership }) => !membership)
+  const linked = group?.participants.filter(({ membership }) => membership)
 
   return (
     <main className="app-shell max-w-3xl space-y-5 py-6 sm:py-10">
@@ -146,6 +151,73 @@ export default async function AdminAccountsPage({
                 : [],
             )}
           </ul>
+        </section>
+      )}
+      {group && !!unlinked?.length && !!linked?.length && (
+        <section className="app-panel space-y-3 p-4 sm:p-6">
+          <h2 className="text-lg font-semibold">{t('mergeTitle')}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t('mergeDescription')}
+          </p>
+          <form
+            method="post"
+            action="/api/admin/accounts"
+            className="space-y-3"
+          >
+            <input type="hidden" name="intent" value="merge" />
+            <input type="hidden" name="groupId" value={group.id} />
+            <div className="space-y-2">
+              <Label htmlFor="merge-source">{t('mergeSource')}</Label>
+              <select
+                id="merge-source"
+                name="sourceId"
+                className="h-11 w-full rounded-lg border border-input bg-background px-2 text-base"
+                defaultValue=""
+                required
+              >
+                <option value="" disabled>
+                  {t('mergeChoose')}
+                </option>
+                {linked.map(({ id, name, membership }) => (
+                  <option value={id} key={id}>
+                    {name} · {membership?.account.username}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="merge-keep">{t('mergeKeep')}</Label>
+              <select
+                id="merge-keep"
+                name="keepId"
+                className="h-11 w-full rounded-lg border border-input bg-background px-2 text-base"
+                defaultValue=""
+                required
+              >
+                <option value="" disabled>
+                  {t('mergeChoose')}
+                </option>
+                {unlinked.map(({ id, name }) => (
+                  <option value={id} key={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="confirmMerge"
+                value="yes"
+                required
+                className="mt-0.5 size-4 shrink-0"
+              />
+              {t('mergeConfirm')}
+            </label>
+            <Button type="submit" variant="outline">
+              {t('mergeTitle')}
+            </Button>
+          </form>
         </section>
       )}
       <section className="app-panel space-y-3 p-4 sm:p-6">

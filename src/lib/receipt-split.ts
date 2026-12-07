@@ -18,23 +18,26 @@ type AssignedItem = {
   amount: number
   participants: string[]
   weights?: Record<string, number>
+  fixedShares?: Record<string, number>
 }
 
 /** Item prices and participant totals use integer minor units. */
 export function splitReceiptItems(items: AssignedItem[]) {
   const totals = new Map<string, number>()
-  for (const { amount, participants, weights } of items) {
-    const shares = getExpenseShares({
-      amount,
-      splitMode: 'BY_SHARES',
-      paidFor: Array.from(new Set(participants), (participantId) => ({
-        participantId,
-        shares:
-          weights && Object.hasOwn(weights, participantId)
-            ? weights[participantId]
-            : 1,
-      })),
-    })
+  for (const { amount, participants, weights, fixedShares } of items) {
+    const shares = fixedShares
+      ? Object.entries(fixedShares)
+      : getExpenseShares({
+          amount,
+          splitMode: 'BY_SHARES',
+          paidFor: Array.from(new Set(participants), (participantId) => ({
+            participantId,
+            shares:
+              weights && Object.hasOwn(weights, participantId)
+                ? weights[participantId]
+                : 1,
+          })),
+        })
     for (const [id, share] of shares) {
       totals.set(id, (totals.get(id) ?? 0) + share)
     }

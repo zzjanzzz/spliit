@@ -104,6 +104,7 @@ type ReceiptItem = {
   price: string
   participants: string[]
   weightInputs: Record<string, string>
+  fixedAllocation?: { amount: number; shares: Record<string, number> }
 }
 
 function newReceiptItem(name = '', price = ''): ReceiptItem {
@@ -116,7 +117,7 @@ function setItemParticipants(item: ReceiptItem, participants: string[]) {
       ([id]) => participants.length > 1 && participants.includes(id),
     ),
   )
-  return { ...item, participants, weightInputs }
+  return { ...item, participants, weightInputs, fixedAllocation: undefined }
 }
 
 function readReceiptWeight(input: string) {
@@ -596,16 +597,21 @@ function ReceiptDialogContent({
       expense?.receipt.items ??
       (job?.draft?.wholeReceiptParticipants ? undefined : job?.draft?.items)
     if (savedItems && currency) {
-      return savedItems.map(({ name, amount, participants, weights }) => ({
-        ...newReceiptItem(name, amountAsDecimal(amount, currency).toString()),
-        participants,
-        weightInputs: Object.fromEntries(
-          Object.entries(weights ?? {}).map(([id, weight]) => [
-            id,
-            String(weight),
-          ]),
-        ),
-      }))
+      return savedItems.map(
+        ({ name, amount, participants, weights, fixedShares }) => ({
+          ...newReceiptItem(name, amountAsDecimal(amount, currency).toString()),
+          participants,
+          fixedAllocation: fixedShares
+            ? { amount, shares: fixedShares }
+            : undefined,
+          weightInputs: Object.fromEntries(
+            Object.entries(weights ?? {}).map(([id, weight]) => [
+              id,
+              String(weight),
+            ]),
+          ),
+        }),
+      )
     }
     return (
       receiptInfo?.items.map(({ name, amount }) =>
@@ -676,11 +682,18 @@ function ReceiptDialogContent({
 
   if (!group || !currency) return null
 
-  const pricedItems = items.map((item) => ({
-    ...item,
-    amount: readPrice(item.price, currency),
-    weights: readItemWeights(item.weightInputs),
-  }))
+  const pricedItems = items.map((item) => {
+    const amount = readPrice(item.price, currency)
+    return {
+      ...item,
+      amount,
+      weights: readItemWeights(item.weightInputs),
+      fixedShares:
+        item.fixedAllocation?.amount === amount
+          ? item.fixedAllocation.shares
+          : undefined,
+    }
+  })
   const validPrices = pricedItems.every(({ amount }) => amount !== null)
   const itemTotal = pricedItems.reduce(
     (sum, { amount }) => sum + (amount ?? 0),
@@ -689,8 +702,10 @@ function ReceiptDialogContent({
   const enteredTotal = readPrice(receiptTotal, currency)
   const total = enteredTotal ?? itemTotal
   const totals = splitReceiptItems(
-    pricedItems.flatMap(({ participants, amount, weights }) =>
-      weights === null ? [] : [{ participants, amount: amount ?? 0, weights }],
+    pricedItems.flatMap(({ participants, amount, weights, fixedShares }) =>
+      weights === null
+        ? []
+        : [{ participants, amount: amount ?? 0, weights, fixedShares }],
     ),
   )
   const invalidTotal =
@@ -1136,7 +1151,9 @@ function ReceiptDialogContent({
                   ])
                 : null
             const customWeights =
-              item.weights === null || Object.keys(item.weights).length > 0
+              !!item.fixedShares ||
+              item.weights === null ||
+              Object.keys(item.weights).length > 0
             const products =
               item.amount !== null && item.amount < 0
                 ? pricedItems.flatMap((product, productIndex) => {
@@ -1345,14 +1362,20 @@ function ReceiptDialogContent({
                       <details className="rounded-md border p-2">
                         <summary className="cursor-pointer font-medium">
                           {t(
-                            customWeights
-                              ? 'Items.customShares'
-                              : 'Items.adjustShares',
+                            item.fixedShares
+                              ? 'Items.fixedAllocation'
+                              : customWeights
+                                ? 'Items.customShares'
+                                : 'Items.adjustShares',
                           )}
                         </summary>
                         <div className="mt-2 space-y-2">
                           <p className="text-xs text-muted-foreground">
-                            {t('Items.sharesHint')}
+                            {t(
+                              item.fixedShares
+                                ? 'Items.fixedAllocationHint'
+                                : 'Items.sharesHint',
+                            )}
                           </p>
                           {group.participants
                             .filter(({ id }) => item.participants.includes(id))
@@ -1388,6 +1411,7 @@ function ReceiptDialogContent({
                                       const value = event.target.value
                                       updateItem(item.id, (line) => ({
                                         ...line,
+                                        fixedAllocation: undefined,
                                         weightInputs: {
                                           ...line.weightInputs,
                                           [id]: value,
@@ -1413,6 +1437,7 @@ function ReceiptDialogContent({
                               onClick={() =>
                                 updateItem(item.id, (line) => ({
                                   ...line,
+                                  fixedAllocation: undefined,
                                   weightInputs: {},
                                 }))
                               }
@@ -1524,7 +1549,7 @@ function ReceiptDialogContent({
             const savedItems: SavedReceiptItems = splitEntireReceipt
               ? []
               : pricedItems.flatMap(
-                  ({ name, participants, amount, weights }) =>
+                  ({ name, participants, amount, weights, fixedShares }) =>
                     amount === null || weights === null
                       ? []
                       : [
@@ -1533,6 +1558,7 @@ function ReceiptDialogContent({
                             participants,
                             amount,
                             ...(Object.keys(weights).length > 0 && { weights }),
+                            ...(fixedShares && { fixedShares }),
                           },
                         ],
                 )

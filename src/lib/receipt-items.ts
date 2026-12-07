@@ -27,6 +27,16 @@ export const receiptItemsSchema = z
             z.number().int().min(1).max(MAX_RECEIPT_WEIGHT),
           )
           .optional(),
+        fixedShares: z
+          .record(
+            z.string().min(1).max(64),
+            z
+              .number()
+              .int()
+              .min(-MAX_RECEIPT_MINOR_UNITS)
+              .max(MAX_RECEIPT_MINOR_UNITS),
+          )
+          .optional(),
       })
       .refine(
         ({ weights, participants }) =>
@@ -35,6 +45,25 @@ export const receiptItemsSchema = z
         {
           path: ['weights'],
           message: 'Weights must belong to participants sharing this item.',
+        },
+      )
+      .refine(
+        ({ amount, participants, fixedShares, weights }) => {
+          if (!fixedShares) return true
+          const shares = Object.values(fixedShares)
+          return (
+            !weights &&
+            shares.length === participants.length &&
+            participants.every((id) => Object.hasOwn(fixedShares, id)) &&
+            shares.every(
+              (share) => share === 0 || Math.sign(share) === Math.sign(amount),
+            ) &&
+            shares.reduce((sum, share) => sum + share, 0) === amount
+          )
+        },
+        {
+          path: ['fixedShares'],
+          message: 'Fixed shares must match the participants and item total.',
         },
       ),
   )

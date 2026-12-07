@@ -39,37 +39,48 @@ export function ReceiptItemsSummary({
       </div>
       <ReceiptTranslationControls translation={translation} />
       <ul className="divide-y">
-        {items.map(({ name, amount, participants, weights }, index) => (
-          <li
-            key={index}
-            className="flex items-start justify-between gap-3 py-2 text-sm"
-          >
-            <div className="min-w-0 wrap-anywhere">
-              <p>{name}</p>
-              <ReceiptItemTranslation
-                original={name}
-                item={translation.get(name)}
-                language={translation.language}
-              />
-              <p className="text-muted-foreground">
-                {participants
-                  .map((id) => {
-                    const name = names.get(id) ?? t('unknown')
-                    return weights && Object.keys(weights).length > 0
-                      ? t('Items.participantWeight', {
+        {items.map(
+          ({ name, amount, participants, weights, fixedShares }, index) => (
+            <li
+              key={index}
+              className="flex items-start justify-between gap-3 py-2 text-sm"
+            >
+              <div className="min-w-0 wrap-anywhere">
+                <p>{name}</p>
+                <ReceiptItemTranslation
+                  original={name}
+                  item={translation.get(name)}
+                  language={translation.language}
+                />
+                <p className="text-muted-foreground">
+                  {participants
+                    .map((id) => {
+                      const name = names.get(id) ?? t('unknown')
+                      if (fixedShares)
+                        return t('Items.participantAmount', {
                           name,
-                          weight: weights[id] ?? 1,
+                          amount: formatCurrency(
+                            currency,
+                            fixedShares[id],
+                            locale,
+                          ),
                         })
-                      : name
-                  })
-                  .join(', ')}
-              </p>
-            </div>
-            <span className="shrink-0 tabular-nums">
-              {formatCurrency(currency, amount, locale)}
-            </span>
-          </li>
-        ))}
+                      return weights && Object.keys(weights).length > 0
+                        ? t('Items.participantWeight', {
+                            name,
+                            weight: weights[id] ?? 1,
+                          })
+                        : name
+                    })
+                    .join(', ')}
+                </p>
+              </div>
+              <span className="shrink-0 tabular-nums">
+                {formatCurrency(currency, amount, locale)}
+              </span>
+            </li>
+          ),
+        )}
       </ul>
     </section>
   )

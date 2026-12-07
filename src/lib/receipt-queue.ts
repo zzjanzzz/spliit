@@ -27,7 +27,7 @@ type JobSummary = {
   queuedAt: Date
   cancelling: boolean
 }
-type ReceiptDraft = {
+export type ReceiptDraft = {
   id: string
   items: SavedReceiptItems
   amount?: number | null
@@ -173,15 +173,18 @@ export async function getReceiptScan({ groupId, id }: JobKey) {
   return job
 }
 
-export async function saveReceiptDraft({
-  groupId,
-  id,
-  items,
-  amount,
-  wholeReceiptParticipants,
-}: JobKey & Omit<ReceiptDraft, 'id'>) {
+export async function saveReceiptDraft(
+  {
+    groupId,
+    id,
+    items,
+    amount,
+    wholeReceiptParticipants,
+  }: JobKey & Omit<ReceiptDraft, 'id'>,
+  tx: Prisma.TransactionClient,
+) {
   const draft = { id: randomUUID(), items, amount, wholeReceiptParticipants }
-  const updated = await prisma.$executeRaw`
+  const updated = await tx.$executeRaw`
     UPDATE "ReceiptScan" SET draft = ${JSON.stringify(draft)}::jsonb
     WHERE "groupId" = ${groupId} AND id = ${id}
       AND (status IN ('READY', 'FAILED') OR (status = 'CANCELLED' AND COALESCE("leaseUntil" <= CURRENT_TIMESTAMP, true)))

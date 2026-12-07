@@ -237,7 +237,10 @@ Users can register at `/account` or choose **Join with my account** from a
 group link. Groups saved to the account also appear on the home page after
 signing in on another device. To retain an
 existing participant and their expense history, use the group's account-linking
-button in `/admin`, then select the participant and enter the username.
+button in `/admin`, then select the participant and enter the username. If the
+person created a second entry while joining, select **Merge participants** on
+that page. Choose the duplicate with the account and the original entry to keep.
+Spliit moves the account, payments and receipt assignments to the original entry.
 
 Guests can include linked participants in an expense split. Each linked
 participant records their own payments. In **User accounts**, an admin can set

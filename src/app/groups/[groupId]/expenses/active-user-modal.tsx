@@ -48,9 +48,11 @@ export function ActiveUserModal({ groupId }: { groupId: string }) {
     if (
       !tempUser &&
       (!activeUser ||
-        group.participants.some(
-          ({ id, accountProtected }) => id === activeUser && accountProtected,
-        ))
+        (activeUser !== 'None' &&
+          !group.participants.some(
+            ({ id, accountProtected }) =>
+              id === activeUser && !accountProtected,
+          )))
     ) {
       setOpen(true)
     }
