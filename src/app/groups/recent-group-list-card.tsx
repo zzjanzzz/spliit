@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useToast } from '@/components/ui/use-toast'
-import { cn } from '@/lib/utils'
+import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { AppRouterOutput } from '@/trpc/routers/_app'
 import {
   ArrowRight,
@@ -25,10 +25,13 @@ import {
 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
+import type { DashboardBalance } from './use-dashboard-balances'
 
 export function RecentGroupListCard({
   group,
   groupDetail,
+  balance,
+  needsParticipant,
   isSaved,
   isStarred,
   isArchived,
@@ -36,6 +39,8 @@ export function RecentGroupListCard({
 }: {
   group: RecentGroup
   groupDetail?: AppRouterOutput['groups']['list']['groups'][number]
+  balance?: DashboardBalance
+  needsParticipant: boolean
   isSaved: boolean
   isStarred: boolean
   isArchived: boolean
@@ -44,6 +49,7 @@ export function RecentGroupListCard({
   const locale = useLocale()
   const toast = useToast()
   const t = useTranslations('Groups')
+  const balanceText = useTranslations('Groups.GlobalBalance')
   const name = groupDetail?.name ?? group.name
 
   return (
@@ -134,6 +140,34 @@ export function RecentGroupListCard({
           </DropdownMenu>
         </div>
       </div>
+      {balance ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl bg-muted/50 px-3 py-2">
+          <span className="text-sm text-muted-foreground">
+            {balance.amount === 0
+              ? t('groupBalance.title')
+              : balanceText(balance.amount > 0 ? 'owedToYou' : 'youOwe')}
+          </span>
+          <span
+            className={cn(
+              'font-semibold tabular-nums wrap-anywhere',
+              balance.amount > 0 && 'amount-positive',
+              balance.amount < 0 && 'amount-negative',
+            )}
+          >
+            {balance.amount === 0
+              ? t('groupBalance.settled')
+              : formatCurrency(
+                  getCurrencyFromGroup(balance),
+                  Math.abs(balance.amount),
+                  locale,
+                )}
+          </span>
+        </div>
+      ) : needsParticipant ? (
+        <p className="text-xs text-muted-foreground">
+          {t('groupBalance.noParticipant')}
+        </p>
+      ) : null}
       <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
         {groupDetail && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

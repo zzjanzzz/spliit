@@ -244,6 +244,11 @@
       "create": "Create one",
       "orAsk": "or ask a friend to send you the link to an existing one."
     },
+    "groupBalance": {
+      "title": "Your balance",
+      "settled": "Settled up",
+      "noParticipant": "Select your name in the group to see your balance."
+    },
     "GlobalBalance": {
       "title": "Your total balance",
       "description": "Your combined balance across all your groups.",

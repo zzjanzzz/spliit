@@ -1,17 +1,13 @@
 'use client'
 
-import { RecentGroups } from '@/app/groups/recent-groups-helpers'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { AccountGroup } from '@/lib/account-groups'
 import { Currency } from '@/lib/currency'
-import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
-import { trpc } from '@/trpc/client'
 import { Wallet } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useEffect, useState } from 'react'
+import type { DashboardBalance } from './use-dashboard-balances'
 
 type CurrencyBalance = {
   currency: Currency
@@ -19,56 +15,25 @@ type CurrencyBalance = {
 }
 
 export function GlobalBalanceCard({
-  groups,
-  savedGroups,
+  balances,
+  isLoading,
+  isError,
+  retry,
 }: {
-  groups: RecentGroups
-  savedGroups: AccountGroup[]
-}) {
-  const [activeUserGroups, setActiveUserGroups] = useState<
-    { groupId: string; participantId: string }[] | null
-  >(null)
-
-  useEffect(() => {
-    const accountParticipants = new Map(
-      savedGroups.map(({ id, participantId }) => [id, participantId]),
-    )
-    setActiveUserGroups(
-      groups.flatMap((group) => {
-        const participantId =
-          accountParticipants.get(group.id) ??
-          localStorage.getItem(`${group.id}-activeUser`)
-        if (!participantId || participantId === 'None') return []
-        return [{ groupId: group.id, participantId }]
-      }),
-    )
-  }, [groups, savedGroups])
-
-  // Wait until local storage has been read on the client.
-  if (activeUserGroups === null) return null
-
-  // Nothing to aggregate until the user has told us who they are in a group.
-  if (activeUserGroups.length === 0) return null
-
-  return <GlobalBalanceCard_ activeUserGroups={activeUserGroups} />
-}
-
-function GlobalBalanceCard_({
-  activeUserGroups,
-}: {
-  activeUserGroups: { groupId: string; participantId: string }[]
+  balances: DashboardBalance[]
+  isLoading: boolean
+  isError: boolean
+  retry: () => void
 }) {
   const locale = useLocale()
   const t = useTranslations('Groups.GlobalBalance')
-  const { data, isLoading, isError, refetch } =
-    trpc.groups.balances.forUser.useQuery({
-      groups: activeUserGroups.slice(0, MAX_GROUPS_PER_QUERY),
-    })
+
+  if (!isLoading && !isError && balances.length === 0) return null
 
   // Amounts from different currencies cannot be summed, so we aggregate them
   // into one bucket per currency.
   const byCurrency = new Map<string, CurrencyBalance>()
-  for (const balance of data?.balances ?? []) {
+  for (const balance of balances) {
     const currency = getCurrencyFromGroup(balance)
     const key = currency.code || `custom:${currency.symbol}`
     const existing = byCurrency.get(key)
@@ -83,7 +48,11 @@ function GlobalBalanceCard_({
   const isSettledUp = currencyBalances.every(({ amount }) => amount === 0)
 
   return (
-    <Card className="group-banner flex flex-wrap items-center justify-between gap-4 p-4 sm:gap-6 sm:p-6">
+    <Card
+      role="region"
+      aria-labelledby="dashboard-total-balance"
+      className="group-banner flex flex-wrap items-center justify-between gap-4 p-4 sm:gap-6 sm:p-6"
+    >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <div
           className="grid size-10 shrink-0 place-items-center rounded-xl icon-tile"
@@ -92,7 +61,7 @@ function GlobalBalanceCard_({
           <Wallet className="size-5" />
         </div>
         <div className="space-y-1">
-          <CardTitle>{t('title')}</CardTitle>
+          <CardTitle id="dashboard-total-balance">{t('title')}</CardTitle>
           <CardDescription>{t('description')}</CardDescription>
         </div>
       </div>
@@ -102,7 +71,7 @@ function GlobalBalanceCard_({
             <p role="alert" className="text-muted-foreground">
               {t('loadError')}
             </p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <Button variant="outline" size="sm" onClick={retry}>
               {t('retry')}
             </Button>
           </div>

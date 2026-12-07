@@ -27,6 +27,10 @@ import {
 } from 'react'
 import { GlobalBalanceCard } from './global-balance-card'
 import { RecentGroupListCard } from './recent-group-list-card'
+import {
+  useDashboardBalances,
+  type DashboardBalance,
+} from './use-dashboard-balances'
 
 export type RecentGroupsState =
   | { status: 'pending' }
@@ -148,6 +152,23 @@ function RecentGroupList_({
     groupIds,
   })
 
+  const visibleGroups = useMemo(() => {
+    if (!data) return []
+    const availableIds = new Set(data.groups.map(({ id }) => id))
+    const requestedIds = new Set(groupIds)
+    return groups.filter(
+      ({ id }) => availableIds.has(id) || !requestedIds.has(id),
+    )
+  }, [data, groupIds, groups])
+  const {
+    balances,
+    balancesByGroup,
+    unselectedGroupIds,
+    isLoading: balancesLoading,
+    isError: balancesError,
+    retry,
+  } = useDashboardBalances(visibleGroups, savedGroups)
+
   // Groups that were requested but not returned have been deleted: forget
   // them. Only the requested ones can be judged, as the query is capped.
   useEffect(() => {
@@ -204,11 +225,6 @@ function RecentGroupList_({
     )
   }
 
-  const availableIds = new Set(data.groups.map(({ id }) => id))
-  const requestedIds = new Set(groupIds)
-  const visibleGroups = groups.filter(
-    ({ id }) => availableIds.has(id) || !requestedIds.has(id),
-  )
   const { starredGroupInfo, groupInfo, archivedGroupInfo } = sortGroups({
     groups: visibleGroups,
     starredGroups,
@@ -217,7 +233,12 @@ function RecentGroupList_({
 
   return (
     <GroupsPage reload={refreshGroupsFromStorage}>
-      <GlobalBalanceCard groups={visibleGroups} savedGroups={savedGroups} />
+      <GlobalBalanceCard
+        balances={balances}
+        isLoading={balancesLoading}
+        isError={balancesError}
+        retry={retry}
+      />
 
       {starredGroupInfo.length > 0 && (
         <section className="space-y-3" aria-labelledby="starred-groups">
@@ -235,6 +256,8 @@ function RecentGroupList_({
             groups={starredGroupInfo}
             savedGroupIds={savedGroupIds}
             groupDetails={data.groups}
+            balancesByGroup={balancesByGroup}
+            unselectedGroupIds={unselectedGroupIds}
             archivedGroups={archivedGroups}
             starredGroups={starredGroups}
             refreshGroupsFromStorage={refreshGroupsFromStorage}
@@ -263,6 +286,8 @@ function RecentGroupList_({
             <GroupList
               groups={groups}
               groupDetails={data.groups}
+              balancesByGroup={balancesByGroup}
+              unselectedGroupIds={unselectedGroupIds}
               archivedGroups={archivedGroups}
               starredGroups={starredGroups}
               savedGroupIds={savedGroupIds}
@@ -285,6 +310,8 @@ function RecentGroupList_({
               groups={archivedGroupInfo}
               savedGroupIds={savedGroupIds}
               groupDetails={data.groups}
+              balancesByGroup={balancesByGroup}
+              unselectedGroupIds={unselectedGroupIds}
               archivedGroups={archivedGroups}
               starredGroups={starredGroups}
               refreshGroupsFromStorage={refreshGroupsFromStorage}
@@ -299,6 +326,8 @@ function RecentGroupList_({
 function GroupList({
   groups,
   groupDetails,
+  balancesByGroup,
+  unselectedGroupIds,
   savedGroupIds,
   starredGroups,
   archivedGroups,
@@ -306,6 +335,8 @@ function GroupList({
 }: {
   groups: RecentGroups
   groupDetails?: AppRouterOutput['groups']['list']['groups']
+  balancesByGroup: Map<string, DashboardBalance>
+  unselectedGroupIds: Set<string>
   savedGroupIds: Set<string>
   starredGroups: string[]
   archivedGroups: string[]
@@ -320,6 +351,8 @@ function GroupList({
           groupDetail={groupDetails?.find(
             (groupDetail) => groupDetail.id === group.id,
           )}
+          balance={balancesByGroup.get(group.id)}
+          needsParticipant={unselectedGroupIds.has(group.id)}
           isSaved={savedGroupIds.has(group.id)}
           isStarred={starredGroups.includes(group.id)}
           isArchived={archivedGroups.includes(group.id)}

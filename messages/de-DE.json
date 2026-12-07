@@ -269,6 +269,11 @@
       "text": "Diese Gruppe existiert nicht.",
       "link": "Gehe zu zuletzt besuchten Gruppen"
     },
+    "groupBalance": {
+      "title": "Deine Bilanz",
+      "settled": "Ausgeglichen",
+      "noParticipant": "Wähle in der Gruppe deinen Namen, um deine Bilanz zu sehen."
+    },
     "GlobalBalance": {
       "title": "Deine Gesamtbilanz",
       "description": "Deine zusammengefasste Bilanz über alle deine Gruppen.",

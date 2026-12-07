@@ -1,6 +1,6 @@
 import { addExpense, createGroup, setActiveUser, uniqueSuffix } from './app'
 import { expect, test } from './fixtures'
-import { cardByTitle, money } from './ui'
+import { money } from './ui'
 
 const CARD_TITLE = 'Your total balance'
 
@@ -40,10 +40,21 @@ test('sums balances across groups once you are identified in them', async ({
 
   await page.goto('/groups')
 
-  const card = cardByTitle(page, CARD_TITLE)
+  const card = page.getByRole('region', { name: CARD_TITLE, exact: true })
   await expect(card).toBeVisible()
   await expect(card).toContainText('You are owed')
   await expect(card).toContainText(money(80))
+
+  for (const [pattern, amount] of [
+    [/E2E Global A/, 50],
+    [/E2E Global B/, 30],
+  ] as const) {
+    const groupCard = page.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: pattern }),
+    })
+    await expect(groupCard).toContainText('You are owed')
+    await expect(groupCard).toContainText(money(amount))
+  }
 })
 
 test('reports being settled up when every balance is zero', async ({
@@ -65,9 +76,14 @@ test('reports being settled up when every balance is zero', async ({
 
   await page.goto('/groups')
 
-  const card = cardByTitle(page, CARD_TITLE)
+  const card = page.getByRole('region', { name: CARD_TITLE, exact: true })
   await expect(card).toBeVisible()
   await expect(card).toContainText('You are all settled up across your groups.')
+  await expect(
+    page.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: /E2E Global Settled/ }),
+    }),
+  ).toContainText('Settled up')
 })
 
 test('stays hidden until you say who you are', async ({ page }) => {
