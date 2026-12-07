@@ -10,8 +10,8 @@ import ExportButton from '@/app/groups/[groupId]/export-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { TrackPage } from '@/lib/analytics/track-page'
-import { Plus, Trash2 } from 'lucide-react'
-import { useTranslations } from 'next-intl'
+import { CloudOff, Plus, Trash2 } from 'lucide-react'
+import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useCurrentGroup } from '../current-group-context'
 
@@ -21,7 +21,10 @@ export default function GroupExpensesPageClient({
   enableReceiptExtract: boolean
 }) {
   const t = useTranslations('Expenses')
-  const { groupId } = useCurrentGroup()
+  const offline = useTranslations('Pwa')
+  const locale = useLocale()
+  const { groupId, group } = useCurrentGroup()
+  const createHref = `/groups/${groupId}/expenses/create`
 
   return (
     <>
@@ -32,13 +35,30 @@ export default function GroupExpensesPageClient({
             {t('title')}
           </h2>
           <Button asChild className="gap-1.5 px-2.5 sm:gap-2 sm:px-4">
-            <Link href={`/groups/${groupId}/expenses/create`}>
+            <Link
+              href={createHref}
+              onNavigate={(event) => {
+                if (navigator.onLine) return
+                event.preventDefault()
+                window.location.assign(createHref)
+              }}
+            >
               <Plus className="size-4 shrink-0" aria-hidden />
               {t('create')}
             </Link>
           </Button>
           <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
             {enableReceiptExtract && <CreateFromReceiptButton />}
+            {group && !group.deleteAt && (
+              <Button asChild variant="outline">
+                <a
+                  href={`/offline-expenses.html?group=${encodeURIComponent(groupId)}&lang=${locale}`}
+                >
+                  <CloudOff className="size-4" aria-hidden />
+                  {offline('capture')}
+                </a>
+              </Button>
+            )}
             <ExportButton groupId={groupId} />
             <Button asChild size="icon" variant="outline">
               <Link

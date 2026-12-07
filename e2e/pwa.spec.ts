@@ -92,3 +92,60 @@ test('caches static assets but never API responses', async ({ page }) => {
   expect(paths.some((path) => path.startsWith('/_next/static/'))).toBe(true)
   expect(paths.filter((path) => path.startsWith('/api/'))).toEqual([])
 })
+
+test('captures an expense offline and accepts a replay without creating a duplicate', async ({
+  page,
+  context,
+}) => {
+  const groupId = await createGroup(page, {
+    name: `Offline ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  const expenses = `/groups/${groupId}/expenses`
+  await page.evaluate(
+    (id) => localStorage.setItem(`${id}-activeUser`, 'None'),
+    groupId,
+  )
+  await page.goto(expenses)
+  await waitForServiceWorker(page)
+
+  await page.getByRole('link', { name: 'Offline capture' }).click()
+  await page.getByRole('button', { name: 'Enable on this device' }).click()
+  await expect(page.getByText('Group data saved on this device.')).toBeVisible()
+
+  let submission: string
+  await context.setOffline(true)
+  try {
+    await page.goto('/')
+    await page.getByLabel('Description').fill('Offline lunch')
+    await page.getByRole('textbox', { name: /^Amount/ }).fill('12.50')
+    await page.getByRole('button', { name: 'Save on this device' }).click()
+    await expect(page.getByText('Waiting to sync')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Waiting to sync')).toBeVisible()
+    submission = await page.evaluate(async () => {
+      const { SpliitOffline } = window as Window & {
+        SpliitOffline?: { readAll: (name: string) => Promise<object[]> }
+      }
+      if (!SpliitOffline) throw new Error('Offline capture did not load.')
+      const [draft] = await SpliitOffline.readAll('drafts')
+      return JSON.stringify(draft)
+    })
+  } finally {
+    await context.setOffline(false)
+  }
+
+  await page.goto(expenses)
+  const entry = page.getByText('Offline lunch', { exact: true })
+  await expect(entry).toHaveCount(1)
+  const response = await page.request.post(`/api/offline-expenses/${groupId}`, {
+    data: submission,
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: new URL(page.url()).origin,
+    },
+  })
+  expect(response.ok()).toBe(true)
+  await page.reload()
+  await expect(entry).toHaveCount(1)
+})

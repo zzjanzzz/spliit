@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Offline capture · Spliit</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/offline-expenses/styles.css" />
+    <script defer src="/offline-expenses/queue.js"></script>
+    <script defer src="/offline-expenses/form.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand"
+        ><img
+          src="/icons/spliit-192.png"
+          width="36"
+          height="36"
+          alt=""
+        />Spliit</a
+      >
+      <span id="connection" role="status"></span>
+    </header>
+    <main>
+      <h1 data-label="title">Offline capture</h1>
+      <p data-label="description">
+        Save expenses and receipt photos on this device. Spliit sends them when
+        you reopen the app online.
+      </p>
+      <p id="notice" role="status" hidden></p>
+
+      <section id="enable-group" hidden>
+        <h2 data-label="enableTitle">Make this group available offline</h2>
+        <p data-label="enableDescription">
+          Spliit saves the group name, currency and participants in this
+          browser.
+        </p>
+        <button id="enable" data-label="enable">Enable on this device</button>
+      </section>
+      <p id="empty-groups" data-label="emptyGroups" hidden>
+        Open a group online and select Offline capture to enable it on this
+        device.
+      </p>
+
+      <section id="capture" hidden>
+        <div class="group-row">
+          <label>
+            <span id="group-label" data-label="group">Group</span>
+            <select id="group" aria-labelledby="group-label"></select>
+          </label>
+          <div class="actions">
+            <a id="open-group" href="/" data-label="openGroup">Open group</a>
+            <button
+              type="button"
+              class="quiet"
+              id="refresh"
+              data-label="refresh"
+            >
+              Update group data
+            </button>
+            <button type="button" class="quiet" id="forget" data-label="forget">
+              Remove from device
+            </button>
+          </div>
+        </div>
+
+        <form id="draft">
+          <p id="editing" data-label="editing" hidden>
+            Editing an unsent entry
+          </p>
+          <label id="kind-label">
+            <span id="capture-label" data-label="kind">Capture</span>
+            <select name="kind" id="kind" aria-labelledby="capture-label">
+              <option value="expense" data-label="expense">Expense</option>
+              <option value="receipt" data-label="receipt">
+                Receipt for scanning
+              </option>
+            </select>
+          </label>
+
+          <fieldset id="expense-fields">
+            <label>
+              <span data-label="expenseTitle">Description</span>
+              <input name="title" required minlength="2" maxlength="200" />
+            </label>
+            <div class="form-grid">
+              <label>
+                <span id="amount-label" data-label="amount">Amount</span>
+                <input
+                  name="amount"
+                  required
+                  inputmode="decimal"
+                  maxlength="24"
+                />
+              </label>
+              <label>
+                <span data-label="date">Date</span>
+                <input type="date" name="date" required />
+              </label>
+            </div>
+            <label>
+              <span id="payer-label" data-label="payer">Paid by</span>
+              <select
+                name="payer"
+                id="payer"
+                aria-labelledby="payer-label"
+                required
+              ></select>
+            </label>
+            <label>
+              <span id="split-label" data-label="splitMode">Split</span>
+              <select name="split" id="split" aria-labelledby="split-label">
+                <option value="EVENLY" data-label="even">Equally</option>
+                <option value="BY_SHARES" data-label="shares">By shares</option>
+                <option value="BY_AMOUNT" data-label="amounts">
+                  By amounts
+                </option>
+                <option value="BY_PERCENTAGE" data-label="percentages">
+                  By percentages
+                </option>
+              </select>
+            </label>
+            <fieldset class="participants">
+              <legend data-label="paidFor">Shared by</legend>
+              <div id="participants"></div>
+            </fieldset>
+            <label>
+              <span data-label="notes">Notes</span>
+              <textarea name="notes" rows="2" maxlength="5000"></textarea>
+            </label>
+          </fieldset>
+
+          <div id="photo-fields">
+            <label>
+              <span data-label="photo">Receipt photo</span>
+              <input id="photo" type="file" accept="image/*" />
+            </label>
+            <p id="current-photo" hidden></p>
+            <p id="photo-hint" hidden data-label="photoHint">
+              The scan appears in your group’s receipt queue after upload.
+            </p>
+            <button
+              type="button"
+              class="quiet"
+              id="remove-photo"
+              data-label="removePhoto"
+              hidden
+            >
+              Remove photo
+            </button>
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="save" data-label="save">
+              Save on this device
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              id="reset-edit"
+              hidden
+              data-label="cancelEdit"
+            >
+              Cancel editing
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section id="outbox" hidden>
+        <h2 data-label="outbox">Saved on this device</h2>
+        <ul id="drafts"></ul>
+      </section>
+    </main>
+  </body>
+</html>

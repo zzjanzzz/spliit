@@ -9,18 +9,27 @@
  *  - Static assets (bundles, icons, fonts):
  *    cache-first — fetched from the network once, then served from cache.
  *  - Public page navigations: network-first with a cached fallback.
- *  - Group pages: network only with the generic offline page for navigations.
+ *  - Group pages: network only. The offline form uses explicit local snapshots.
  *  - API / tRPC requests and any non-GET request: never cached (always network),
  *    so expense data is never stale.
  *
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v4'
+importScripts('/offline-expenses/queue.js')
+
+const CACHE_VERSION = 'v5'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 
 const OFFLINE_URL = '/offline.html'
+const OFFLINE_CAPTURE_URL = '/offline-expenses.html'
+const OFFLINE_CAPTURE_ASSETS = [
+  OFFLINE_CAPTURE_URL,
+  '/offline-expenses/queue.js',
+  '/offline-expenses/form.js',
+  '/offline-expenses/styles.css',
+]
 
 // Minimal app shell precached on install so the app can boot offline.
 const PRECACHE_URLS = [
@@ -36,6 +45,11 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(PRECACHE)
+      await cache.addAll(
+        OFFLINE_CAPTURE_ASSETS.map(
+          (url) => new Request(url, { cache: 'reload' }),
+        ),
+      )
       // Use `addAll` per-URL so a single missing asset does not abort install.
       await Promise.allSettled(
         PRECACHE_URLS.map((url) =>
@@ -90,11 +104,26 @@ async function networkFirst(request, cacheName) {
     }
     return response
   } catch (err) {
+    if (new URL(request.url).pathname === '/') {
+      const capture = await preparedOfflinePage()
+      if (capture) return capture
+    }
     const cached = await cache.match(request)
     if (cached) return cached
     const offline = await caches.match(OFFLINE_URL)
     if (offline) return offline
     throw err
+  }
+}
+
+async function preparedOfflinePage(groupId) {
+  try {
+    const prepared = groupId
+      ? await self.SpliitOffline.readGroup(groupId)
+      : (await self.SpliitOffline.readAll('groups')).length > 0
+    if (prepared) return caches.match(OFFLINE_CAPTURE_URL)
+  } catch {
+    // The usual offline page is available even when IndexedDB is blocked.
   }
 }
 
@@ -117,6 +146,13 @@ self.addEventListener('fetch', (event) => {
   // Never cache dynamic data — always go to the network.
   if (url.pathname.startsWith('/api/')) return
 
+  if (request.mode === 'navigate' && url.pathname === OFFLINE_CAPTURE_URL) {
+    event.respondWith(
+      caches.match(OFFLINE_CAPTURE_URL).then((page) => page || fetch(request)),
+    )
+    return
+  }
+
   if (
     url.pathname === '/groups' ||
     url.pathname.startsWith('/groups/') ||
@@ -125,9 +161,16 @@ self.addEventListener('fetch', (event) => {
   ) {
     if (request.mode === 'navigate') {
       event.respondWith(
-        fetch(request, { cache: 'no-store' }).catch(
-          async () => (await caches.match(OFFLINE_URL)) || Response.error(),
-        ),
+        fetch(request, { cache: 'no-store' }).catch(async () => {
+          const groupId = /^\/groups\/([\w-]{1,64})\/expenses\/create\/?$/.exec(
+            url.pathname,
+          )?.[1]
+          if (groupId && !url.searchParams.has('receiptScanId')) {
+            const capture = await preparedOfflinePage(groupId)
+            if (capture) return capture
+          }
+          return (await caches.match(OFFLINE_URL)) || Response.error()
+        }),
       )
     }
     return
@@ -146,7 +189,17 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-// Allow the page to trigger an immediate activation of a waiting worker.
+let offlineSync
 self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting()
+  if (event.data === 'SKIP_WAITING') event.waitUntil(self.skipWaiting())
+  if (event.data !== 'SYNC_OFFLINE_EXPENSES') return
+
+  offlineSync ??= self.SpliitOffline.sync(async (groupId, status) => {
+    for (const client of await self.clients.matchAll({ type: 'window' })) {
+      client.postMessage({ type: 'OFFLINE_EXPENSES_CHANGED', groupId, status })
+    }
+  }).finally(() => {
+    offlineSync = undefined
+  })
+  event.waitUntil(offlineSync)
 })

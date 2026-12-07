@@ -46,12 +46,22 @@ export function ServiceWorkerRegistration() {
         // unnecessary refresh — so we skip it.
         const hadController = !!navigator.serviceWorker.controller
 
-        const registration = await navigator.serviceWorker.register('/sw.js')
+        const registration = await navigator.serviceWorker.register('/sw.js', {
+          updateViaCache: 'none',
+        })
+
+        const syncOfflineExpenses = () => {
+          if (navigator.onLine && document.visibilityState === 'visible')
+            navigator.serviceWorker.controller?.postMessage(
+              'SYNC_OFFLINE_EXPENSES',
+            )
+        }
 
         // Reload once the new worker takes control so the page picks up the new
         // assets. Guard against reload loops and the first-install claim.
         let refreshing = false
         const onControllerChange = () => {
+          syncOfflineExpenses()
           if (!hadController || refreshing) return
           refreshing = true
           window.location.reload()
@@ -106,9 +116,15 @@ export function ServiceWorkerRegistration() {
           UPDATE_CHECK_INTERVAL,
         )
         const onVisibilityChange = () => {
-          if (document.visibilityState === 'visible') registration.update()
+          if (document.visibilityState === 'visible') {
+            void registration.update().catch(() => undefined)
+            syncOfflineExpenses()
+          }
         }
         document.addEventListener('visibilitychange', onVisibilityChange)
+        window.addEventListener('online', syncOfflineExpenses)
+        const syncInterval = window.setInterval(syncOfflineExpenses, 30_000)
+        syncOfflineExpenses()
 
         cleanup = () => {
           navigator.serviceWorker.removeEventListener(
@@ -116,7 +132,9 @@ export function ServiceWorkerRegistration() {
             onControllerChange,
           )
           document.removeEventListener('visibilitychange', onVisibilityChange)
+          window.removeEventListener('online', syncOfflineExpenses)
           window.clearInterval(interval)
+          window.clearInterval(syncInterval)
         }
       } catch (error) {
         console.error('Service worker registration failed:', error)

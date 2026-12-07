@@ -73,14 +73,17 @@ async function checkQueueCapacity(tx: Prisma.TransactionClient) {
   }
 }
 
-export function enqueueReceiptScan({
-  groupId,
-  id,
-  width,
-  height,
-  translationLocale,
-}: JobKey & { width: number; height: number; translationLocale?: Locale }) {
-  return prisma.$transaction(async (tx) => {
+export function enqueueReceiptScan(
+  {
+    groupId,
+    id,
+    width,
+    height,
+    translationLocale,
+  }: JobKey & { width: number; height: number; translationLocale?: Locale },
+  database?: Prisma.TransactionClient,
+) {
+  const enqueue = async (tx: Prisma.TransactionClient) => {
     await lockReceiptQueue(tx)
     await checkActiveGroup(tx, groupId)
     const existing = await tx.$queryRaw<{ id: string }[]>`
@@ -108,7 +111,8 @@ export function enqueueReceiptScan({
       VALUES (${id}, ${groupId}, ${width}, ${height}, ${translationLocale ?? null})
       ON CONFLICT (id) DO NOTHING
     `
-  })
+  }
+  return database ? enqueue(database) : prisma.$transaction(enqueue)
 }
 
 export function listReceiptScans(groupId: string) {

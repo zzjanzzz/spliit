@@ -32,14 +32,12 @@ export const createGroupExpenseProcedure = baseProcedure
         receiptDraftId,
       },
     }) => {
-      const expense = await createExpense(
-        expenseFormValues,
-        groupId,
+      const expense = await createExpense(expenseFormValues, groupId, {
         participantId,
         expenseId,
         receiptScanId,
         receiptDraftId,
-      )
+      })
       return { expenseId: expense.id }
     },
   )

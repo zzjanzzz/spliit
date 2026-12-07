@@ -66,15 +66,22 @@ function validateDocumentGroups(
 export async function createExpense(
   expenseFormValues: ExpenseFormValues,
   groupId: string,
-  participantId?: string,
-  // The expense form mints the id up front so the split it previews is the
-  // one the saved expense gets (the id seeds who takes the leftover minor
-  // unit, see `getExpenseShares`).
-  expenseId: string = randomId(),
-  receiptScanId?: string,
-  receiptDraftId?: string,
+  {
+    participantId,
+    // The form can seed the split preview with the id it saves.
+    expenseId = randomId(),
+    receiptScanId,
+    receiptDraftId,
+    database,
+  }: {
+    participantId?: string
+    expenseId?: string
+    receiptScanId?: string
+    receiptDraftId?: string
+    database?: Prisma.TransactionClient
+  } = {},
 ): Promise<Expense> {
-  const group = await getGroup(groupId)
+  const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
 
   for (const participant of [
@@ -95,7 +102,7 @@ export async function createExpense(
     groupId,
   )
 
-  return prisma.$transaction(async (tx) => {
+  const writeExpense = async (tx: Prisma.TransactionClient) => {
     await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId
       ? await lockReceiptScanForExpense(tx, {
@@ -184,7 +191,8 @@ export async function createExpense(
     if (receiptScanId)
       await tx.receiptScan.delete({ where: { id: receiptScanId, groupId } })
     return expense
-  })
+  }
+  return database ? writeExpense(database) : prisma.$transaction(writeExpense)
 }
 
 export async function deleteExpense(

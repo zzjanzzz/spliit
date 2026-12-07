@@ -25,8 +25,17 @@ model Group {
   receiptScans ReceiptScan[]
   receiptTranslationJobs ReceiptTranslationJob[]
   uploads DocumentUpload[]
+  offlineSubmissions OfflineSubmission[]
   createdAt    DateTime      @default(now())
   deleteAt     DateTime?
+}
+
+model OfflineSubmission {
+  groupId String
+  id      String @db.Uuid
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, id])
 }
 
 model DocumentUpload {

@@ -16,6 +16,27 @@ export function GroupLayoutClient({
   const { data, isLoading } = trpc.groups.get.useQuery({ groupId })
   const t = useTranslations('Groups.NotFound')
   const { toast } = useToast()
+  const utils = trpc.useUtils()
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = ({ data }: MessageEvent) => {
+      if (
+        data?.type !== 'OFFLINE_EXPENSES_CHANGED' ||
+        data.status !== 'synced' ||
+        data.groupId !== groupId
+      )
+        return
+      void utils.groups.expenses.invalidate()
+      void utils.groups.balances.invalidate()
+      void utils.groups.activities.invalidate()
+      void utils.groups.stats.invalidate()
+      void utils.groups.receipts.list.invalidate({ groupId })
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () =>
+      navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [groupId, utils])
 
   useEffect(() => {
     if (data && !data.group) {

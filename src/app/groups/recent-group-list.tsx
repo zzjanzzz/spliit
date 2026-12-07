@@ -14,8 +14,8 @@ import { getGroups } from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { trpc } from '@/trpc/client'
 import { AppRouterOutput } from '@/trpc/routers/_app'
-import { Archive, ShieldCheck, Star, Users } from 'lucide-react'
-import { useTranslations } from 'next-intl'
+import { Archive, CloudOff, ShieldCheck, Star, Users } from 'lucide-react'
+import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import {
   PropsWithChildren,
@@ -310,12 +310,20 @@ function GroupsPage({
 }: PropsWithChildren<{ reload: () => void }>) {
   const t = useTranslations('Groups')
   const admin = useTranslations('Admin')
+  const offline = useTranslations('Pwa')
+  const locale = useLocale()
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <h1 className="page-heading">{t('myGroups')}</h1>
         <div className="flex min-w-0 flex-wrap gap-2">
           <AddGroupByUrlButton reload={reload} />
+          <Button asChild variant="outline">
+            <a href={`/offline-expenses.html?lang=${locale}`}>
+              <CloudOff className="size-4 text-muted-foreground" aria-hidden />
+              {offline('capture')}
+            </a>
+          </Button>
           <Button asChild variant="outline">
             <Link href="/admin" className="gap-2">
               <ShieldCheck

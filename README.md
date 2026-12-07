@@ -120,6 +120,17 @@ updates, run `npm ci` and `npm run build` before restarting the service.
 If you enable attachments or receipt scanning, set `EXPENSE_DOCUMENTS_DIR`
 to an absolute, writable path outside the build directory.
 
+### Capture expenses offline
+
+Open a group over HTTPS, choose **Offline capture**, and enable it on the device.
+Spliit keeps that group's name, currency, and participant list in this browser.
+Open Spliit offline to enter expenses and, if enabled, attach a receipt photo or
+save a photo for the group's scan queue. The app syncs saved entries when it is
+open with a connection. After an entry syncs, its local copy is removed.
+
+The deployment migration adds the table that prevents duplicate entries on
+retries. `npm ci` runs this migration when the database is configured.
+
 ## End-to-end tests
 
 Install the native PostgreSQL server tools (`initdb`, `pg_ctl`, and `createdb`).
