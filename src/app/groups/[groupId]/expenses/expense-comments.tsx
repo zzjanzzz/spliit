@@ -28,9 +28,12 @@ export function ExpenseComments({
   const t = useTranslations('ExpenseComments')
   const format = useFormatter()
   const scope = { groupId, expenseId }
+  const utils = trpc.useUtils()
   const [message, setMessage] = useState('')
   const thread = useRef<HTMLDivElement>(null)
   const stickToLatest = useRef(true)
+  const endOfThread = useRef<HTMLSpanElement>(null)
+  const lastMarkedId = useRef<string>(null)
   const history = trpc.groups.expenses.comments.list.useInfiniteQuery(scope, {
     enabled: active,
     getNextPageParam: ({ nextCursor }) => nextCursor,
@@ -44,9 +47,21 @@ export function ExpenseComments({
     onSuccess: async () => {
       setMessage('')
       stickToLatest.current = true
-      await history.refetch()
+      await Promise.all([
+        history.refetch(),
+        utils.groups.expenses.list.invalidate({ groupId }),
+      ])
     },
   })
+  const { mutate: markRead } =
+    trpc.groups.expenses.comments.markRead.useMutation({
+      onSuccess: ({ updated }) => {
+        if (updated) void utils.groups.expenses.list.invalidate({ groupId })
+      },
+      onError: (_, { commentId }) => {
+        if (lastMarkedId.current === commentId) lastMarkedId.current = null
+      },
+    })
   const comments =
     history.data?.pages.flatMap(({ comments }) => comments).reverse() ?? []
   const latestId = comments.at(-1)?.id
@@ -58,6 +73,33 @@ export function ExpenseComments({
     if (active && thread.current && stickToLatest.current)
       thread.current.scrollTop = thread.current.scrollHeight
   }, [active, latestId])
+
+  useEffect(() => {
+    const marker = endOfThread.current
+    if (!active || !signedIn || !latestId || !marker) return
+
+    let intersects = false
+    const markVisible = () => {
+      if (
+        !intersects ||
+        document.visibilityState !== 'visible' ||
+        lastMarkedId.current === latestId
+      )
+        return
+      lastMarkedId.current = latestId
+      markRead({ groupId, expenseId, commentId: latestId })
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      intersects = entry.isIntersecting
+      markVisible()
+    })
+    observer.observe(marker)
+    document.addEventListener('visibilitychange', markVisible)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', markVisible)
+    }
+  }, [active, expenseId, groupId, latestId, markRead, signedIn])
 
   return (
     <Card>
@@ -147,6 +189,7 @@ export function ExpenseComments({
                 </li>
               ))}
             </ol>
+            <span ref={endOfThread} aria-hidden className="block h-px" />
           </div>
         )}
 

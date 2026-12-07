@@ -74,6 +74,7 @@ model Account {
   sessions     AccountSession[]
   memberships  AccountMembership[]
   expenseComments ExpenseComment[]
+  expenseCommentReads ExpenseCommentRead[]
 }
 
 model AccountSession {
@@ -167,6 +168,7 @@ model Expense {
   createdAt        DateTime          @default(now())
   documents        ExpenseDocument[]
   comments         ExpenseComment[]
+  commentReads     ExpenseCommentRead[]
   notes            String?
   receipt          ExpenseReceipt?
   trashedAt        DateTime?         @db.Timestamptz(3)
@@ -187,9 +189,21 @@ model ExpenseComment {
   authorName String
   body       String   @db.Text
   createdAt  DateTime @default(now())
+  sequence   BigInt   @default(autoincrement())
 
-  @@index([expenseId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([expenseId, sequence(sort: Desc)])
   @@index([authorId])
+}
+
+model ExpenseCommentRead {
+  expenseId        String
+  expense          Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  accountId        String
+  account          Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  lastReadSequence BigInt
+
+  @@id([expenseId, accountId])
+  @@index([accountId])
 }
 
 model ExpenseReceipt {

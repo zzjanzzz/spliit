@@ -17,13 +17,7 @@ const pageSize = 25
 
 export const expenseCommentsRouter = createTRPCRouter({
   list: baseProcedure
-    .input(
-      scope.extend({
-        cursor: z
-          .object({ createdAt: z.date(), id: z.string().max(64) })
-          .nullish(),
-      }),
-    )
+    .input(scope.extend({ cursor: z.bigint().positive().nullish() }))
     .query(async ({ ctx, input: { groupId, expenseId, cursor } }) => {
       const expense = await prisma.expense.findUnique({
         where: {
@@ -34,15 +28,8 @@ export const expenseCommentsRouter = createTRPCRouter({
         },
         select: {
           comments: {
-            where: cursor
-              ? {
-                  OR: [
-                    { createdAt: { lt: cursor.createdAt } },
-                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-                  ],
-                }
-              : undefined,
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            where: cursor ? { sequence: { lt: cursor } } : undefined,
+            orderBy: { sequence: 'desc' },
             take: pageSize + 1,
             select: {
               id: true,
@@ -50,6 +37,7 @@ export const expenseCommentsRouter = createTRPCRouter({
               authorName: true,
               body: true,
               createdAt: true,
+              sequence: true,
             },
           },
         },
@@ -58,16 +46,55 @@ export const expenseCommentsRouter = createTRPCRouter({
       const comments = expense.comments.slice(0, pageSize)
       const oldest = comments.at(-1)
       return {
-        comments: comments.map(({ authorId, ...comment }) => ({
-          ...comment,
-          isMine: authorId !== null && authorId === ctx.account?.id,
-        })),
+        comments: comments.map(
+          ({ id, authorId, authorName, body, createdAt }) => ({
+            id,
+            authorName,
+            body,
+            createdAt,
+            isMine: authorId !== null && authorId === ctx.account?.id,
+          }),
+        ),
         nextCursor:
           oldest && expense.comments.length > pageSize
-            ? { id: oldest.id, createdAt: oldest.createdAt }
+            ? oldest.sequence
             : undefined,
       }
     }),
+  markRead: baseProcedure
+    .input(scope.extend({ commentId: z.string().refine(isDocumentGroupId) }))
+    .mutation(
+      async ({
+        ctx: { account },
+        input: { groupId, expenseId, commentId },
+      }) => {
+        if (!account) throw new TRPCError({ code: 'UNAUTHORIZED' })
+
+        const [result] = await prisma.$queryRaw<
+          { found: boolean; updated: boolean }[]
+        >`
+        WITH seen AS (
+          SELECT c."expenseId", c."sequence"
+          FROM "ExpenseComment" AS c
+          JOIN "Expense" AS e ON e.id = c."expenseId"
+          JOIN "Group" AS g ON g.id = e."groupId"
+          WHERE c.id = ${commentId} AND e.id = ${expenseId} AND g.id = ${groupId}
+            AND e."trashedAt" IS NULL
+            AND (g."deleteAt" IS NULL OR g."deleteAt" > CURRENT_TIMESTAMP)
+        ), written AS (
+          INSERT INTO "ExpenseCommentRead" ("expenseId", "accountId", "lastReadSequence")
+          SELECT "expenseId", ${account.id}, "sequence" FROM seen
+          ON CONFLICT ("expenseId", "accountId") DO UPDATE
+          SET "lastReadSequence" = EXCLUDED."lastReadSequence"
+          WHERE "ExpenseCommentRead"."lastReadSequence" < EXCLUDED."lastReadSequence"
+          RETURNING 1
+        )
+        SELECT EXISTS(SELECT 1 FROM seen) AS found, EXISTS(SELECT 1 FROM written) AS updated
+      `
+        if (!result.found) throw new TRPCError({ code: 'NOT_FOUND' })
+        return { updated: result.updated }
+      },
+    ),
   post: baseProcedure
     .input(
       scope.extend({ body: z.string().trim().min(1).max(EXPENSE_COMMENT_MAX) }),
@@ -79,10 +106,11 @@ export const expenseCommentsRouter = createTRPCRouter({
           const group = await lockGroupMemberships(tx, groupId)
           if (!group || group.deleteAt)
             throw new TRPCError({ code: 'NOT_FOUND' })
+          // Serialize inserts in this thread so later commits cannot sort behind a read marker.
           const [expense] = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "Expense"
           WHERE id = ${expenseId} AND "groupId" = ${groupId} AND "trashedAt" IS NULL
-          FOR SHARE
+          FOR NO KEY UPDATE
         `
           if (!expense) throw new TRPCError({ code: 'NOT_FOUND' })
           await requireExpenseCommentWrite(tx, account.id)

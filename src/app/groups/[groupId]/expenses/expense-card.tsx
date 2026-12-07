@@ -8,7 +8,7 @@ import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
 import { hasInvalidStoredSplit } from '@/lib/shares'
 import { cn, formatCurrency, formatDateOnly } from '@/lib/utils'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, MessageCircle } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { Fragment } from 'react'
@@ -46,7 +46,7 @@ function Participants({
 }
 
 type Props = {
-  expense: Expense
+  expense: Expense & { commentCount: number; unreadCommentCount: number }
   currency: Currency
   groupId: string
   participantCount: number
@@ -61,6 +61,12 @@ export function ExpenseCard({
   const locale = useLocale() as Locale
   const t = useTranslations('ExpenseCard')
 
+  const expensePath = `/groups/${groupId}/expenses/${expense.id}/edit`
+  const { commentCount, unreadCommentCount } = expense
+  const unreadLabel = unreadCommentCount
+    ? t('unreadCommentCount', { count: unreadCommentCount })
+    : null
+
   const originalAmount =
     expense.originalAmount != null &&
     expense.originalCurrency &&
@@ -73,11 +79,10 @@ export function ExpenseCard({
       : null
 
   return (
-    <Link
-      href={`/groups/${groupId}/expenses/${expense.id}/edit`}
+    <div
       data-testid="expense-card"
       data-expense-id={expense.id}
-      className="group flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-visible:bg-accent/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:items-center sm:gap-4 sm:px-6"
+      className="group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:items-center sm:gap-4 sm:px-6"
     >
       <span
         className="grid size-9 shrink-0 place-items-center rounded-xl icon-tile sm:size-10"
@@ -89,14 +94,15 @@ export function ExpenseCard({
         />
       </span>
       <div className="min-w-0 flex-1 space-y-0.5 wrap-anywhere">
-        <div
+        <Link
+          href={expensePath}
           className={cn(
-            'font-semibold leading-snug',
+            'block w-fit font-semibold leading-snug after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
             expense.isReimbursement && 'italic',
           )}
         >
           {expense.title}
-        </div>
+        </Link>
         <div className="text-xs leading-relaxed text-muted-foreground [&_strong]:font-medium">
           <Participants expense={expense} participantCount={participantCount} />
         </div>
@@ -131,11 +137,29 @@ export function ExpenseCard({
             })}
           </span>
         </div>
+        {commentCount > 0 && (
+          <Link
+            href={`${expensePath}?view=comments`}
+            className={cn(
+              'relative z-10 inline-flex min-h-9 flex-wrap items-center justify-end gap-x-1.5 rounded-md px-1.5 text-xs tabular-nums hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+              unreadLabel
+                ? 'bg-primary/10 font-semibold text-primary'
+                : 'text-muted-foreground',
+            )}
+          >
+            <MessageCircle aria-hidden className="size-3.5" />
+            <span className="sr-only">
+              {t('commentCount', { count: commentCount })}
+            </span>
+            <span aria-hidden>{commentCount}</span>
+            {unreadLabel && <span>{unreadLabel}</span>}
+          </Link>
+        )}
       </div>
       <ChevronRight
         className="hidden size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary sm:block rtl:rotate-180"
         aria-hidden
       />
-    </Link>
+    </div>
   )
 }

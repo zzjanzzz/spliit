@@ -61,6 +61,8 @@
     }
   },
   "ExpenseCard": {
+    "commentCount": "{count, plural, one {# message} other {# messages}}",
+    "unreadCommentCount": "{count} unread",
     "reviewSplit": "Review split",
     "paidBy": "Paid by <strong>{paidBy}</strong> for <paidFor></paidFor>",
     "everyone": "everyone",
