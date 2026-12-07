@@ -18,7 +18,7 @@
 
 importScripts('/offline-expenses/queue.js')
 
-const CACHE_VERSION = 'v5'
+const CACHE_VERSION = 'v6'
 const PRECACHE = `spliit-precache-${CACHE_VERSION}`
 const RUNTIME = `spliit-runtime-${CACHE_VERSION}`
 
@@ -162,9 +162,10 @@ self.addEventListener('fetch', (event) => {
     if (request.mode === 'navigate') {
       event.respondWith(
         fetch(request, { cache: 'no-store' }).catch(async () => {
-          const groupId = /^\/groups\/([\w-]{1,64})\/expenses\/create\/?$/.exec(
-            url.pathname,
-          )?.[1]
+          const groupId =
+            /^\/groups\/([\w-]{1,64})(?:\/expenses(?:\/create)?)?\/?$/.exec(
+              url.pathname,
+            )?.[1]
           if (groupId && !url.searchParams.has('receiptScanId')) {
             const capture = await preparedOfflinePage(groupId)
             if (capture) return capture
@@ -190,16 +191,65 @@ self.addEventListener('fetch', (event) => {
 })
 
 let offlineSync
+const historyRefreshes = new Map()
+
+async function notifyOfflineClients(message) {
+  for (const client of await self.clients.matchAll({ type: 'window' }))
+    client.postMessage(message)
+}
+
+function refreshOfflineHistory(groupId) {
+  if (
+    typeof groupId !== 'string' ||
+    !/^[\w-]{1,64}$/.test(groupId) ||
+    self.navigator.onLine === false
+  )
+    return
+  const pending = historyRefreshes.get(groupId)
+  if (pending) return pending
+  const refresh = (async () => {
+    const offline = self.SpliitOffline
+    // Older offline setups add history only after the user updates group data.
+    if (!(await offline.readGroup(groupId))?.history) return
+    const snapshot = await offline.downloadGroup(groupId)
+    if (await offline.saveGroup(snapshot, true))
+      await notifyOfflineClients({ type: 'OFFLINE_HISTORY_REFRESHED', groupId })
+  })()
+    .catch(() => undefined)
+    .finally(() => historyRefreshes.delete(groupId))
+  historyRefreshes.set(groupId, refresh)
+  return refresh
+}
+
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') event.waitUntil(self.skipWaiting())
+  if (event.data?.type === 'REFRESH_OFFLINE_HISTORY') {
+    event.waitUntil(Promise.resolve(refreshOfflineHistory(event.data.groupId)))
+    return
+  }
   if (event.data !== 'SYNC_OFFLINE_EXPENSES') return
 
-  offlineSync ??= self.SpliitOffline.sync(async (groupId, status) => {
-    for (const client of await self.clients.matchAll({ type: 'window' })) {
-      client.postMessage({ type: 'OFFLINE_EXPENSES_CHANGED', groupId, status })
-    }
-  }).finally(() => {
-    offlineSync = undefined
-  })
+  if (!offlineSync) {
+    const syncedGroups = new Set()
+    offlineSync = self.SpliitOffline.sync(async (groupId, status) => {
+      if (status === 'synced') syncedGroups.add(groupId)
+      await notifyOfflineClients({
+        type: 'OFFLINE_EXPENSES_CHANGED',
+        groupId,
+        status,
+      })
+    })
+      .then(() =>
+        Promise.all(
+          [...syncedGroups].map(async (groupId) => {
+            await historyRefreshes.get(groupId)
+            await refreshOfflineHistory(groupId)
+          }),
+        ),
+      )
+      .finally(() => {
+        offlineSync = undefined
+      })
+  }
   event.waitUntil(offlineSync)
 })

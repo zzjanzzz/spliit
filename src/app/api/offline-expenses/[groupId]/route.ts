@@ -81,8 +81,9 @@ function json(data: object, status = 200) {
 }
 
 type RouteContext = { params: Promise<{ groupId: string }> }
+const MAX_OFFLINE_TRANSACTIONS = 1_000
 
-export async function GET(_request: Request, { params }: RouteContext) {
+export async function GET(request: Request, { params }: RouteContext) {
   const { groupId } = await params
   if (!isDocumentGroupId(groupId)) return json({ error: 'group' }, 404)
 
@@ -95,6 +96,31 @@ export async function GET(_request: Request, { params }: RouteContext) {
   ])
   if (!group) return json({ error: 'group' }, 404)
   const { code, symbol, decimal_digits } = getCurrencyFromGroup(group)
+  let history
+  if (new URL(request.url).searchParams.get('history') === '1') {
+    const syncedAt = Date.now()
+    const transactions = await prisma.expense.findMany({
+      where: { groupId, trashedAt: null, group: { deleteAt: null } },
+      select: {
+        id: true,
+        title: true,
+        amount: true,
+        expenseDate: true,
+        isReimbursement: true,
+        paidBy: { select: { name: true } },
+      },
+      orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_OFFLINE_TRANSACTIONS + 1,
+    })
+    history = {
+      syncedAt,
+      currencyCode: code,
+      currencySymbol: symbol,
+      decimalDigits: decimal_digits,
+      transactions: transactions.slice(0, MAX_OFFLINE_TRANSACTIONS),
+      hasOlder: transactions.length > MAX_OFFLINE_TRANSACTIONS,
+    }
+  }
   return json({
     id: group.id,
     name: group.name,
@@ -106,6 +132,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     receipts: flags.enableReceiptExtract,
     maxDocumentBytes: MAX_DOCUMENT_BYTES,
     maxDocumentSide: MAX_DOCUMENT_SIDE,
+    history,
   })
 }
 

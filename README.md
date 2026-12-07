@@ -123,10 +123,12 @@ to an absolute, writable path outside the build directory.
 ### Capture expenses offline
 
 Open a group over HTTPS, choose **Offline capture**, and enable it on the device.
-Spliit keeps that group's name, currency, and participant list in this browser.
-Open Spliit offline to enter expenses and, if enabled, attach a receipt photo or
-save a photo for the group's scan queue. The app syncs saved entries when it is
-open with a connection. After an entry syncs, its local copy is removed.
+Spliit keeps that group's name, currency, participant list, and up to 1,000
+recent transactions in this browser. Open the group offline to see the last
+synced transactions or enter new expenses. If enabled, you can also attach a
+receipt photo or save a photo for the scan queue. The app syncs saved entries
+when it is open with a connection. If you enabled offline capture before
+transaction history was available, choose **Update group data** once online.
 
 The deployment migration adds the table that prevents duplicate entries on
 retries. `npm ci` runs this migration when the database is configured.

@@ -33,8 +33,8 @@
       <section id="enable-group" hidden>
         <h2 data-label="enableTitle">Make this group available offline</h2>
         <p data-label="enableDescription">
-          Spliit saves the group name, currency and participants in this
-          browser.
+          Spliit saves the group name, currency, participants and recent
+          transactions in this browser.
         </p>
         <button id="enable" data-label="enable">Enable on this device</button>
       </section>
@@ -64,6 +64,21 @@
             </button>
           </div>
         </div>
+
+        <details id="history" open>
+          <summary data-label="historyTitle">Transactions</summary>
+          <p id="history-status"></p>
+          <ul id="history-list"></ul>
+          <button
+            type="button"
+            class="quiet"
+            id="history-more"
+            data-label="historyMore"
+            hidden
+          >
+            Show more
+          </button>
+        </details>
 
         <form id="draft">
           <p id="editing" data-label="editing" hidden>

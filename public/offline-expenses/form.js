@@ -1,9 +1,10 @@
 const offline = self.SpliitOffline
 const select = (id) => document.getElementById(id)
 const query = new URLSearchParams(location.search)
-const routeGroup = /^\/groups\/([\w-]{1,64})\/expenses\/create\/?$/.exec(
-  location.pathname,
-)?.[1]
+const routeGroup =
+  /^\/groups\/([\w-]{1,64})(?:\/expenses(?:\/create)?)?\/?$/.exec(
+    location.pathname,
+  )?.[1]
 const requestedId = query.get('group') || routeGroup
 const requestedGroup = /^[\w-]{1,64}$/.test(requestedId ?? '')
   ? requestedId
@@ -23,7 +24,7 @@ const translations = {
     'Speichere Ausgaben und Belegfotos auf diesem Gerät. Spliit überträgt sie, sobald du die App wieder online öffnest.',
   enableTitle: 'Diese Gruppe offline verfügbar machen',
   enableDescription:
-    'Spliit speichert Gruppenname, Währung und Teilnehmer in diesem Browser.',
+    'Spliit speichert Gruppenname, Währung, Teilnehmer und die letzten Transaktionen in diesem Browser.',
   enable: 'Auf diesem Gerät aktivieren',
   emptyGroups:
     'Öffne eine Gruppe online und wähle „Offline erfassen“, um sie auf diesem Gerät verfügbar zu machen.',
@@ -53,6 +54,8 @@ const translations = {
   save: 'Auf diesem Gerät speichern',
   cancelEdit: 'Bearbeitung abbrechen',
   outbox: 'Auf diesem Gerät gespeichert',
+  historyTitle: 'Transaktionen',
+  historyMore: 'Weitere anzeigen',
 }
 
 const message = (en, de) => (german ? de : en)
@@ -94,6 +97,8 @@ let groups = []
 let editing
 let saving = false
 let refreshing = false
+const historyPageSize = 20
+let shownTransactions = historyPageSize
 
 function notice(text, error = false) {
   const element = select('notice')
@@ -113,6 +118,14 @@ function connectionChanged() {
 function sync() {
   if (navigator.onLine)
     navigator.serviceWorker?.controller?.postMessage('SYNC_OFFLINE_EXPENSES')
+}
+
+function refreshHistory() {
+  if (group?.history && navigator.onLine)
+    navigator.serviceWorker?.controller?.postMessage({
+      type: 'REFRESH_OFFLINE_HISTORY',
+      groupId: group.id,
+    })
 }
 
 function option(text, value) {
@@ -137,7 +150,81 @@ function selectGroup(id) {
   select('open-group').href = `/groups/${encodeURIComponent(group.id)}/expenses`
   select('amount-label').textContent =
     `${label('amount')} (${group.currencyCode || group.currencySymbol})`
+  shownTransactions = historyPageSize
+  renderHistory()
   resetForm()
+}
+
+function renderHistory() {
+  const history = group?.history
+  const status = select('history-status')
+  const list = select('history-list')
+  const more = select('history-more')
+  list.replaceChildren()
+  more.hidden = true
+  if (!history) {
+    status.textContent = message(
+      'Update group data online to save recent transactions on this device.',
+      'Aktualisiere die Gruppendaten online, um die letzten Transaktionen auf diesem Gerät zu speichern.',
+    )
+    return
+  }
+  const locale = german ? 'de-DE' : 'en-US'
+  const synced = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(history.syncedAt)
+  const {
+    transactions,
+    hasOlder,
+    currencyCode,
+    currencySymbol,
+    decimalDigits,
+  } = history
+  status.textContent = message(
+    `Last synced ${synced}`,
+    `Zuletzt synchronisiert am ${synced}`,
+  )
+  if (!transactions.length) {
+    status.textContent += message(
+      ' · No transactions',
+      ' · Keine Transaktionen',
+    )
+    return
+  }
+  if (hasOlder)
+    status.textContent += message(
+      ` · Latest ${transactions.length} transactions`,
+      ` · Letzte ${transactions.length} Transaktionen`,
+    )
+  const date = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  })
+  const amount = new Intl.NumberFormat(locale, {
+    ...(currencyCode ? { style: 'currency', currency: currencyCode } : {}),
+    minimumFractionDigits: decimalDigits,
+    maximumFractionDigits: decimalDigits,
+  })
+  const rows = transactions.slice(0, shownTransactions).map((transaction) => {
+    const row = document.createElement('li')
+    const title = document.createElement('strong')
+    title.textContent = transaction.title
+    const value = document.createElement('span')
+    const formatted = amount.format(transaction.amount / 10 ** decimalDigits)
+    value.textContent = currencyCode
+      ? formatted
+      : `${formatted} ${currencySymbol}`
+    const detail = document.createElement('p')
+    const who = transaction.isReimbursement
+      ? message('Received by', 'Erhalten von')
+      : label('payer')
+    detail.textContent = `${date.format(new Date(transaction.expenseDate))} · ${who} ${transaction.paidBy.name}`
+    row.append(title, value, detail)
+    return row
+  })
+  list.replaceChildren(...rows)
+  more.hidden = shownTransactions >= transactions.length
 }
 
 function localDate() {
@@ -574,14 +661,7 @@ async function refreshGroup(groupId) {
   select('save').disabled = true
   select('forget').disabled = true
   try {
-    const response = await fetch(
-      `/api/offline-expenses/${encodeURIComponent(groupId)}`,
-      { cache: 'no-store', redirect: 'error' },
-    )
-    if (!response.ok) throw new Error('Group unavailable')
-    const snapshot = await response.json()
-    if (snapshot.id !== groupId || !Array.isArray(snapshot.participants))
-      throw new Error('Invalid group')
+    const snapshot = await offline.downloadGroup(groupId)
     await offline.saveGroup(snapshot)
     groups = await offline.readAll('groups')
     populateGroups(groupId)
@@ -621,6 +701,9 @@ async function init() {
     return
   }
   groups = await offline.readAll('groups')
+  select('history').open =
+    (!navigator.onLine || location.pathname !== '/offline-expenses.html') &&
+    !/\/expenses\/create\/?$/.test(location.pathname)
   populateGroups(requestedGroup)
   await renderOutbox()
   connectionChanged()
@@ -629,7 +712,12 @@ async function init() {
   select('refresh').addEventListener('click', () => refreshGroup(group?.id))
   groupSelect.addEventListener('change', async () => {
     selectGroup(groupSelect.value)
+    refreshHistory()
     await renderOutbox()
+  })
+  select('history-more').addEventListener('click', () => {
+    shownTransactions += historyPageSize
+    renderHistory()
   })
   select('forget').addEventListener('click', async () => {
     if (
@@ -659,16 +747,35 @@ async function init() {
   window.addEventListener('online', () => {
     connectionChanged()
     sync()
+    refreshHistory()
   })
   window.addEventListener('offline', connectionChanged)
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) sync()
+    if (!document.hidden) {
+      sync()
+      refreshHistory()
+    }
   })
   window.setInterval(() => {
     if (!document.hidden) sync()
   }, 30_000)
-  navigator.serviceWorker.addEventListener('controllerchange', sync)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    sync()
+    refreshHistory()
+  })
   navigator.serviceWorker.addEventListener('message', async ({ data }) => {
+    if (
+      data?.type === 'OFFLINE_HISTORY_REFRESHED' &&
+      data.groupId === group?.id
+    ) {
+      const current = group
+      const refreshed = await offline.readGroup(current.id)
+      if (group === current && refreshed?.history) {
+        group.history = refreshed.history
+        renderHistory()
+      }
+      return
+    }
     if (data?.type !== 'OFFLINE_EXPENSES_CHANGED') return
     await renderOutbox()
     if (data.status === 'synced')
@@ -679,6 +786,7 @@ async function init() {
   if (!(await navigator.serviceWorker.getRegistration()))
     await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
   sync()
+  refreshHistory()
 }
 
 init().catch(() =>

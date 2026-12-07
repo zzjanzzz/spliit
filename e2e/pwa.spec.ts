@@ -93,7 +93,7 @@ test('caches static assets but never API responses', async ({ page }) => {
   expect(paths.filter((path) => path.startsWith('/api/'))).toEqual([])
 })
 
-test('captures an expense offline and accepts a replay without creating a duplicate', async ({
+test('shows saved transactions and captures an expense offline without creating a duplicate on replay', async ({
   page,
   context,
 }) => {
@@ -102,6 +102,11 @@ test('captures an expense offline and accepts a replay without creating a duplic
     participants: ['Alice', 'Bob'],
   })
   const expenses = `/groups/${groupId}/expenses`
+  await addExpense(page, groupId, {
+    title: 'Already booked',
+    amount: '9.25',
+    paidBy: 'Alice',
+  })
   await page.evaluate(
     (id) => localStorage.setItem(`${id}-activeUser`, 'None'),
     groupId,
@@ -116,7 +121,17 @@ test('captures an expense offline and accepts a replay without creating a duplic
   let submission: string
   await context.setOffline(true)
   try {
+    await page.goto(expenses)
+    const transaction = page
+      .locator('#history-list li')
+      .filter({ hasText: 'Already booked' })
+    await expect(transaction).toBeVisible()
+    await expect(transaction).toContainText('$9.25')
+    await expect(transaction).toContainText('Paid by Alice')
     await page.goto('/')
+    await expect(
+      page.getByText('Already booked', { exact: true }),
+    ).toBeVisible()
     await page.getByLabel('Description').fill('Offline lunch')
     await page.getByRole('textbox', { name: /^Amount/ }).fill('12.50')
     await page.getByRole('button', { name: 'Save on this device' }).click()

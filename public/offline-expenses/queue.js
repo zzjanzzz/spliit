@@ -55,10 +55,22 @@ self.SpliitOffline = (() => {
     })
   }
 
-  function saveGroup(group) {
-    return transaction('groups', 'readwrite', (tx) =>
-      tx.objectStore('groups').put(group),
-    )
+  function saveGroup(group, refreshOnly = false) {
+    return transaction('groups', 'readwrite', (tx, result) => {
+      const groups = tx.objectStore('groups')
+      const read = groups.get(group.id)
+      read.onsuccess = () => {
+        const current = read.result
+        if (refreshOnly && !current?.history) return result(false)
+        if (
+          current?.history &&
+          (!group.history || current.history.syncedAt > group.history.syncedAt)
+        )
+          return result(false)
+        groups.put(group)
+        result(true)
+      }
+    })
   }
 
   function forgetGroup(groupId) {
@@ -173,6 +185,19 @@ self.SpliitOffline = (() => {
     }
   }
 
+  async function downloadGroup(groupId) {
+    const { status, data } = await request(
+      `/api/offline-expenses/${encodeURIComponent(groupId)}?history=1`,
+    )
+    if (
+      status !== 200 ||
+      data?.id !== groupId ||
+      !Array.isArray(data.participants)
+    )
+      throw new Error('Group unavailable')
+    return data
+  }
+
   async function sendDraft(draft) {
     const groupId = encodeURIComponent(draft.groupId)
     if (draft.photo && !draft.document) {
@@ -249,6 +274,7 @@ self.SpliitOffline = (() => {
     readAll,
     readGroup,
     saveGroup,
+    downloadGroup,
     forgetGroup,
     saveDraft,
     discardDraft,

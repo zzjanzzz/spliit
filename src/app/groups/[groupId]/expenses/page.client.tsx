@@ -13,6 +13,7 @@ import { TrackPage } from '@/lib/analytics/track-page'
 import { CloudOff, Plus, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
+import { useEffect } from 'react'
 import { useCurrentGroup } from '../current-group-context'
 
 export default function GroupExpensesPageClient({
@@ -25,6 +26,27 @@ export default function GroupExpensesPageClient({
   const locale = useLocale()
   const { groupId, group } = useCurrentGroup()
   const createHref = `/groups/${groupId}/expenses/create`
+
+  useEffect(() => {
+    const workers = navigator.serviceWorker
+    if (!workers) return
+    const refresh = () => {
+      if (navigator.onLine && !document.hidden)
+        workers.controller?.postMessage({
+          type: 'REFRESH_OFFLINE_HISTORY',
+          groupId,
+        })
+    }
+    refresh()
+    window.addEventListener('online', refresh)
+    workers.addEventListener('controllerchange', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      workers.removeEventListener('controllerchange', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [groupId])
 
   return (
     <>
