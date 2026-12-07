@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@/generated/prisma/client'
 import {
+  authorizeGroupActor,
+  lockGroupMemberships,
+} from '@/lib/account-membership'
+import {
   logExpenseChanges,
   readExpenseChangesSnapshot,
 } from '@/lib/expense-activity'
-import { availableGroup } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import {
   getReceiptAllocation,
@@ -47,8 +50,10 @@ export async function lockExpenseForReceipt(
   groupId: string,
   expenseId: string,
 ) {
-  const [expense] = await tx.$queryRaw<{ title: string; amount: number }[]>`
-    SELECT e.title, e.amount FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
+  const [expense] = await tx.$queryRaw<
+    { title: string; amount: number; paidById: string }[]
+  >`
+    SELECT e.title, e.amount, e."paidById" FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
     WHERE e."groupId" = ${groupId} AND e.id = ${expenseId} AND e."trashedAt" IS NULL
       AND (g."deleteAt" IS NULL OR g."deleteAt" > CURRENT_TIMESTAMP)
     FOR UPDATE OF e
@@ -75,20 +80,29 @@ export function updateExpenseReceipt({
   groupId,
   expenseId,
   participantId,
+  accountId,
   items,
   version,
 }: {
   groupId: string
   expenseId: string
   participantId?: string
+  accountId?: string
   items: SavedReceiptItems
   version: string
 }) {
   return prisma.$transaction(async (tx) => {
-    if (!(await availableGroup(groupId, true, tx)))
+    const lockedGroup = await lockGroupMemberships(tx, groupId)
+    if (!lockedGroup || lockedGroup.deleteAt)
       throw new TRPCError({ code: 'NOT_FOUND' })
     await requireExpenseWrite(tx, groupId)
     const expense = await lockExpenseForReceipt(tx, groupId, expenseId)
+    const actor = await authorizeGroupActor(
+      tx,
+      groupId,
+      { participantId, accountId },
+      [expense.paidById],
+    )
     const previous = await getExpenseReceipt(groupId, expenseId, tx)
     if (previous?.version !== version) {
       throw new TRPCError({ code: 'CONFLICT' })
@@ -129,7 +143,7 @@ export function updateExpenseReceipt({
     await logExpenseChanges(tx, {
       groupId,
       expenseId,
-      participantId,
+      participantId: actor,
       title: expense.title,
       before,
     })

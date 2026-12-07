@@ -1,5 +1,6 @@
 'use client'
 
+import { useActiveUser } from '@/app/groups/[groupId]/current-group-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -9,7 +10,6 @@ import {
 } from '@/components/ui/popover'
 import { useToast } from '@/components/ui/use-toast'
 import { Group } from '@/generated/prisma/client'
-import { useActiveUser } from '@/lib/hooks'
 import { trpc } from '@/trpc/client'
 import { Loader2, Trash2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'

@@ -65,6 +65,38 @@ model AdminSession {
   @@index([expiresAt])
 }
 
+model Account {
+  id           String              @id
+  username     String              @unique
+  passwordHash String
+  iban         String?
+  createdAt    DateTime            @default(now())
+  sessions     AccountSession[]
+  memberships  AccountMembership[]
+}
+
+model AccountSession {
+  tokenHash String   @id
+  accountId String
+  expiresAt DateTime
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model AccountMembership {
+  participantId String
+  groupId       String
+  accountId     String
+  participant   Participant @relation(fields: [participantId, groupId], references: [id, groupId], onDelete: Cascade)
+  account       Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([participantId, groupId])
+  @@unique([groupId, accountId])
+  @@index([accountId])
+}
+
 enum ReceiptScanStatus {
   QUEUED
   RUNNING
@@ -102,6 +134,9 @@ model Participant {
   groupId         String
   expensesPaidBy  Expense[]
   expensesPaidFor ExpensePaidFor[]
+  membership      AccountMembership?
+
+  @@unique([id, groupId])
 }
 
 model Category {

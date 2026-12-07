@@ -7,7 +7,14 @@ import { effectiveBaseUrl, env } from '@/lib/env'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
-import { FileUp, LogOut, Plus, ShieldCheck, Users } from 'lucide-react'
+import {
+  FileUp,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  UserRoundPlus,
+  Users,
+} from 'lucide-react'
 import { getFormatter, getTranslations } from 'next-intl/server'
 import Link from 'next/link'
 import { AdminReceiptQueue } from './receipt-queue'
@@ -119,6 +126,12 @@ export default async function AdminPage({
               {t('SplitwiseImport.title')}
             </Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link href="/admin/accounts" className="gap-2">
+              <Users className="size-4" aria-hidden />
+              {t('Accounts.title')}
+            </Link>
+          </Button>
           <form method="post" action="/api/admin/session">
             <input type="hidden" name="intent" value="logout" />
             <Button type="submit" variant="ghost" className="gap-2">
@@ -166,6 +179,17 @@ export default async function AdminPage({
                       })}
                     </p>
                   </div>
+                  <Button asChild size="icon" variant="outline">
+                    <Link
+                      href={`/admin/accounts?group=${group.id}`}
+                      aria-label={t('Accounts.manageGroup', {
+                        name: group.name,
+                      })}
+                      title={t('Accounts.manageGroup', { name: group.name })}
+                    >
+                      <UserRoundPlus className="size-4" aria-hidden />
+                    </Link>
+                  </Button>
                   <CopyButton
                     text={new URL(path, effectiveBaseUrl).href}
                     title={t('copyLink', { group: group.name })}

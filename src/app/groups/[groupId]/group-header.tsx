@@ -7,6 +7,7 @@ import { Users } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useCurrentGroup } from './current-group-context'
+import { GroupAccountControl } from './group-account-control'
 
 export const GroupHeader = () => {
   const { isLoading, groupId, group } = useCurrentGroup()
@@ -38,6 +39,7 @@ export const GroupHeader = () => {
         {group && <ShareButton group={group} />}
       </div>
       <GroupTabs groupId={groupId} />
+      <GroupAccountControl />
     </div>
   )
 }

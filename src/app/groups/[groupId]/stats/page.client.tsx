@@ -21,11 +21,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { useActiveUser } from '@/lib/hooks'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { useActiveUser } from '../current-group-context'
 
 export function TotalsPageClient() {
   const t = useTranslations('Stats')

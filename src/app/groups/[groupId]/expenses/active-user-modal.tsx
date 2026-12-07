@@ -35,10 +35,22 @@ export function ActiveUserModal({ groupId }: { groupId: string }) {
 
   useEffect(() => {
     if (!group) return
-
+    if (
+      group.viewerParticipantId ||
+      group.participants.every(({ accountProtected }) => accountProtected)
+    ) {
+      setOpen(false)
+      return
+    }
     const tempUser = localStorage.getItem(`newGroup-activeUser`)
     const activeUser = localStorage.getItem(`${group.id}-activeUser`)
-    if (!tempUser && !activeUser) {
+    if (
+      !tempUser &&
+      (!activeUser ||
+        group.participants.some(
+          ({ id, accountProtected }) => id === activeUser && accountProtected,
+        ))
+    ) {
       setOpen(true)
     }
   }, [group])
@@ -115,22 +127,24 @@ function ActiveUserForm({
         close()
       }}
     >
-      <RadioGroup defaultValue="none" onValueChange={setSelected}>
+      <RadioGroup defaultValue="None" onValueChange={setSelected}>
         <div className="flex flex-col gap-4 my-4">
           <div className="flex items-center space-x-2">
-            <RadioGroupItem value="none" id="none" />
+            <RadioGroupItem value="None" id="none" />
             <Label htmlFor="none" className="italic font-normal flex-1">
               {t('nobody')}
             </Label>
           </div>
-          {group?.participants.map((participant) => (
-            <div key={participant.id} className="flex items-center space-x-2">
-              <RadioGroupItem value={participant.id} id={participant.id} />
-              <Label htmlFor={participant.id} className="flex-1">
-                {participant.name}
-              </Label>
-            </div>
-          ))}
+          {group?.participants
+            .filter(({ accountProtected }) => !accountProtected)
+            .map((participant) => (
+              <div key={participant.id} className="flex items-center space-x-2">
+                <RadioGroupItem value={participant.id} id={participant.id} />
+                <Label htmlFor={participant.id} className="flex-1">
+                  {participant.name}
+                </Label>
+              </div>
+            ))}
         </div>
       </RadioGroup>
       <Button type="submit">{t('save')}</Button>

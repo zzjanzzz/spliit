@@ -50,22 +50,6 @@ export function useBaseUrl() {
   return baseUrl
 }
 
-/**
- * @returns The active user, or `null` until it is fetched from local storage
- */
-export function useActiveUser(groupId?: string) {
-  const [activeUser, setActiveUser] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (groupId) {
-      const activeUser = localStorage.getItem(`${groupId}-activeUser`)
-      if (activeUser) setActiveUser(activeUser)
-    }
-  }, [groupId])
-
-  return activeUser
-}
-
 // One entry per quoted currency. The v2 API sends back the requested date when
 // it has a rate for it, and the latest available date for a future one.
 type FrankfurterAPIResponse = {

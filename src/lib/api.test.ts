@@ -1,4 +1,5 @@
 import {
+  createExpense,
   deleteExpense,
   getExpense,
   getGroupExpenses,
@@ -10,6 +11,8 @@ import { ExpenseFormValues } from './schemas'
 jest.mock('./prisma', () => ({
   prisma: {
     $queryRaw: jest.fn(),
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    accountMembership: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
     expense: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
@@ -31,7 +34,11 @@ describe('expense group boundary', () => {
     await expect(getExpense('group-1', 'expense-1')).resolves.toBeNull()
     expect(prisma.expense.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'expense-1', groupId: 'group-1', trashedAt: null },
+        where: expect.objectContaining({
+          id: 'expense-1',
+          groupId: 'group-1',
+          trashedAt: null,
+        }),
       }),
     )
   })
@@ -43,6 +50,41 @@ describe('expense group boundary', () => {
       .mockImplementationOnce((async (callback: (tx: unknown) => unknown) =>
         callback(prisma)) as never)
     await expect(deleteExpense('group-1', 'expense-1')).resolves.toBe(false)
+    expect(prisma.activity.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects a guest recording a payment as a linked participant', async () => {
+    jest
+      .mocked(prisma.$transaction)
+      .mockImplementationOnce((async (callback: (tx: unknown) => unknown) =>
+        callback(prisma)) as never)
+    jest.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ deleteAt: null }])
+    jest.mocked(prisma.group.findUnique).mockResolvedValueOnce({
+      participants: [{ id: 'linked-payer' }, { id: 'guest' }],
+    } as never)
+    jest
+      .mocked(prisma.accountMembership.findMany)
+      .mockResolvedValueOnce([
+        { participantId: 'linked-payer', accountId: 'linked-account' },
+      ] as never)
+    await expect(
+      createExpense(
+        {
+          expenseDate: new Date('2026-12-07'),
+          title: 'Payment',
+          category: 0,
+          amount: 1000,
+          paidBy: 'linked-payer',
+          paidFor: [{ participant: 'guest', shares: 100 }],
+          splitMode: 'EVENLY',
+          saveDefaultSplittingOptions: false,
+          isReimbursement: false,
+          documents: [],
+          recurrenceRule: 'NONE',
+        },
+        'group-1',
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(prisma.activity.create).not.toHaveBeenCalled()
   })
 })
@@ -79,7 +121,7 @@ describe('getGroupExpenses', () => {
       createdAt: new Date(),
     }))
     const transaction = {
-      $executeRaw: jest.fn().mockResolvedValue(0),
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
       expense: { create: createExpense },
       expenseDocument: { findMany: jest.fn().mockResolvedValue([document]) },
@@ -167,6 +209,7 @@ describe('createRecurringExpenses', () => {
     }))
     const updateLink = jest.fn()
     const transaction = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([currentFrameExpense]),
       expense: { create: createExpense },
       recurringExpenseLink: { update: updateLink },
@@ -260,6 +303,7 @@ describe('createRecurringExpenses', () => {
 describe('updateExpense', () => {
   const existingExpense = {
     id: 'expense-1',
+    paidById: 'participant-1',
     groupId: 'group-1',
     title: 'Rent',
     expenseDate: new Date(Date.UTC(2025, 0, 15)),
@@ -298,6 +342,7 @@ describe('updateExpense', () => {
         callback(prisma)) as never)
     jest
       .mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([{ deleteAt: null }])
       .mockResolvedValueOnce([existingExpense])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ snapshot: { title: existingExpense.title } }])

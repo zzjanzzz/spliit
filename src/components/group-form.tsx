@@ -56,6 +56,8 @@ export type Props = {
     participantId?: string,
   ) => Promise<void>
   protectedParticipantIds?: string[]
+  accountProtectedParticipantIds?: string[]
+  accountParticipantId?: string
   /** Resolved on the server, since the runtime variable is not public. */
   defaultCurrencyCode?: string
   /** Whether to offer deleting the group (ENABLE_GROUP_DELETION). */
@@ -66,11 +68,14 @@ export function GroupForm({
   group,
   onSubmit,
   protectedParticipantIds = [],
+  accountProtectedParticipantIds = [],
+  accountParticipantId,
   defaultCurrencyCode = 'USD',
   enableGroupDeletion = false,
 }: Props) {
   const locale = useLocale()
   const t = useTranslations('GroupForm')
+  const accountText = useTranslations('Account')
   const form = useForm<GroupFormValues>({
     resolver: zodResolver(groupFormSchema),
     defaultValues: group
@@ -105,14 +110,26 @@ export function GroupForm({
     if (activeUser === null) {
       const currentActiveUser =
         fields.find(
-          (f) => f.id === localStorage.getItem(`${group?.id}-activeUser`),
+          (f) =>
+            f.id ===
+              (accountParticipantId ??
+                localStorage.getItem(`${group?.id}-activeUser`)) &&
+            (accountParticipantId ||
+              !accountProtectedParticipantIds.includes(f.id ?? '')),
         )?.name || t('Settings.ActiveUserField.none')
       setActiveUser(currentActiveUser)
     }
-  }, [t, activeUser, fields, group?.id])
+  }, [
+    t,
+    activeUser,
+    fields,
+    group?.id,
+    accountParticipantId,
+    accountProtectedParticipantIds,
+  ])
 
   const updateActiveUser = () => {
-    if (!activeUser) return
+    if (!activeUser || accountParticipantId) return
     if (group?.id) {
       const participant = group.participants.find((p) => p.name === activeUser)
       if (participant?.id) {
@@ -278,9 +295,15 @@ export function GroupForm({
                               className="text-base"
                               {...field}
                               placeholder={t('Participants.new')}
+                              readOnly={accountProtectedParticipantIds.includes(
+                                item.id ?? '',
+                              )}
                             />
                             {item.id &&
-                            protectedParticipantIds.includes(item.id) ? (
+                            (protectedParticipantIds.includes(item.id) ||
+                              accountProtectedParticipantIds.includes(
+                                item.id,
+                              )) ? (
                               <HoverCard>
                                 <HoverCardTrigger>
                                   <Button
@@ -297,7 +320,11 @@ export function GroupForm({
                                   align="end"
                                   className="text-sm"
                                 >
-                                  {t('Participants.protectedParticipant')}
+                                  {accountProtectedParticipantIds.includes(
+                                    item.id,
+                                  )
+                                    ? accountText('linkedParticipant')
+                                    : t('Participants.protectedParticipant')}
                                 </HoverCardContent>
                               </HoverCard>
                             ) : (
@@ -317,6 +344,11 @@ export function GroupForm({
                       </FormItem>
                     )}
                   />
+                  {accountProtectedParticipantIds.includes(item.id ?? '') && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {accountText('linkedParticipant')}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -341,7 +373,7 @@ export function GroupForm({
           </CardHeader>
           <CardContent>
             <div className="grid sm:grid-cols-2 gap-4">
-              {activeUser !== null && (
+              {activeUser !== null && !accountParticipantId && (
                 <FormItem>
                   <FormLabel>{t('Settings.ActiveUserField.label')}</FormLabel>
                   <FormControl>
@@ -360,10 +392,19 @@ export function GroupForm({
                       </SelectTrigger>
                       <SelectContent>
                         {[
-                          { name: t('Settings.ActiveUserField.none') },
+                          {
+                            id: undefined,
+                            name: t('Settings.ActiveUserField.none'),
+                          },
                           ...form.watch('participants'),
                         ]
-                          .filter((item) => item.name.length > 0)
+                          .filter(
+                            (item) =>
+                              item.name.length > 0 &&
+                              !accountProtectedParticipantIds.includes(
+                                item.id ?? '',
+                              ),
+                          )
                           .map(({ name }) => (
                             <SelectItem key={name} value={name}>
                               {name}

@@ -15,10 +15,17 @@ export const updateGroupExpenseProcedure = baseProcedure
   )
   .mutation(
     async ({
+      ctx,
       input: { expenseId, groupId, expenseFormValues, participantId },
     }) => {
       const expense = await prisma.$transaction((tx) =>
-        updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
+        updateExpense(
+          groupId,
+          expenseId,
+          expenseFormValues,
+          { participantId, accountId: ctx.account?.id },
+          tx,
+        ),
       )
       return { expenseId: expense.id }
     },

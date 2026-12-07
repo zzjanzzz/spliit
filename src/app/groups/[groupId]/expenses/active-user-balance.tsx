@@ -3,8 +3,8 @@
 import { Money } from '@/components/money'
 import { getBalances } from '@/lib/balances'
 import { Currency } from '@/lib/currency'
-import { useActiveUser } from '@/lib/hooks'
 import { useTranslations } from 'next-intl'
+import { useActiveUser } from '../current-group-context'
 
 type Props = {
   groupId: string

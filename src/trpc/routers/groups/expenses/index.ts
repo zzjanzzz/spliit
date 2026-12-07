@@ -24,7 +24,9 @@ export const groupExpensesRouter = createTRPCRouter({
         items: receiptItemsSchema,
       }),
     )
-    .mutation(({ input }) => updateExpenseReceipt(input)),
+    .mutation(({ ctx, input }) =>
+      updateExpenseReceipt({ ...input, accountId: ctx.account?.id }),
+    ),
   delete: deleteGroupExpenseProcedure,
   trash: baseProcedure
     .input(
@@ -46,11 +48,10 @@ export const groupExpensesRouter = createTRPCRouter({
         participantId: z.string().max(64).optional(),
       }),
     )
-    .mutation(({ input }) =>
-      restoreTrashedExpense(
-        input.groupId,
-        input.expenseId,
-        input.participantId,
-      ),
+    .mutation(({ ctx, input }) =>
+      restoreTrashedExpense(input.groupId, input.expenseId, {
+        participantId: input.participantId,
+        accountId: ctx.account?.id,
+      }),
     ),
 })

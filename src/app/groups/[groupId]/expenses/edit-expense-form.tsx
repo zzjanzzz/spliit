@@ -4,6 +4,7 @@ import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
+import { canActAsPayer } from '../current-group-context'
 import {
   EditSavedReceiptButton,
   ReceiptOcrPreview,
@@ -43,6 +44,7 @@ export function EditExpenseForm({
 
   if (!group || !categories || !expense) return null
 
+  const canEdit = canActAsPayer(group, expense.paidById)
   const receiptPhoto =
     expense.documents.find(({ ocrText }) => Boolean(ocrText)) ??
     expense.documents.find(
@@ -61,16 +63,18 @@ export function EditExpenseForm({
               : undefined
           }
         >
-          <EditSavedReceiptButton
-            expense={{
-              id: expense.id,
-              title: expense.title,
-              amount: expense.amount,
-              receipt,
-              enableTranslation: runtimeFeatureFlags.enableReceiptExtract,
-              photo: receiptPhoto,
-            }}
-          />
+          {canEdit && (
+            <EditSavedReceiptButton
+              expense={{
+                id: expense.id,
+                title: expense.title,
+                amount: expense.amount,
+                receipt,
+                enableTranslation: runtimeFeatureFlags.enableReceiptExtract,
+                photo: receiptPhoto,
+              }}
+            />
+          )}
         </ReceiptItemsSummary>
       )}
       {!receipt && receiptPhoto?.ocrText && (

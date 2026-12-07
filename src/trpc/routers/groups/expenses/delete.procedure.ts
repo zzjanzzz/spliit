@@ -11,8 +11,13 @@ export const deleteGroupExpenseProcedure = baseProcedure
       participantId: z.string().optional(),
     }),
   )
-  .mutation(async ({ input: { expenseId, groupId, participantId } }) => {
-    if (!(await deleteExpense(groupId, expenseId, participantId))) {
+  .mutation(async ({ ctx, input: { expenseId, groupId, participantId } }) => {
+    if (
+      !(await deleteExpense(groupId, expenseId, {
+        participantId,
+        accountId: ctx.account?.id,
+      }))
+    ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Expense not found' })
     }
     return {}

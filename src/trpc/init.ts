@@ -1,4 +1,5 @@
 import { Prisma } from '@/generated/prisma/client'
+import { getAccount } from '@/lib/account-session'
 import { initTRPC } from '@trpc/server'
 import { cache } from 'react'
 import superjson from 'superjson'
@@ -16,31 +17,33 @@ export const createTRPCContext = cache(async () => {
   /**
    * @see: https://trpc.io/docs/server/context
    */
-  return {}
+  return { account: await getAccount() }
 })
 
 // Avoid exporting the entire t-object
 // since it's not very descriptive.
 // For instance, the use of a t variable
 // is common in i18n libraries.
-const t = initTRPC.create({
-  /**
-   * @see https://trpc.io/docs/server/data-transformers
-   */
-  transformer: superjson,
-  errorFormatter({ shape, error }) {
-    if (
-      error.code !== 'INTERNAL_SERVER_ERROR' ||
-      process.env.NODE_ENV !== 'production'
-    )
-      return shape
-    return {
-      ...shape,
-      message: 'Unexpected server error.',
-      data: { ...shape.data, stack: undefined },
-    }
-  },
-})
+const t = initTRPC
+  .context<Awaited<ReturnType<typeof createTRPCContext>>>()
+  .create({
+    /**
+     * @see https://trpc.io/docs/server/data-transformers
+     */
+    transformer: superjson,
+    errorFormatter({ shape, error }) {
+      if (
+        error.code !== 'INTERNAL_SERVER_ERROR' ||
+        process.env.NODE_ENV !== 'production'
+      )
+        return shape
+      return {
+        ...shape,
+        message: 'Unexpected server error.',
+        data: { ...shape.data, stack: undefined },
+      }
+    },
+  })
 
 // Base router and procedure helpers
 export const createTRPCRouter = t.router

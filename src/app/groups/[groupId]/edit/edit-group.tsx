@@ -10,7 +10,7 @@ export const EditGroup = ({
 }: {
   runtimeFeatureFlags: RuntimeFeatureFlags
 }) => {
-  const { groupId } = useCurrentGroup()
+  const { groupId, group } = useCurrentGroup()
   const { data, isLoading } = trpc.groups.getDetails.useQuery({ groupId })
   const { mutateAsync } = trpc.groups.update.useMutation()
   const utils = trpc.useUtils()
@@ -25,7 +25,13 @@ export const EditGroup = ({
         await utils.groups.invalidate()
       }}
       protectedParticipantIds={data?.participantsWithExpenses}
-      enableGroupDeletion={runtimeFeatureFlags.enableGroupDeletion}
+      accountProtectedParticipantIds={group?.participants
+        .filter(({ accountProtected }) => accountProtected)
+        .map(({ id }) => id)}
+      accountParticipantId={group?.viewerParticipantId ?? undefined}
+      enableGroupDeletion={
+        runtimeFeatureFlags.enableGroupDeletion && !!data?.canDelete
+      }
     />
   )
 }

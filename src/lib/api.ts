@@ -5,6 +5,14 @@ import {
   RecurringExpenseLink,
   type Prisma,
 } from '@/generated/prisma/client'
+import {
+  accountRequired,
+  authorizeGroupActor,
+  expensePayerId,
+  lockGroupMemberships,
+  participantNameKey,
+  type GroupActor,
+} from '@/lib/account-membership'
 import { claimDocumentAttachments, lockDocuments } from '@/lib/document-access'
 import {
   logExpenseChanges,
@@ -20,7 +28,7 @@ import {
   requireMatchingReceipt,
   saveExpenseReceipt,
 } from '@/lib/expense-receipt'
-import { availableGroup, availableGroupWhere } from '@/lib/group-availability'
+import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { lockReceiptScanForExpense } from '@/lib/receipt-queue'
@@ -69,6 +77,7 @@ export async function createExpense(
   groupId: string,
   {
     participantId,
+    accountId,
     // The form can seed the split preview with the id it saves.
     expenseId = randomId(),
     receiptScanId,
@@ -76,23 +85,13 @@ export async function createExpense(
     database,
   }: {
     participantId?: string
+    accountId?: string
     expenseId?: string
     receiptScanId?: string
     receiptDraftId?: string
     database?: Prisma.TransactionClient
   } = {},
 ): Promise<Expense> {
-  const group = await getGroup(groupId, database)
-  if (!group) throw new Error(`Invalid group ID: ${groupId}`)
-
-  for (const participant of [
-    expenseFormValues.paidBy,
-    ...expenseFormValues.paidFor.map((p) => p.participant),
-  ]) {
-    if (!group.participants.some((p) => p.id === participant))
-      throw new Error(`Invalid participant ID: ${participant}`)
-  }
-
   validateDocumentGroups(expenseFormValues.documents, groupId)
 
   const isCreateRecurrence =
@@ -104,6 +103,26 @@ export async function createExpense(
   )
 
   const writeExpense = async (tx: Prisma.TransactionClient) => {
+    const lockedGroup = await lockGroupMemberships(tx, groupId)
+    if (!lockedGroup || lockedGroup.deleteAt)
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    const group = await getGroup(groupId, tx)
+    if (!group) throw new Error(`Invalid group ID: ${groupId}`)
+
+    for (const participant of [
+      expenseFormValues.paidBy,
+      ...expenseFormValues.paidFor.map((p) => p.participant),
+    ]) {
+      if (!group.participants.some((p) => p.id === participant))
+        throw new Error(`Invalid participant ID: ${participant}`)
+    }
+
+    const actor = await authorizeGroupActor(
+      tx,
+      groupId,
+      { accountId, participantId },
+      [expenseFormValues.paidBy],
+    )
     await requireExpenseWrite(tx, groupId)
     await claimDocumentAttachments(tx, groupId, expenseFormValues.documents)
     const scan = receiptScanId
@@ -126,7 +145,7 @@ export async function createExpense(
         id: randomId(),
         groupId,
         activityType: ActivityType.CREATE_EXPENSE,
-        participantId,
+        participantId: actor,
         expenseId,
         data: expenseFormValues.title,
       },
@@ -200,11 +219,20 @@ export async function createExpense(
 export async function deleteExpense(
   groupId: string,
   expenseId: string,
-  participantId?: string,
+  actor: GroupActor = {},
 ) {
   return prisma.$transaction(async (transaction) => {
-    if (!(await availableGroup(groupId, true, transaction))) return false
+    const group = await lockGroupMemberships(transaction, groupId)
+    if (!group || group.deleteAt) return false
     await requireExpenseWrite(transaction, groupId)
+    const payer = await expensePayerId(transaction, groupId, expenseId)
+    if (!payer) return false
+    const participantId = await authorizeGroupActor(
+      transaction,
+      groupId,
+      actor,
+      [payer],
+    )
     const [trashed] = await transaction.$queryRaw<{ title: string }[]>`
       UPDATE "Expense" e SET "trashedAt" = CURRENT_TIMESTAMP
       FROM "Group" g
@@ -236,44 +264,58 @@ export async function deleteExpense(
 // group is purged by src/lib/group-deletion.ts.
 const GROUP_DELETION_GRACE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000
 
-export async function scheduleGroupDeletion(
+export function scheduleGroupDeletion(
   groupId: string,
   groupName: string,
-  participantId?: string,
+  actor: GroupActor = {},
+  isAdmin = false,
 ) {
-  // A single conditional update, so that two concurrent requests cannot both
-  // succeed, nor push the deletion date back.
-  const { count } = await prisma.group.updateMany({
-    where: { id: groupId, name: groupName, deleteAt: null },
-    data: { deleteAt: new Date(Date.now() + GROUP_DELETION_GRACE_PERIOD_MS) },
-  })
-  if (count === 0) {
-    const group = await getGroup(groupId)
-    if (!group) throw new Error('Invalid group ID')
-    if (group.deleteAt)
-      throw new Error('Group is already scheduled for deletion')
-    throw new Error('Group name does not match')
-  }
-
-  await logActivity(groupId, ActivityType.SCHEDULE_GROUP_DELETION, {
-    participantId,
+  return prisma.$transaction(async (tx) => {
+    const group = await lockGroupMemberships(tx, groupId, true)
+    if (!group || group.deleteAt) throw new TRPCError({ code: 'NOT_FOUND' })
+    if (
+      !isAdmin &&
+      (await tx.accountMembership.findFirst({
+        where: { groupId },
+        select: { participantId: true },
+      }))
+    )
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'Only an admin can delete a group with linked accounts.',
+      })
+    const participantId = await authorizeGroupActor(tx, groupId, actor)
+    const { count } = await tx.group.updateMany({
+      where: { id: groupId, name: groupName, deleteAt: null },
+      data: { deleteAt: new Date(Date.now() + GROUP_DELETION_GRACE_PERIOD_MS) },
+    })
+    if (!count)
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Group name does not match',
+      })
+    await logActivity(
+      groupId,
+      ActivityType.SCHEDULE_GROUP_DELETION,
+      { participantId },
+      tx,
+    )
   })
 }
 
-export async function restoreGroup(groupId: string, participantId?: string) {
-  // Once its deletion date has passed, the group may be being purged: it can
-  // no longer be restored.
-  const { count } = await prisma.group.updateMany({
-    where: { id: groupId, deleteAt: { gt: new Date() } },
-    data: { deleteAt: null },
-  })
-  if (count === 0)
-    throw new Error(
-      'Group is not scheduled for deletion, or can no longer be restored',
+export function restoreGroup(groupId: string, actor: GroupActor = {}) {
+  return prisma.$transaction(async (tx) => {
+    const group = await lockGroupMemberships(tx, groupId, true)
+    if (!group?.deleteAt || group.deleteAt <= new Date())
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    const participantId = await authorizeGroupActor(tx, groupId, actor)
+    await tx.group.update({ where: { id: groupId }, data: { deleteAt: null } })
+    await logActivity(
+      groupId,
+      ActivityType.RESTORE_GROUP,
+      { participantId },
+      tx,
     )
-
-  await logActivity(groupId, ActivityType.RESTORE_GROUP, {
-    participantId,
   })
 }
 
@@ -316,13 +358,16 @@ export async function updateExpense(
   groupId: string,
   expenseId: string,
   expenseFormValues: ExpenseFormValues,
-  participantId?: string,
+  actor: GroupActor = {},
   transaction?: Prisma.TransactionClient,
 ): Promise<Expense> {
   if (!transaction)
     return prisma.$transaction((tx) =>
-      updateExpense(groupId, expenseId, expenseFormValues, participantId, tx),
+      updateExpense(groupId, expenseId, expenseFormValues, actor, tx),
     )
+  const lockedGroup = await lockGroupMemberships(transaction, groupId)
+  if (!lockedGroup || lockedGroup.deleteAt)
+    throw new TRPCError({ code: 'NOT_FOUND' })
   const database = transaction
   const group = await getGroup(groupId, database)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
@@ -331,6 +376,10 @@ export async function updateExpense(
   await lockExpenseForReceipt(transaction, groupId, expenseId)
   const existingExpense = await getExpense(groupId, expenseId, database)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
+  const participantId = await authorizeGroupActor(transaction, groupId, actor, [
+    existingExpense.paidById,
+    expenseFormValues.paidBy,
+  ])
 
   for (const participant of [
     expenseFormValues.paidBy,
@@ -498,11 +547,35 @@ export async function updateExpense(
 export async function updateGroup(
   groupId: string,
   groupFormValues: GroupFormValues,
-  participantId?: string,
+  actor: GroupActor = {},
 ) {
   return prisma.$transaction(async (tx) => {
+    if (!(await lockGroupMemberships(tx, groupId, true)))
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    const participantId = await authorizeGroupActor(tx, groupId, actor)
     const existingGroup = await getGroup(groupId, tx)
     if (!existingGroup) throw new Error('Invalid group ID')
+    const protectedParticipants = await tx.accountMembership.findMany({
+      where: { groupId },
+      select: { participant: { select: { id: true, name: true } } },
+    })
+    for (const { participant } of protectedParticipants) {
+      const proposed = groupFormValues.participants.find(
+        ({ id }) => id === participant.id,
+      )
+      if (proposed?.name !== participant.name) accountRequired()
+      if (
+        groupFormValues.participants.some(
+          ({ id, name }) =>
+            id !== participant.id &&
+            participantNameKey(name) === participantNameKey(participant.name),
+        )
+      )
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This name belongs to a linked participant.',
+        })
+    }
     const removed = existingGroup.participants.filter(
       (participant) =>
         !groupFormValues.participants.some(({ id }) => id === participant.id),
@@ -734,8 +807,9 @@ export async function logActivity(
     expenseId?: string
     data?: string
   },
+  database: Prisma.TransactionClient = prisma,
 ) {
-  return prisma.activity.create({
+  return database.activity.create({
     data: {
       id: randomId(),
       groupId,

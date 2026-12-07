@@ -25,9 +25,14 @@ export function CopyButton({ text, title }: Props) {
       variant="secondary"
       type="button"
       title={title}
-      onClick={() => {
-        navigator.clipboard.writeText(text)
-        setCopied(true)
+      aria-label={title}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          setCopied(true)
+        } catch {
+          setCopied(false)
+        }
       }}
     >
       {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}

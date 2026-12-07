@@ -1,6 +1,11 @@
 import { ActivityType } from '@/generated/prisma/client'
+import {
+  authorizeGroupActor,
+  expensePayerId,
+  lockGroupMemberships,
+  type GroupActor,
+} from '@/lib/account-membership'
 import { lockDocuments } from '@/lib/document-access'
-import { availableGroup } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { requireExpenseWrite } from '@/lib/security-usage'
@@ -18,11 +23,12 @@ export function listTrashedExpenses(
       id: string
       title: string
       amount: number
+      paidById: string
       trashedAt: Date
       expiresAt: Date
     }[]
   >`
-    SELECT e.id, e.title, e.amount, e."trashedAt",
+    SELECT e.id, e.title, e.amount, e."paidById", e."trashedAt",
            e."trashedAt" + make_interval(hours => ${retentionHours}::int) AS "expiresAt"
     FROM "Expense" e JOIN "Group" g ON g.id = e."groupId"
     WHERE e."groupId" = ${groupId} AND g."deleteAt" IS NULL
@@ -35,12 +41,15 @@ export function listTrashedExpenses(
 export function restoreTrashedExpense(
   groupId: string,
   expenseId: string,
-  participantId?: string,
+  actor: GroupActor = {},
 ) {
   return prisma.$transaction(async (tx) => {
-    if (!(await availableGroup(groupId, true, tx)))
-      throw new TRPCError({ code: 'NOT_FOUND' })
+    const group = await lockGroupMemberships(tx, groupId)
+    if (!group || group.deleteAt) throw new TRPCError({ code: 'NOT_FOUND' })
     await requireExpenseWrite(tx, groupId)
+    const payer = await expensePayerId(tx, groupId, expenseId)
+    if (!payer) throw new TRPCError({ code: 'NOT_FOUND' })
+    const participantId = await authorizeGroupActor(tx, groupId, actor, [payer])
     const [restored] = await tx.$queryRaw<{ title: string }[]>`
       UPDATE "Expense" e SET "trashedAt" = NULL
       FROM "Group" g

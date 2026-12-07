@@ -9,6 +9,6 @@ export const restoreGroupProcedure = baseProcedure
       participantId: z.string().optional(),
     }),
   )
-  .mutation(async ({ input: { groupId, participantId } }) => {
-    await restoreGroup(groupId, participantId)
+  .mutation(async ({ ctx, input: { groupId, participantId } }) => {
+    await restoreGroup(groupId, { participantId, accountId: ctx.account?.id })
   })

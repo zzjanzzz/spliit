@@ -23,6 +23,7 @@ export const createGroupExpenseProcedure = baseProcedure
   )
   .mutation(
     async ({
+      ctx,
       input: {
         groupId,
         expenseFormValues,
@@ -34,6 +35,7 @@ export const createGroupExpenseProcedure = baseProcedure
     }) => {
       const expense = await createExpense(expenseFormValues, groupId, {
         participantId,
+        accountId: ctx.account?.id,
         expenseId,
         receiptScanId,
         receiptDraftId,

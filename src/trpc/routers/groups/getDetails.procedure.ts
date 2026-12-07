@@ -1,4 +1,6 @@
+import { hasAdminSession } from '@/lib/admin-session'
 import { getGroup, getGroupExpensesParticipants } from '@/lib/api'
+import { prisma } from '@/lib/prisma'
 import { baseProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -15,5 +17,13 @@ export const getGroupDetailsProcedure = baseProcedure
     }
 
     const participantsWithExpenses = await getGroupExpensesParticipants(groupId)
-    return { group, participantsWithExpenses }
+    const linked = await prisma.accountMembership.findFirst({
+      where: { groupId },
+      select: { participantId: true },
+    })
+    return {
+      group,
+      participantsWithExpenses,
+      canDelete: !linked || (await hasAdminSession()),
+    }
   })

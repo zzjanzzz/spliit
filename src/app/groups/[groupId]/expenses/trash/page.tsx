@@ -1,17 +1,21 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
-import { useActiveUser } from '@/lib/hooks'
 import { formatCurrency, formatDate, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useState } from 'react'
-import { useCurrentGroup } from '../../current-group-context'
+import {
+  canActAsPayer,
+  useActiveUser,
+  useCurrentGroup,
+} from '../../current-group-context'
 
 export default function ExpenseTrashPage() {
   const { groupId, group } = useCurrentGroup()
   const t = useTranslations('Expenses.Trash')
+  const accountText = useTranslations('Account')
   const locale = useLocale()
   const participantId = useActiveUser(groupId) ?? undefined
   const [page, setPage] = useState(0)
@@ -71,21 +75,29 @@ export default function ExpenseTrashPage() {
                 })}
               </p>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={restore.isPending}
-              onClick={() =>
-                restore.mutate({
-                  groupId,
-                  expenseId: expense.id,
-                  participantId,
-                })
-              }
-            >
-              {t('restore')}
-            </Button>
+            {group && canActAsPayer(group, expense.paidById) ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={restore.isPending}
+                onClick={() =>
+                  restore.mutate({
+                    groupId,
+                    expenseId: expense.id,
+                    participantId,
+                  })
+                }
+              >
+                {t('restore')}
+              </Button>
+            ) : (
+              group && (
+                <p className="text-sm text-muted-foreground">
+                  {accountText('protectedPayer')}
+                </p>
+              )
+            )}
           </li>
         ))}
       </ul>

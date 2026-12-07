@@ -9,13 +9,12 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useToast } from '@/components/ui/use-toast'
-import { useActiveUser } from '@/lib/hooks'
 import { formatDate } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { Loader2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useState } from 'react'
-import { useCurrentGroup } from './current-group-context'
+import { useActiveUser, useCurrentGroup } from './current-group-context'
 
 export const DeleteGroupNotice = () => {
   const { group, groupId } = useCurrentGroup()

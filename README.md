@@ -192,8 +192,10 @@ Defaults to `http://localhost:3000`.
 
 ### Access to a self-hosted instance
 
-Spliit is accessible without a login. Anyone with a group link can read and
-edit that group. The active participant selection is a display preference.
+Anyone with a group link can open the group and record expenses as a guest
+participant. Recording or modifying a payment for a participant linked to an
+account requires signing in with that account. The guest participant selection
+is a display preference.
 You can add instance-wide authentication at your web application firewall or
 reverse proxy without configuring authentication headers in Spliit.
 
@@ -212,8 +214,7 @@ out of shared logs.
 
 New groups are created from `/admin`. The instance has one administrator
 configured in `.env`, with the username `admin` by default. Group participants
-continue to use shared group links and can edit expenses without signing in.
-The participant selector inside a group controls the displayed identity.
+continue to use shared group links.
 
 Set the admin credentials in the server's `.env`. Use a unique password of at
 least 14 characters.
@@ -229,6 +230,22 @@ loopback HTTP address is supported for local access. Apply migrations with
 `npm ci`, restart the app with its updated environment, then open `/admin` to
 sign in. Until a password is configured, group creation is disabled. Changing
 the password and restarting invalidates existing admin sessions.
+
+### Optional user accounts
+
+Users can register at `/account`. To add a group to **My groups**, open the
+group link while signed in and choose **Join with my account**. To retain an
+existing participant and their expense history, use the group's account-linking
+button in `/admin`, then select the participant and enter the username.
+
+Guests can include linked participants in an expense split. Each linked
+participant records their own payments. In **User accounts**, an admin can set
+a temporary password. Resetting a password revokes the user's active sessions.
+
+Users can save or clear their IBAN in **My account**. Spliit displays it in
+suggested settlements where they are the recipient. Anyone with that group's
+link can see it there. Set `BASE_URL` to the browser-facing HTTPS origin when
+running accounts on a public instance.
 
 ### Default currency
 

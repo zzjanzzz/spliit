@@ -4,6 +4,8 @@ import { TRPCError } from '@trpc/server'
 
 const quotas = {
   adminSignin: { group: 8, instance: 30 },
+  accountSignin: { group: 15, instance: 300 },
+  accountSignup: { group: 0, instance: 30 },
   groups: { group: 0, instance: 100 },
   uploads: { group: 50, instance: 300 },
   scans: { group: 10, instance: 60 },

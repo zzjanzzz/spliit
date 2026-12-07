@@ -67,6 +67,7 @@ export default function BalancesAndReimbursements() {
           ) : (
             <ReimbursementList
               reimbursements={balancesData.reimbursements}
+              ibans={balancesData.ibans}
               participants={group?.participants}
               currency={getCurrencyFromGroup(group)}
               groupId={groupId}

@@ -1,3 +1,4 @@
+import { getAccount } from '@/lib/account-session'
 import { createExpense } from '@/lib/api'
 import { DocumentUnavailable } from '@/lib/document-access'
 import { documentImageExists } from '@/lib/expense-document-storage'
@@ -189,6 +190,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       return json({ error: 'busy' }, 429)
   }
 
+  const account = submission.kind === 'expense' ? await getAccount() : null
   try {
     return await prisma.$transaction(async (tx) => {
       // Hold the group against deletion and changes to its currency during
@@ -261,7 +263,10 @@ export async function POST(request: Request, { params }: RouteContext) {
           documents: document && image ? [{ ...document, id: image.id }] : [],
         })
         if (!values.success) throw new OfflineInputError('invalid')
-        await createExpense(values.data, groupId, { database: tx })
+        await createExpense(values.data, groupId, {
+          database: tx,
+          accountId: account?.id,
+        })
       }
 
       return json({ synced: true })
@@ -271,6 +276,8 @@ export async function POST(request: Request, { params }: RouteContext) {
       return json({ error: error.message }, 409)
     if (error instanceof DocumentUnavailable)
       return json({ error: 'upload' }, 409)
+    if (error instanceof TRPCError && error.code === 'FORBIDDEN')
+      return json({ error: 'account' }, 409)
     if (error instanceof TRPCError && error.code === 'TOO_MANY_REQUESTS')
       return json({ error: 'busy' }, 429)
     throw error

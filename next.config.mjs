@@ -44,6 +44,10 @@ const nextConfig = {
         headers: privateHeaders,
       },
       {
+        source: '/account',
+        headers: privateHeaders,
+      },
+      {
         source: '/admin/:path*',
         headers: privateHeaders,
       },

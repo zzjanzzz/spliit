@@ -9,7 +9,7 @@ import { Analytics } from '@/lib/analytics/analytics'
 import { getAnalyticsConfig } from '@/lib/analytics/config'
 import { effectiveBaseUrl } from '@/lib/env'
 import { TRPCProvider } from '@/trpc/client'
-import { Split } from 'lucide-react'
+import { CircleUserRound, Split } from 'lucide-react'
 import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
@@ -59,7 +59,8 @@ export const viewport: Viewport = {
   ],
 }
 
-function Content({ children }: { children: React.ReactNode }) {
+async function Content({ children }: { children: React.ReactNode }) {
+  const t = await getTranslations('Account')
   return (
     <TRPCProvider>
       <header className="fixed inset-x-0 top-0 z-40 border-b bg-card/90 backdrop-blur-md">
@@ -74,6 +75,14 @@ function Content({ children }: { children: React.ReactNode }) {
             Spliit
           </Link>
           <div className="flex min-w-0 items-center gap-1 rounded-xl border bg-background/70 p-0.5 sm:gap-1.5">
+            <Link
+              href="/account"
+              aria-label={t('title')}
+              title={t('title')}
+              className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <CircleUserRound aria-hidden className="size-5" />
+            </Link>
             <LocaleSwitcher />
             <ThemeToggle />
           </div>
