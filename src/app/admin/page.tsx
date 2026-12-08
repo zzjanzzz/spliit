@@ -145,12 +145,15 @@ export default async function AdminPage({
         aria-labelledby="admin-groups"
         className="app-panel overflow-hidden"
       >
-        <h2
-          id="admin-groups"
-          className="border-b px-4 py-3 text-lg font-semibold tracking-tight sm:px-6 sm:py-4"
-        >
-          {t('groups')}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-lg font-semibold tracking-tight sm:px-6 sm:py-4">
+          <h2 id="admin-groups">{t('groups')}</h2>
+          <Link
+            href="/admin/accounts?view=groups"
+            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {t('Accounts.browseGroups')}
+          </Link>
+        </div>
         {groups.length ? (
           <ul className="divide-y">
             {groups.slice(0, pageSize).map((group) => {

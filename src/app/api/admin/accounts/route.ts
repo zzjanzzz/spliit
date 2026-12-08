@@ -44,6 +44,10 @@ export async function POST(request: Request) {
     })
   }
   if (!username) return status('invalidUsername')
+  if (intent === 'reset' || intent === 'revokeSessions') {
+    params.delete('group')
+    params.set('user', username)
+  }
   const account = await prisma.account.findUnique({
     where: { username },
     select: { id: true },
@@ -60,6 +64,14 @@ export async function POST(request: Request) {
         participantId,
       }),
     )
+  }
+  if (intent === 'revokeSessions') {
+    await prisma.$transaction(async (tx) => {
+      // Session creation takes the same account lock.
+      await tx.$queryRaw`SELECT id FROM "Account" WHERE id = ${account.id} FOR UPDATE`
+      await tx.accountSession.deleteMany({ where: { accountId: account.id } })
+    })
+    return status('sessionsRevoked')
   }
   if (intent !== 'reset') return new Response(null, { status: 400 })
   const password = data.get('password') ?? ''

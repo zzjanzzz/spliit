@@ -10,7 +10,7 @@ import { useState } from 'react'
 
 const knownErrors = ['invalidUsername', 'usernameTaken', 'notPending'] as const
 
-export function AccountInvitationForm() {
+export function AccountInvitationForm({ username }: { username?: string }) {
   const t = useTranslations('Admin.Accounts')
   const account = useTranslations('Account')
   const router = useRouter()
@@ -21,8 +21,13 @@ export function AccountInvitationForm() {
   >()
 
   return (
-    <section className="app-panel space-y-3 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">{t('inviteTitle')}</h2>
+    <section
+      id={username ? undefined : 'invite-account'}
+      className="app-panel scroll-mt-20 space-y-3 p-4 sm:p-6"
+    >
+      <h2 className="text-lg font-semibold">
+        {t(username ? 'invitation' : 'inviteTitle')}
+      </h2>
       <form
         method="post"
         action="/api/admin/accounts"
@@ -30,8 +35,7 @@ export function AccountInvitationForm() {
         onSubmit={async (event) => {
           event.preventDefault()
           if (pending) return
-          const submitter = (event.nativeEvent as SubmitEvent).submitter
-          const data = new FormData(event.currentTarget, submitter)
+          const data = new FormData(event.currentTarget)
           setPending(true)
           setLink('')
           setError(undefined)
@@ -40,8 +44,8 @@ export function AccountInvitationForm() {
               method: 'POST',
               redirect: 'error',
               body: new URLSearchParams({
-                intent: String(data.get('intent') ?? 'create'),
-                username: String(data.get('username') ?? ''),
+                intent: username ? 'renew' : 'create',
+                username: username ?? String(data.get('username') ?? ''),
               }),
             })
             const result = (await response.json()) as {
@@ -64,35 +68,40 @@ export function AccountInvitationForm() {
           }
         }}
       >
-        <div className="space-y-2">
-          <Label htmlFor="invite-username">{account('username')}</Label>
-          <Input
-            id="invite-username"
-            name="username"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={32}
-            required
-          />
-          <p className="text-sm text-muted-foreground">
-            {account('usernameHint')}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" name="intent" value="create" disabled={pending}>
-            {t('createInvite')}
-          </Button>
-          <Button
-            type="submit"
-            name="intent"
-            value="renew"
-            variant="outline"
-            disabled={pending}
-          >
-            {t('renewInvite')}
-          </Button>
-        </div>
+        <input
+          type="hidden"
+          name="intent"
+          value={username ? 'renew' : 'create'}
+        />
+        {username ? (
+          <>
+            <input type="hidden" name="username" value={username} />
+            <p className="text-sm text-muted-foreground">{t('renewHint')}</p>
+          </>
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="invite-username">{account('username')}</Label>
+            <Input
+              id="invite-username"
+              name="username"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={32}
+              required
+            />
+            <p className="text-sm text-muted-foreground">
+              {account('usernameHint')}
+            </p>
+          </div>
+        )}
+        <Button
+          type="submit"
+          variant={username ? 'outline' : 'default'}
+          disabled={pending}
+        >
+          {t(username ? 'renewInvite' : 'createInvite')}
+        </Button>
       </form>
       {error && (
         <p role="alert" className="text-sm text-destructive">

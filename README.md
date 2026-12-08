@@ -239,6 +239,10 @@ once and expires after 24 hours. An admin can generate a replacement for a
 pending account, which invalidates the previous link. Set `BASE_URL` to the
 public address so the generated links reach your instance.
 
+Search the **Accounts** and **Groups** directories to find members and
+participant links. The account detail shows its group memberships and active
+sessions, with actions to sign out all devices or reset the password.
+
 Users sign in at `/account` or choose **Join with my account** from a group
 link. Guests can still access a group through its link. Groups saved to the
 account also appear on the home page after
