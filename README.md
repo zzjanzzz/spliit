@@ -62,8 +62,8 @@ Here is the current state of translation:
 
 ## Run locally with Node.js
 
-Install Node.js 24 (with npm 11) and start a PostgreSQL service, or use an
-existing PostgreSQL server. Create a database for Spliit and a login role
+Install Node.js 26 LTS (with npm 11 or newer) and start a PostgreSQL service,
+or use an existing PostgreSQL server. Create a database for Spliit and a login role
 that owns it. For example, on a local PostgreSQL installation, run
 `createuser --pwprompt spliit` and `createdb --owner=spliit spliit` as a
 PostgreSQL administrator.
@@ -119,6 +119,54 @@ Adjust the Node.js binary and repository paths to match your installation. On
 updates, run `npm ci` and `npm run build` before restarting the service.
 If you enable attachments or receipt scanning, set `EXPENSE_DOCUMENTS_DIR`
 to an absolute, writable path outside the build directory.
+
+### Upgrade an existing Debian or Ubuntu installation to Node.js 26
+
+Run these commands as root to add the NodeSource APT repository for Node 26
+and install its `nodejs` package.
+
+```bash
+apt update && apt install -y ca-certificates curl
+curl -fsSLo /root/nodesource-setup.sh https://deb.nodesource.com/setup_26.x
+bash /root/nodesource-setup.sh && apt install nodejs
+/usr/bin/node --version
+```
+
+Check that the version starts with `v26.`. Pull and build the release as the
+Spliit service user, using the APT-installed runtime.
+
+```bash
+runuser -u spliit -- env PATH="/usr/bin:/bin:$PATH" bash -eu <<'SH'
+cd /opt/spliit
+git pull --ff-only
+node --version
+npm ci
+npm run build
+SH
+```
+
+If the systemd service uses a Node.js binary under `/opt`, run
+`systemctl edit spliit` once and update `ExecStart`. Keep any
+installation-specific arguments from the existing service.
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/node --env-file=/opt/spliit/.env /opt/spliit/.next/standalone/server.js
+```
+
+Restart and check the service. Adjust the readiness URL if your installation
+uses a different address or port.
+
+```bash
+systemctl daemon-reload
+systemctl restart spliit
+curl -fsS http://127.0.0.1:3000/api/health/readiness
+```
+
+Future Node 26 updates use `apt update && apt install --only-upgrade nodejs`.
+Restart Spliit after APT installs a newer Node.js version. Update any local
+build script that still points to a Node.js binary under `/opt`.
 
 ### Capture expenses offline
 

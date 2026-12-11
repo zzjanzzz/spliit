@@ -1,4 +1,9 @@
-import JSDOMEnvironment from 'jest-environment-jsdom'
+import type {
+  EnvironmentContext,
+  JestEnvironmentConfig,
+} from '@jest/environment'
+import BaseJSDOMEnvironment from '@jest/environment-jsdom-abstract'
+import * as jsdom from 'jsdom'
 
 /**
  * The jsdom environment with the process timezone pinned to the project's
@@ -8,10 +13,8 @@ import JSDOMEnvironment from 'jest-environment-jsdom'
  * itself; the environment runs in the worker's real process, where Node
  * resets its timezone whenever `process.env.TZ` is assigned.
  */
-export default class TimezoneEnvironment extends JSDOMEnvironment {
-  constructor(
-    ...[config, context]: ConstructorParameters<typeof JSDOMEnvironment>
-  ) {
+export default class TimezoneEnvironment extends BaseJSDOMEnvironment {
+  constructor(config: JestEnvironmentConfig, context: EnvironmentContext) {
     const { tz, ...testEnvironmentOptions } =
       config.projectConfig.testEnvironmentOptions
     if (typeof tz === 'string') process.env.TZ = tz
@@ -21,6 +24,7 @@ export default class TimezoneEnvironment extends JSDOMEnvironment {
         projectConfig: { ...config.projectConfig, testEnvironmentOptions },
       },
       context,
+      jsdom,
     )
   }
 }

@@ -22,6 +22,9 @@ jest.mock('../lib/env', () => ({
 jest.mock('../lib/featureFlags', () => ({
   getRuntimeFeatureFlags: async () => ({ enableCategoryExtract: true }),
 }))
+jest.mock('../lib/security-usage', () => ({
+  reserveUsage: async () => true,
+}))
 jest.mock('../lib/api', () => ({
   getGroup: async () => ({ deleteAt: null }),
   getCategories: async () => [
