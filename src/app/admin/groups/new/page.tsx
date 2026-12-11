@@ -13,8 +13,7 @@ export async function generateMetadata() {
 export default async function AdminCreateGroupPage() {
   if (!(await hasAdminSession())) redirect('/admin')
   const t = await getTranslations('Admin')
-  const defaultCurrencyCode =
-    env.DEFAULT_CURRENCY_CODE ?? env.NEXT_PUBLIC_DEFAULT_CURRENCY_CODE ?? 'USD'
+  const defaultCurrencyCode = env.DEFAULT_CURRENCY_CODE ?? 'USD'
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6 sm:py-10">
       <Link href="/admin" className="text-sm text-primary hover:underline">

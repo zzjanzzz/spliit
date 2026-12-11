@@ -18,13 +18,3 @@ export function parseDocumentUrl(url: string) {
     ? { groupId, id }
     : null
 }
-
-export function legacyDocumentUrl(value: string) {
-  const url = URL.parse(value)
-  return url &&
-    ['https:', 'http:'].includes(url.protocol) &&
-    !url.username &&
-    !url.password
-    ? url.href
-    : null
-}

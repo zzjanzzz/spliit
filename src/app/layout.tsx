@@ -5,7 +5,7 @@ import { ServiceWorkerRegistration } from '@/components/service-worker-registrat
 import { ThemeProvider } from '@/components/theme-provider'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Toaster } from '@/components/ui/toaster'
-import { effectiveBaseUrl } from '@/lib/env'
+import { env } from '@/lib/env'
 import { TRPCProvider } from '@/trpc/client'
 import { CircleUserRound, Split } from 'lucide-react'
 import type { Metadata, Viewport } from 'next'
@@ -18,7 +18,7 @@ import './globals.css'
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('Homepage')
   return {
-    metadataBase: new URL(effectiveBaseUrl),
+    metadataBase: new URL(env.BASE_URL),
     title: {
       default: t('metaTitle'),
       template: '%s · Spliit',

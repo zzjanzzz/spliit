@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
-import { legacyDocumentUrl, parseDocumentUrl } from '@/lib/expense-document-url'
+import { parseDocumentUrl } from '@/lib/expense-document-url'
 import { randomId } from '@/lib/random'
 import { ExpenseFormValues } from '@/lib/schemas'
 import { uploadExpenseDocument } from '@/lib/upload-expense-document'
@@ -234,37 +234,23 @@ export function DocumentThumbnail({
             setApi={setApi}
           >
             <CarouselContent>
-              {documents.map((document) => {
-                const external = legacyDocumentUrl(document.url)
-                return (
-                  <CarouselItem key={document.id}>
-                    {parseDocumentUrl(document.url) ? (
-                      <Image
-                        className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
-                        src={document.url}
-                        width={document.width}
-                        height={document.height}
-                        alt=""
-                      />
-                    ) : (
-                      <div className="grid min-h-48 place-items-center text-center">
-                        {external ? (
-                          <a
-                            href={external}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                          >
-                            {t('openExternal')}
-                          </a>
-                        ) : (
-                          <p>{t('unavailable')}</p>
-                        )}
-                      </div>
-                    )}
-                  </CarouselItem>
-                )
-              })}
+              {documents.map((document) => (
+                <CarouselItem key={document.id}>
+                  {parseDocumentUrl(document.url) ? (
+                    <Image
+                      className="object-contain w-[calc(100vw-32px)] h-[calc(100dvh-32px-40px-16px-48px)] sm:w-[calc(100vw-32px-32px)] sm:h-[calc(100dvh-32px-40px-16px-32px-48px)]"
+                      src={document.url}
+                      width={document.width}
+                      height={document.height}
+                      alt=""
+                    />
+                  ) : (
+                    <div className="grid min-h-48 place-items-center text-center">
+                      <p>{t('unavailable')}</p>
+                    </div>
+                  )}
+                </CarouselItem>
+              ))}
             </CarouselContent>
             {documents.length > 1 && (
               <>

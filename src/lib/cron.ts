@@ -1,9 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 
-/**
- * Whether an Authorization header is `Bearer <secret>`, as Vercel Cron sends it
- * when CRON_SECRET is set. Compared in constant time.
- */
+/** Compare the scheduled job's bearer token in constant time. */
 export function isValidCronAuthorization(
   authorization: string | null,
   secret: string,

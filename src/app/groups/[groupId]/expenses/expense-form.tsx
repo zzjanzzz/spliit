@@ -41,7 +41,6 @@ import {
   convertToGroupCurrency,
   convertToOriginalCurrency,
 } from '@/lib/currency-conversion'
-import { MAX_DOCUMENT_SIDE, parseDocumentUrl } from '@/lib/expense-document-url'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { useCurrencyRate } from '@/lib/hooks'
 import { randomId } from '@/lib/random'
@@ -49,7 +48,6 @@ import {
   getReceiptAllocation,
   type SavedReceiptItems,
 } from '@/lib/receipt-items'
-import { parseReceiptShares } from '@/lib/receipt-split'
 import {
   EXPENSE_NOTES_MAX,
   ExpenseFormInput,
@@ -248,29 +246,8 @@ export function ExpenseForm({
     )
   const prefilledAmount = itemAllocation
     ? amountAsDecimal(itemAllocation.amount, groupCurrency)
-    : (receiptPrefill?.amount ?? (Number(searchParams.get('amount')) || 0))
-  const prefilledTitle = receiptPrefill
-    ? receiptPrefill.title
-    : searchParams.get('title')
-  const prefilledDate = receiptPrefill
-    ? receiptPrefill.date
-    : searchParams.get('date')
-  const prefilledCategoryId = receiptPrefill
-    ? receiptPrefill.categoryId
-    : searchParams.get('categoryId')
-  const imageUrl = searchParams.get('imageUrl')
-  const imageWidth = Number(searchParams.get('imageWidth'))
-  const imageHeight = Number(searchParams.get('imageHeight'))
-  const legacyReceiptImage =
-    imageUrl &&
-    parseDocumentUrl(imageUrl)?.groupId === group.id &&
-    [imageWidth, imageHeight].every(
-      (value) =>
-        Number.isInteger(value) && value >= 1 && value <= MAX_DOCUMENT_SIDE,
-    )
-      ? { url: imageUrl, width: imageWidth, height: imageHeight }
-      : null
-  const receiptImage = receiptPrefill?.document ?? legacyReceiptImage
+    : (receiptPrefill?.amount ?? 0)
+  const receiptImage = receiptPrefill?.document
   const wholeReceiptParticipants = receiptPrefill?.wholeReceiptParticipants
   const wholeReceiptPaidFor =
     wholeReceiptParticipants &&
@@ -279,20 +256,6 @@ export function ExpenseForm({
         ? [{ participant: id, shares: '1' }]
         : [],
     )
-  const receiptShares = itemAllocation
-    ? new Map(
-        itemAllocation.paidFor.map(({ participant, shares }) => [
-          participant,
-          shares,
-        ]),
-      )
-    : isCreate && !isRepayment && !receiptPrefill && receiptImage
-      ? parseReceiptShares(
-          searchParams.getAll('receiptShare'),
-          group.participants.map(({ id }) => id),
-          amountAsMinorUnits(prefilledAmount, groupCurrency),
-        )
-      : null
   const form = useForm<ExpenseFormInput, any, ExpenseFormValues>({
     resolver: zodResolver(expenseFormSchema),
     defaultValues: expense
@@ -361,24 +324,24 @@ export function ExpenseForm({
             recurrenceRule: RecurrenceRule.NONE,
           }
         : {
-            title: prefilledTitle ?? '',
-            expenseDate: prefilledDate
-              ? new Date(prefilledDate)
+            title: receiptPrefill?.title ?? '',
+            expenseDate: receiptPrefill?.date
+              ? new Date(receiptPrefill.date)
               : getTodayForDateInput(),
             amount: prefilledAmount,
             originalCurrency: group.currencyCode ?? undefined,
             originalAmount: undefined,
             conversionRate: undefined,
-            category: Number(prefilledCategoryId ?? 0), // category with Id 0 is General
-            paidFor: receiptShares
-              ? Array.from(receiptShares, ([participant, shares]) => ({
+            category: receiptPrefill?.categoryId ?? 0, // category with Id 0 is General
+            paidFor: itemAllocation
+              ? itemAllocation.paidFor.map(({ participant, shares }) => ({
                   participant,
                   shares: formatAmountAsDecimal(shares, groupCurrency),
                 }))
               : (wholeReceiptPaidFor ?? defaultSplittingOptions.paidFor),
             paidBy: getSelectedPayer(),
             isReimbursement: false,
-            splitMode: receiptShares
+            splitMode: itemAllocation
               ? 'BY_AMOUNT'
               : wholeReceiptPaidFor
                 ? 'EVENLY'

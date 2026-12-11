@@ -39,8 +39,10 @@ Open `http://localhost:3000` for development.
 
 ## Self-host on a Node.js server
 
-Use the same PostgreSQL and `.env` setup as above. From the repository directory,
-run the following as the Spliit service user:
+On Debian or Ubuntu, install Node.js 26 using the
+[NodeSource APT repository](https://deb.nodesource.com/setup_26.x), then install
+`nodejs` with APT. Use the same PostgreSQL and `.env` setup as above. From the
+repository directory, run the following as the Spliit service user:
 
 ```sh
 npm ci
@@ -76,52 +78,6 @@ Adjust the Node.js binary and repository paths to match your installation. On
 updates, run `npm ci` and `npm run build` before restarting the service.
 If you enable attachments or receipt scanning, set `EXPENSE_DOCUMENTS_DIR`
 to an absolute, writable path outside the build directory.
-
-### Upgrade an existing Debian or Ubuntu installation to Node.js 26
-
-Run these commands as root to add the NodeSource APT repository for Node 26
-and install its `nodejs` package.
-
-```bash
-apt update && apt install -y ca-certificates curl
-curl -fsSLo /root/nodesource-setup.sh https://deb.nodesource.com/setup_26.x
-bash /root/nodesource-setup.sh && apt install nodejs
-/usr/bin/node --version
-```
-
-Check that the version starts with `v26.`. Pull and build the release as the
-Spliit service user, using the APT-installed runtime.
-
-```bash
-runuser -u spliit -- env PATH="/usr/bin:/bin:$PATH" bash -eu <<'SH'
-cd /opt/spliit
-git pull --ff-only
-node --version
-npm ci
-npm run build
-SH
-```
-
-For a custom service at `/etc/systemd/system/spliit.service`, update
-`ExecStart` to use `/usr/bin/node` and keep any installation-specific
-arguments. Check any existing drop-ins for an older binary path.
-
-```ini
-ExecStart=/usr/bin/node --env-file=/opt/spliit/.env /opt/spliit/.next/standalone/server.js
-```
-
-Restart and check the service. Adjust the readiness URL if your installation
-uses a different address or port.
-
-```bash
-systemctl daemon-reload
-systemctl restart spliit
-curl -fsS http://127.0.0.1:3000/api/health/readiness
-```
-
-Future Node 26 updates use `apt update && apt install --only-upgrade nodejs`.
-Restart Spliit after APT installs a newer Node.js version. Update any local
-build script that still points to a Node.js binary under `/opt`.
 
 ### Capture expenses offline
 
@@ -254,22 +210,6 @@ DEFAULT_CURRENCY_CODE=EUR
 
 Defaults to `USD`.
 
-### Migrating from the `NEXT_PUBLIC_*` variables
-
-Next.js inlines `NEXT_PUBLIC_`-prefixed variables at build time. Use the runtime
-variables below to configure the server at startup:
-
-| Old (build-time)                       | New (runtime)              |
-| -------------------------------------- | -------------------------- |
-| `NEXT_PUBLIC_BASE_URL`                 | `BASE_URL`                 |
-| `NEXT_PUBLIC_DEFAULT_CURRENCY_CODE`    | `DEFAULT_CURRENCY_CODE`    |
-| `NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS` | `ENABLE_EXPENSE_DOCUMENTS` |
-| `NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT`   | `ENABLE_RECEIPT_EXTRACT`   |
-| `NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT`  | `ENABLE_CATEGORY_EXTRACT`  |
-
-The old variables are still supported. To migrate, use the runtime names in your
-`.env` or service environment.
-
 ## Opt-in features
 
 ### Expense documents
@@ -285,21 +225,16 @@ EXPENSE_DOCUMENTS_DIR=expense-documents
 The app writes the files to the server's filesystem. Run it on a host with
 persistent, writable storage and back up the directory with the database.
 Use an absolute directory outside the web root and give the Spliit service
-account access to it. Set a filesystem quota or use a dedicated volume so legacy files
-and pending cleanup cannot fill the system disk.
+account access to it. Set a filesystem quota or use a dedicated volume
+to keep uploads from filling the system disk.
 
 New uploads expire after 24 hours if they have no attachment or scan reference.
 Removing the last reference blocks new downloads immediately. The Node process
-cleans up the corresponding files in the background. It also accounts for
-existing attachments in the storage limits as it reconciles the directory.
-The storage limits are 250 MiB per group and 2,000 MiB per instance. Uploads,
+cleans up the corresponding files in the background. The storage limits are
+250 MiB per group and 2,000 MiB per instance. Uploads,
 scans and exports have hourly limits per group and instance. Group creation
 has an hourly instance limit. Exports return HTTP 413
 when a group's record count exceeds the supported export size.
-
-New uploads use the local directory. Existing S3 attachments can be opened
-explicitly from the attachment dialog while their original URLs remain
-accessible. Old objects are managed in the original bucket.
 
 ### Group deletion
 
@@ -321,10 +256,8 @@ CRON_SECRET=a-long-random-string
 curl -H "Authorization: Bearer $CRON_SECRET" https://your-instance/api/cron/purge-deleted-groups
 ```
 
-On Vercel, `vercel.json` already schedules this call daily as a
-[cron job](https://vercel.com/docs/cron-jobs), which sends the header
-automatically. The response lists the purged groups; it has a 500 status when
-some failed, in which case they are retried on the next call.
+The response lists the purged groups. It returns HTTP 500 for failed purges,
+which are retried on the next scheduled call.
 
 Once its deletion date has passed, a group can no longer be restored, even if
 it has not been purged yet. If you disable the feature later, groups that were

@@ -863,11 +863,7 @@ async function createRecurringExpenses(groupId: string) {
 
     let currentExpenseRecord = recurringExpenseLink.currentFrameExpense
     let currentReccuringExpenseLinkId = recurringExpenseLink.id
-    const anchorDay =
-      recurringExpenseLink.anchorDay ??
-      (usesAnchorDay(currentExpenseRecord.recurrenceRule)
-        ? currentExpenseRecord.expenseDate.getUTCDate()
-        : null)
+    const anchorDay = recurringExpenseLink.anchorDay
 
     while (newExpenseDate < utcDateFromLocal) {
       if (remaining-- === 0) return

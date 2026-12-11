@@ -2,7 +2,7 @@ import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { effectiveBaseUrl } from '@/lib/env'
+import { env } from '@/lib/env'
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
 import { getTranslations } from 'next-intl/server'
@@ -59,7 +59,7 @@ export async function GroupDetails({ groupId }: { groupId: string }) {
               <Link href={path}>{t('openGroup')}</Link>
             </Button>
             <CopyButton
-              text={new URL(path, effectiveBaseUrl).href}
+              text={new URL(path, env.BASE_URL).href}
               title={t('copyGroup')}
             />
           </div>

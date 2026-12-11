@@ -301,28 +301,12 @@ describe('createRecurringExpenses', () => {
     expect(created[0].recurringExpenseLink.create.anchorDay).toBe(31)
   })
 
-  it('derives the anchor day of a link created before the column existed', async () => {
-    const { createExpense, updateLink } = setUp({
-      recurrenceRule: 'MONTHLY',
-      expenseDate: new Date(Date.UTC(2025, 0, 31)),
-      nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
-      anchorDay: null,
-    })
-
-    await getGroupExpenses('group-1')
-
-    const created = createExpense.mock.calls.map(([{ data }]) => data)
-    expect(day(created[1].expenseDate)).toBe('2025-03-31')
-    expect(created[0].recurringExpenseLink.create.anchorDay).toBe(31)
-    expect(updateLink.mock.calls[0][0].data.anchorDay).toBe(31)
-  })
-
   it('repeats a yearly expense on 29 February in common years', async () => {
     const { createExpense } = setUp({
       recurrenceRule: 'YEARLY',
       expenseDate: new Date(Date.UTC(2024, 1, 29)),
       nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
-      anchorDay: null,
+      anchorDay: 29,
     })
 
     await getGroupExpenses('group-1')

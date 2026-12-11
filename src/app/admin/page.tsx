@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { hasAdminSession } from '@/lib/admin-session'
-import { effectiveBaseUrl, env } from '@/lib/env'
+import { env } from '@/lib/env'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { availableGroupWhere } from '@/lib/group-availability'
 import { prisma } from '@/lib/prisma'
@@ -194,7 +194,7 @@ export default async function AdminPage({
                     </Link>
                   </Button>
                   <CopyButton
-                    text={new URL(path, effectiveBaseUrl).href}
+                    text={new URL(path, env.BASE_URL).href}
                     title={t('copyLink', { group: group.name })}
                   />
                 </li>

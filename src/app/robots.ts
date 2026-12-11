@@ -1,4 +1,4 @@
-import { effectiveBaseUrl } from '@/lib/env'
+import { env } from '@/lib/env'
 import { MetadataRoute } from 'next'
 
 // Rendered per request: a statically prerendered robots.txt would bake in the
@@ -12,6 +12,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: '/groups/',
     },
-    sitemap: `${effectiveBaseUrl}/sitemap.xml`,
+    sitemap: `${env.BASE_URL}/sitemap.xml`,
   }
 }

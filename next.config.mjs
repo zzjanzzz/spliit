@@ -15,7 +15,6 @@ const nextConfig = {
     unoptimized: true,
   },
   reactCompiler: true,
-  // Required to run in a codespace (see https://github.com/vercel/next.js/issues/58019)
   experimental: {
     serverActions: {
       // localhost:3000 covers local development. The configured base URL
@@ -24,7 +23,7 @@ const nextConfig = {
       // evaluated before the env schema runs, and its `Invalid URL` is far less
       // useful than the validation error the schema is about to produce.
       allowedOrigins: (() => {
-        const base = process.env.BASE_URL || process.env.NEXT_PUBLIC_BASE_URL
+        const base = process.env.BASE_URL
         try {
           return ['localhost:3000', ...(base ? [new URL(base).host] : [])]
         } catch {

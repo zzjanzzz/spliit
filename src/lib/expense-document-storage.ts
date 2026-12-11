@@ -114,7 +114,6 @@ export async function documentImageExists(groupId: string, id: string) {
 }
 
 export async function deleteGroupDocumentImages(groupId: string) {
-  // IDs from older installations may fall outside the local storage format.
   if (!isDocumentGroupId(groupId)) return
   await rm(groupDirectory(groupId), { recursive: true, force: true })
 }

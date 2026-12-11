@@ -47,7 +47,7 @@ const formattedReceiptSchema = receiptMetadataSchema.extend({
     .max(MAX_RECEIPT_ITEMS),
 })
 
-// Stored scan results from older versions may still have missing prices.
+// Unclear amounts are left empty for manual review.
 export type Receipt = z.output<typeof receiptMetadataSchema> & {
   amount: number | null
   items: { name: string; amount: number | null }[]

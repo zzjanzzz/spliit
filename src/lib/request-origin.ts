@@ -1,4 +1,4 @@
-import { effectiveBaseUrl } from '@/lib/env'
+import { env } from '@/lib/env'
 
 export function isSameOriginWrite(request: Request) {
   const site = request.headers.get('sec-fetch-site')
@@ -11,6 +11,6 @@ export function isSameOriginWrite(request: Request) {
   // reverse proxy that changes the internal origin of the upstream request.
   return (
     origin === URL.parse(request.url)?.origin ||
-    origin === URL.parse(effectiveBaseUrl)?.origin
+    origin === URL.parse(env.BASE_URL)?.origin
   )
 }

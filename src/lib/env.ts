@@ -19,20 +19,10 @@ const envSchema = z
   .object({
     POSTGRES_URL_NON_POOLING: z.string().url(),
     POSTGRES_PRISMA_URL: z.string().url(),
-    // Runtime override for the public base URL. Takes precedence over
-    // NEXT_PUBLIC_BASE_URL, which is baked in at build time.
     BASE_URL: z.preprocess(
       interpretBlankEnvVarAsUndefined,
-      z.string().trim().url().optional(),
+      z.string().trim().url().default('http://localhost:3000'),
     ),
-    NEXT_PUBLIC_BASE_URL: z
-      .string()
-      .optional()
-      .default(
-        process.env.VERCEL_URL
-          ? `https://${process.env.VERCEL_URL}`
-          : 'http://localhost:3000',
-      ),
     SPLIIT_ADMIN_USERNAME: z.string().trim().min(1).max(64).default('admin'),
     SPLIIT_ADMIN_CLIENT_IP_HEADER: z.preprocess(
       interpretBlankEnvVarAsUndefined,
@@ -54,23 +44,14 @@ const envSchema = z
         )
         .optional(),
     ),
-    NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS: z.preprocess(
-      interpretEnvVarAsBool,
-      z.boolean().default(false),
-    ),
-    // Next.js inlines NEXT_PUBLIC_* variables at build time. The runtime flag
-    // is read when Node.js starts. Either flag enables the feature.
     ENABLE_EXPENSE_DOCUMENTS: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),
     ),
-    // Runtime override for the currency pre-selected on the new-group form.
-    // Takes precedence over NEXT_PUBLIC_DEFAULT_CURRENCY_CODE.
     DEFAULT_CURRENCY_CODE: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
-    NEXT_PUBLIC_DEFAULT_CURRENCY_CODE: z.string().optional(),
     EXPENSE_DOCUMENTS_DIR: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.string().trim().default('expense-documents'),
@@ -82,25 +63,14 @@ const envSchema = z
       z.boolean().default(false),
     ),
     // Bearer token the scheduled jobs under /api/cron must be called with.
-    // They are disabled while it is unset. Vercel Cron sends it automatically.
     CRON_SECRET: z.preprocess(
       interpretBlankEnvVarAsUndefined,
       z.string().trim().optional(),
     ),
-    NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT: z.preprocess(
-      interpretEnvVarAsBool,
-      z.boolean().default(false),
-    ),
-    // Runtime (non-public) counterpart, see ENABLE_EXPENSE_DOCUMENTS above.
     ENABLE_RECEIPT_EXTRACT: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),
     ),
-    NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT: z.preprocess(
-      interpretEnvVarAsBool,
-      z.boolean().default(false),
-    ),
-    // Runtime (non-public) counterpart, see ENABLE_EXPENSE_DOCUMENTS above.
     ENABLE_CATEGORY_EXTRACT: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),
@@ -161,7 +131,7 @@ const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
-    const adminOrigin = URL.parse(env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL)
+    const adminOrigin = URL.parse(env.BASE_URL)
     if (
       env.SPLIIT_ADMIN_PASSWORD &&
       adminOrigin?.protocol !== 'https:' &&
@@ -176,12 +146,6 @@ const envSchema = z
         message:
           'Admin sign-in requires an HTTPS BASE_URL or an HTTP loopback address.',
       })
-    // Either spelling enables the feature, so either has to satisfy the
-    // dependency checks below.
-    const enableReceiptExtract =
-      env.ENABLE_RECEIPT_EXTRACT || env.NEXT_PUBLIC_ENABLE_RECEIPT_EXTRACT
-    const enableCategoryExtract =
-      env.ENABLE_CATEGORY_EXTRACT || env.NEXT_PUBLIC_ENABLE_CATEGORY_EXTRACT
     if (env.ENABLE_GROUP_DELETION && !env.CRON_SECRET) {
       ctx.addIssue({
         code: ZodIssueCode.custom,
@@ -190,7 +154,7 @@ const envSchema = z
       })
     }
     if (
-      enableReceiptExtract &&
+      env.ENABLE_RECEIPT_EXTRACT &&
       (!env.OLLAMA_BASE_URL ||
         !env.OLLAMA_RECEIPT_OCR_MODEL ||
         !env.OLLAMA_RECEIPT_MODEL)
@@ -203,7 +167,7 @@ const envSchema = z
     }
     const ollama = env.OLLAMA_BASE_URL && URL.parse(env.OLLAMA_BASE_URL)
     if (
-      enableReceiptExtract &&
+      env.ENABLE_RECEIPT_EXTRACT &&
       ollama &&
       ollama.protocol === 'http:' &&
       !['localhost', '127.0.0.1', '[::1]'].includes(ollama.hostname) &&
@@ -216,7 +180,7 @@ const envSchema = z
           'Remote Ollama requires HTTPS. Set OLLAMA_ALLOW_INSECURE_TRANSPORT only for an externally protected connection.',
       })
     }
-    if (enableCategoryExtract && !env.OPENAI_API_KEY) {
+    if (env.ENABLE_CATEGORY_EXTRACT && !env.OPENAI_API_KEY) {
       ctx.addIssue({
         code: ZodIssueCode.custom,
         message: 'Category extraction requires OPENAI_API_KEY',
@@ -225,7 +189,3 @@ const envSchema = z
   })
 
 export const env = envSchema.parse(process.env)
-
-// The base URL to use everywhere: the runtime override when set, otherwise the
-// value baked in at build time.
-export const effectiveBaseUrl = env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL

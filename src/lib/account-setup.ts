@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHash, randomBytes } from 'node:crypto'
 import { hashAccountPassword } from '@/lib/account-password'
-import { effectiveBaseUrl } from '@/lib/env'
+import { env } from '@/lib/env'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 
@@ -31,7 +31,7 @@ export async function issueAccountSetupLink(username: string, renew: boolean) {
   }
   // The fragment stays out of HTTP requests and access logs. The form submits
   // it in the request body only when the user chooses a password.
-  const link = new URL('/account/setup', effectiveBaseUrl)
+  const link = new URL('/account/setup', env.BASE_URL)
   link.hash = token
   return { link: link.href }
 }

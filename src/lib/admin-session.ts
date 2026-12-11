@@ -1,11 +1,11 @@
 import 'server-only'
 import { createHash, randomBytes } from 'node:crypto'
-import { effectiveBaseUrl, env } from '@/lib/env'
+import { env } from '@/lib/env'
 import { prisma } from '@/lib/prisma'
 import { cookies } from 'next/headers'
 
 const sessionDurationMs = 12 * 60 * 60 * 1000
-const secure = new URL(effectiveBaseUrl).protocol === 'https:'
+const secure = new URL(env.BASE_URL).protocol === 'https:'
 const cookieName = secure ? '__Host-spliit-admin' : 'spliit-admin'
 const cookieOptions = {
   httpOnly: true,

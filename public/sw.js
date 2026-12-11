@@ -209,7 +209,7 @@ function refreshOfflineHistory(groupId) {
   if (pending) return pending
   const refresh = (async () => {
     const offline = self.SpliitOffline
-    // Older offline setups add history only after the user updates group data.
+    // Refresh only groups that still have a saved history snapshot.
     if (!(await offline.readGroup(groupId))?.history) return
     const snapshot = await offline.downloadGroup(groupId)
     const changed = snapshot
