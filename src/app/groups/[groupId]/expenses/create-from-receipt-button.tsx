@@ -30,7 +30,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import type { Locale } from '@/i18n/request'
-import { useAnalytics } from '@/lib/analytics/context'
 import type { Currency } from '@/lib/currency'
 import {
   documentUploadPath,
@@ -200,7 +199,6 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
   const { groupId } = useCurrentGroup()
   const t = useTranslations('CreateFromReceipt')
   const { toast } = useToast()
-  const sendEvent = useAnalytics()
   const utils = trpc.useUtils()
   const enqueue = trpc.groups.receipts.enqueue.useMutation()
   const [editFile, setEditFile] = useState<File | null>(null)
@@ -228,10 +226,6 @@ function ReceiptUpload({ onQueued }: { onQueued: () => void }) {
         height: upload.height,
         translationLocale: autoTranslate ? translationLocale : undefined,
       })
-      sendEvent(
-        { event: 'expense: scan receipt', props: {} },
-        `/groups/${groupId}/expenses`,
-      )
       void utils.groups.receipts.list.invalidate({ groupId })
       toast({ title: t('Queue.added') })
       onQueued()
@@ -572,7 +566,6 @@ function ReceiptDialogContent({
   onClose: () => void
 }) {
   const { groupId, group } = useCurrentGroup()
-  const sendEvent = useAnalytics()
   const { data: categoriesData } = trpc.categories.list.useQuery()
   const categories = categoriesData?.categories
   const locale = useLocale()
@@ -1609,10 +1602,6 @@ function ReceiptDialogContent({
                 receiptScanId: job.id,
                 receiptDraftId: draftId,
               })
-              sendEvent(
-                { event: 'expense: create from receipt', props: {} },
-                `/groups/${groupId}/expenses`,
-              )
               router.push(`/groups/${group.id}/expenses/create?${params}`)
             } catch {
               toast({ title: t('Saved.saveError'), variant: 'destructive' })

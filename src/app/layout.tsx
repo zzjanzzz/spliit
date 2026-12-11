@@ -5,8 +5,6 @@ import { ServiceWorkerRegistration } from '@/components/service-worker-registrat
 import { ThemeProvider } from '@/components/theme-provider'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Toaster } from '@/components/ui/toaster'
-import { Analytics } from '@/lib/analytics/analytics'
-import { getAnalyticsConfig } from '@/lib/analytics/config'
 import { effectiveBaseUrl } from '@/lib/env'
 import { TRPCProvider } from '@/trpc/client'
 import { CircleUserRound, Split } from 'lucide-react'
@@ -102,7 +100,6 @@ export default async function RootLayout({
 }) {
   const locale = await getLocale()
   const messages = await getMessages()
-  const analyticsConfig = await getAnalyticsConfig()
   return (
     <html
       lang={locale}
@@ -115,20 +112,18 @@ export default async function RootLayout({
               `useTranslations`, which needs NextIntlClientProvider in its
               ancestor tree. */}
           <ServiceWorkerRegistration />
-          <Analytics config={analyticsConfig}>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            >
-              <Suspense>
-                <ProgressBar />
-              </Suspense>
-              <ApplePwaSplash icon="/icons/spliit-512.png" />
-              <Content>{children}</Content>
-            </ThemeProvider>
-          </Analytics>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="system"
+            enableSystem
+            disableTransitionOnChange
+          >
+            <Suspense>
+              <ProgressBar />
+            </Suspense>
+            <ApplePwaSplash icon="/icons/spliit-512.png" />
+            <Content>{children}</Content>
+          </ThemeProvider>
         </NextIntlClientProvider>
       </body>
     </html>

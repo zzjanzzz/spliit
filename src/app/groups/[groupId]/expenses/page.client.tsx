@@ -8,7 +8,6 @@ import {
 import { ExpenseList } from '@/app/groups/[groupId]/expenses/expense-list'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { TrackPage } from '@/lib/analytics/track-page'
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -48,7 +47,6 @@ export default function GroupExpensesPageClient({
 
   return (
     <>
-      <TrackPage path={`/groups/${groupId}/expenses`} />
       <Card className="min-w-0 overflow-hidden">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 pt-4 sm:flex sm:flex-wrap sm:px-6 sm:pt-6">
           <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:me-auto sm:text-2xl">

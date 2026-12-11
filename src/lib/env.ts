@@ -1,7 +1,6 @@
 import { MAX_ADMIN_PASSWORD_BYTES } from '@/lib/admin-password'
 import { MAX_DOCUMENT_SIDE } from '@/lib/expense-document-url'
 import { z, ZodIssueCode } from 'zod'
-import { ANALYTICS_PROVIDER_IDS } from './analytics/provider-ids'
 
 const interpretEnvVarAsBool = (val: unknown): boolean => {
   if (typeof val !== 'string') return false
@@ -15,23 +14,6 @@ const interpretEnvVarAsBool = (val: unknown): boolean => {
  */
 const interpretBlankEnvVarAsUndefined = (val: unknown): unknown =>
   typeof val === 'string' && val.trim() === '' ? undefined : val
-
-/**
- * Splits a comma-separated variable into its items, dropping whitespace, blank
- * items and repeats: `plausible, umami,` reads as `['plausible', 'umami']`, and
- * a blank variable as `[]`. Order is kept.
- */
-const interpretEnvVarAsList = (val: unknown): unknown =>
-  typeof val === 'string'
-    ? Array.from(
-        new Set(
-          val
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean),
-        ),
-      )
-    : val
 
 const envSchema = z
   .object({
@@ -177,47 +159,6 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().default('gpt-5-nano'),
     ),
-    // Analytics is disabled unless a provider is selected. Several can be
-    // listed, comma-separated, to report to all of them at once. These are read
-    // on the server and passed to the client as props, so they are deliberately
-    // not `NEXT_PUBLIC_`: a single image stays configurable at container start.
-    ANALYTICS_PROVIDER: z.preprocess(
-      interpretEnvVarAsList,
-      z.array(z.enum(ANALYTICS_PROVIDER_IDS)).default([]),
-    ),
-    PLAUSIBLE_DOMAIN: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
-    PLAUSIBLE_HOST: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().url().optional(),
-    ),
-    // Not a `z.string().url()`: both are usually relative paths, pointing at
-    // rewrites that serve Plausible first-party.
-    PLAUSIBLE_SCRIPT_URL: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
-    PLAUSIBLE_API_URL: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
-    UMAMI_WEBSITE_ID: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
-    // Neither is a `z.string().url()`: the script URL doubles as the pointer to
-    // a self-hosted instance, and either may be a relative path pointing at a
-    // rewrite that serves Umami first-party.
-    UMAMI_SCRIPT_URL: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
-    UMAMI_HOST_URL: z.preprocess(
-      interpretBlankEnvVarAsUndefined,
-      z.string().optional(),
-    ),
   })
   .superRefine((env, ctx) => {
     const adminOrigin = URL.parse(env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL)
@@ -279,20 +220,6 @@ const envSchema = z
       ctx.addIssue({
         code: ZodIssueCode.custom,
         message: 'Category extraction requires OPENAI_API_KEY',
-      })
-    }
-    if (env.ANALYTICS_PROVIDER.includes('plausible') && !env.PLAUSIBLE_DOMAIN) {
-      ctx.addIssue({
-        code: ZodIssueCode.custom,
-        message:
-          'If ANALYTICS_PROVIDER includes "plausible", then PLAUSIBLE_DOMAIN must be specified too',
-      })
-    }
-    if (env.ANALYTICS_PROVIDER.includes('umami') && !env.UMAMI_WEBSITE_ID) {
-      ctx.addIssue({
-        code: ZodIssueCode.custom,
-        message:
-          'If ANALYTICS_PROVIDER includes "umami", then UMAMI_WEBSITE_ID must be specified too',
       })
     }
   })

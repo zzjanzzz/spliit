@@ -33,15 +33,12 @@ type Props = {
   groupId: string
   documents: Documents
   updateDocuments: (update: (documents: Documents) => Documents) => void
-  /** Called once per document successfully uploaded. */
-  onDocumentAttached?: () => void
 }
 
 export function ExpenseDocumentsInput({
   groupId,
   documents,
   updateDocuments,
-  onDocumentAttached,
 }: Props) {
   const t = useTranslations('ExpenseDocumentsInput')
   const [pending, setPending] = useState(false)
@@ -59,7 +56,6 @@ export function ExpenseDocumentsInput({
         ...current,
         { id: randomId(), ...document },
       ])
-      onDocumentAttached?.()
     } catch (error) {
       console.error(error)
       toast({

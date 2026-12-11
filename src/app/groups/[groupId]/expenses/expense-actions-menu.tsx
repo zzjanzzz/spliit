@@ -8,7 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAnalytics } from '@/lib/analytics/context'
 import { CloudOff, Ellipsis, FileDown, FileJson, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -25,12 +24,6 @@ export function ExpenseActionsMenu({
   const offline = useTranslations('Pwa')
   const locale = useLocale()
   const [open, setOpen] = useState(false)
-  const sendEvent = useAnalytics()
-  const trackExport = (format: 'csv' | 'json') =>
-    sendEvent(
-      { event: 'group: export expenses', props: { format } },
-      `/groups/${groupId}/expenses`,
-    )
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -63,7 +56,6 @@ export function ExpenseActionsMenu({
             prefetch={false}
             href={`/groups/${groupId}/expenses/export/json`}
             target="_blank"
-            onClick={() => trackExport('json')}
           >
             <FileJson className="size-4 shrink-0" aria-hidden />
             {t('exportJson')}
@@ -74,7 +66,6 @@ export function ExpenseActionsMenu({
             prefetch={false}
             href={`/groups/${groupId}/expenses/export/csv`}
             target="_blank"
-            onClick={() => trackExport('csv')}
           >
             <FileDown className="size-4 shrink-0" aria-hidden />
             {t('exportCsv')}
