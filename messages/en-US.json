@@ -18,6 +18,14 @@
     "retry": "Try again"
   },
   "Expenses": {
+    "Filters": {
+      "payer": "Paid by",
+      "allPayers": "All payers",
+      "kind": "Transaction type",
+      "allKinds": "All types",
+      "expense": "Expenses",
+      "reimbursement": "Settlements"
+    },
     "Trash": {
       "title": "Trash",
       "back": "Back to expenses",
@@ -763,6 +771,18 @@
     }
   },
   "Stats": {
+    "expenseDetails": "Transaction details",
+    "Reports": {
+      "flowTitle": "Money in and out",
+      "flowDescription": "Totals for the selected period. Settlements are shown separately.",
+      "purchases": "Gross expenses",
+      "refunds": "Refunds and income",
+      "reimbursements": "Settlements",
+      "transactions": "{count, plural, one {# transaction} other {# transactions}}",
+      "largestTitle": "Largest expenses",
+      "largestDescription": "Up to five expenses with the highest amounts in the selected period.",
+      "largestEmpty": "No positive expenses in this period."
+    },
     "title": "Stats",
     "range": {
       "label": "Period",

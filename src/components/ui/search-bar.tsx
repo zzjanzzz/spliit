@@ -22,7 +22,7 @@ const SearchBar = React.forwardRef<HTMLInputElement, InputProps>(
     }
 
     return (
-      <div className="relative mx-4 flex sm:mx-6">
+      <div className="relative flex">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           type={type ?? 'search'}

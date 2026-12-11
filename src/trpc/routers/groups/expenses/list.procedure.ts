@@ -10,14 +10,22 @@ export const listGroupExpensesProcedure = baseProcedure
       cursor: z.number().int().min(0).optional(),
       limit: z.number().int().min(1).max(100).optional(),
       filter: z.string().max(200).optional(),
+      payerId: z.string().min(1).max(64).optional(),
+      kind: z.enum(['expense', 'reimbursement']).optional(),
     }),
   )
   .query(
-    async ({ ctx, input: { groupId, cursor = 0, limit = 10, filter } }) => {
+    async ({
+      ctx,
+      input: { groupId, cursor = 0, limit = 10, filter, payerId, kind },
+    }) => {
       const expenses = await getGroupExpenses(groupId, {
         offset: cursor,
         length: limit + 1,
         filter,
+        payerId,
+        isReimbursement:
+          kind === undefined ? undefined : kind === 'reimbursement',
       })
       const page = expenses.slice(0, limit)
       const accountId = ctx.account?.id ?? null

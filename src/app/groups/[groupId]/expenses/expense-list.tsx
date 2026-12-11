@@ -15,6 +15,7 @@ import dayjs from 'dayjs'
 import { Receipt, Search } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { forwardRef, useEffect, useMemo, useState } from 'react'
 import { useInView } from 'react-intersection-observer'
 import { useDebounce } from 'use-debounce'
@@ -23,11 +24,28 @@ import { useCurrentGroup } from '../current-group-context'
 const PAGE_SIZE = 20
 
 export function ExpenseList() {
+  const t = useTranslations('Expenses')
   const { groupId, group } = useCurrentGroup()
+  const searchParams = useSearchParams()
   const [searchText, setSearchText] = useState('')
   const [debouncedSearchText] = useDebounce(searchText, 300)
 
   const participants = group?.participants
+  const payerId = participants?.find(
+    ({ id }) => id === searchParams.get('payer'),
+  )?.id
+  const kindParam = searchParams.get('kind')
+  const kind =
+    kindParam === 'expense' || kindParam === 'reimbursement'
+      ? kindParam
+      : undefined
+
+  function setFilter(key: 'payer' | 'kind', value: string) {
+    const url = new URL(window.location.href)
+    if (value) url.searchParams.set(key, value)
+    else url.searchParams.delete(key)
+    window.history.replaceState(null, '', url)
+  }
 
   useEffect(() => {
     if (!participants) return
@@ -52,13 +70,40 @@ export function ExpenseList() {
 
   return (
     <>
-      <SearchBar
-        maxLength={200}
-        onValueChange={(value) => setSearchText(value)}
-      />
+      <div className="mx-4 grid grid-cols-2 gap-2 sm:mx-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <SearchBar maxLength={200} onValueChange={setSearchText} />
+        </div>
+        <select
+          aria-label={t('Filters.payer')}
+          value={payerId ?? ''}
+          disabled={!participants?.length}
+          onChange={(event) => setFilter('payer', event.target.value)}
+          className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
+        >
+          <option value="">{t('Filters.allPayers')}</option>
+          {participants?.map(({ id, name }) => (
+            <option value={id} key={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={t('Filters.kind')}
+          value={kind ?? ''}
+          onChange={(event) => setFilter('kind', event.target.value)}
+          className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
+        >
+          <option value="">{t('Filters.allKinds')}</option>
+          <option value="expense">{t('Filters.expense')}</option>
+          <option value="reimbursement">{t('Filters.reimbursement')}</option>
+        </select>
+      </div>
       <ExpenseListForSearch
         groupId={groupId}
         searchText={debouncedSearchText}
+        payerId={payerId}
+        kind={kind}
       />
     </>
   )
@@ -67,9 +112,13 @@ export function ExpenseList() {
 const ExpenseListForSearch = ({
   groupId,
   searchText,
+  payerId,
+  kind,
 }: {
   groupId: string
   searchText: string
+  payerId?: string
+  kind?: 'expense' | 'reimbursement'
 }) => {
   const utils = trpc.useUtils()
   const { group } = useCurrentGroup()
@@ -90,7 +139,7 @@ const ExpenseListForSearch = ({
     isLoading: expensesAreLoading,
     fetchNextPage,
   } = trpc.groups.expenses.list.useInfiniteQuery(
-    { groupId, limit: PAGE_SIZE, filter: searchText },
+    { groupId, limit: PAGE_SIZE, filter: searchText, payerId, kind },
     { getNextPageParam: ({ nextCursor }) => nextCursor },
   )
   // Memoised so the bucketing below is only redone when a page arrives, not on
@@ -115,6 +164,7 @@ const ExpenseListForSearch = ({
 
   if (isLoading) return <ExpensesLoading />
 
+  const isFiltered = Boolean(searchText || payerId || kind)
   if (expenses.length === 0)
     return (
       <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
@@ -122,16 +172,16 @@ const ExpenseListForSearch = ({
           className="grid size-12 place-items-center rounded-2xl icon-tile"
           aria-hidden
         >
-          {searchText ? (
+          {isFiltered ? (
             <Search className="size-5" />
           ) : (
             <Receipt className="size-5" />
           )}
         </div>
         <p className="text-sm font-medium">
-          {t(searchText ? 'noSearchResults' : 'noExpenses')}
+          {t(isFiltered ? 'noSearchResults' : 'noExpenses')}
         </p>
-        {!searchText && (
+        {!isFiltered && (
           <Button variant="outline" asChild>
             <Link href={`/groups/${groupId}/expenses/create`}>
               {t('createFirst')}

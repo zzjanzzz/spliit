@@ -654,6 +654,8 @@ export async function getGroupExpenses(
     offset?: number
     length?: number
     filter?: string
+    payerId?: string
+    isReimbursement?: boolean
     from?: string
     to?: string
   },
@@ -686,6 +688,8 @@ export async function getGroupExpenses(
       groupId,
       group: availableGroupWhere(),
       trashedAt: null,
+      paidById: options?.payerId,
+      isReimbursement: options?.isReimbursement,
       expenseDate:
         options?.from || options?.to
           ? {
@@ -701,7 +705,7 @@ export async function getGroupExpenses(
           ]
         : undefined,
     },
-    orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
+    orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     skip: options && options.offset,
     take: options && options.length,
   })

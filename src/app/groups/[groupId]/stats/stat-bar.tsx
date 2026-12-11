@@ -14,7 +14,7 @@ export function StatBar({
   max: number
   color: string
 }) {
-  const width = max > 0 ? (value / max) * 100 : 0
+  const width = max > 0 ? Math.max(0, (value / max) * 100) : 0
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
       <div

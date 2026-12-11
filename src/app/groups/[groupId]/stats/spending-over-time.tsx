@@ -18,7 +18,7 @@ import { formatCurrency } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 type Props = {
   groupId: string
@@ -78,6 +78,14 @@ function MonthlyBars({
   const locale = useLocale()
   const t = useTranslations('Stats.OverTime')
   const [selected, setSelected] = useState<MonthlySpending | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const firstMonth = months[0]?.month
+  const lastMonth = months.at(-1)?.month
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (element) element.scrollTop = element.scrollHeight
+  }, [firstMonth, lastMonth])
   const max = Math.max(...months.map((month) => month.total))
   const monthFormat = new Intl.DateTimeFormat(locale, {
     month: 'short',
@@ -104,13 +112,19 @@ function MonthlyBars({
 
   return (
     <>
-      <div className="flex flex-col gap-4">
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="region"
+        aria-label={t('title')}
+        className="flex max-h-[min(55dvh,26rem)] flex-col gap-2 overflow-y-auto px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [scrollbar-gutter:stable]"
+      >
         {months.map((month) => (
           <button
             key={month.month}
             type="button"
             onClick={() => setSelected(month)}
-            className="group -mx-2 flex w-full cursor-pointer flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex w-full shrink-0 cursor-pointer flex-col gap-1.5 rounded-md px-2 py-2 text-start transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             aria-label={t('showExpenses', { month: formatMonth(month) })}
           >
             <div className="flex items-center justify-between gap-2 text-sm">
@@ -119,7 +133,10 @@ function MonthlyBars({
                 <span className="tabular-nums text-muted-foreground">
                   {formatCurrency(currency, month.total, locale)}
                 </span>
-                <ChevronRight className="h-4 w-4 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground" />
+                <ChevronRight
+                  aria-hidden
+                  className="size-4 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground rtl:rotate-180"
+                />
               </div>
             </div>
             <StatBar

@@ -9,6 +9,7 @@ import {
   getSpendingByCategory,
   getSpendingByParticipant,
   getSpendingOverTime,
+  getSpendingReports,
   getSpendingSummary,
   getTotalActiveUserPaidFor,
   getTotalActiveUserShare,
@@ -55,6 +56,7 @@ export const getStatsOverviewProcedure = baseProcedure
           ? getTotalActiveUserShare(participantId, expenses)
           : undefined,
       summary: getSpendingSummary(expenses),
+      reports: getSpendingReports(expenses),
       months: getSpendingOverTime(expenses),
       monthlyCategorySpending: getMonthlyCategorySpending(expenses, {
         grouping: 'category',

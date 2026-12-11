@@ -2,6 +2,7 @@
 
 import { useCurrentGroup } from '@/app/groups/[groupId]/current-group-context'
 import { CategoryBreakdown } from '@/app/groups/[groupId]/stats/category-breakdown'
+import { ExpenseReports } from '@/app/groups/[groupId]/stats/expense-reports'
 import { MonthlySpending } from '@/app/groups/[groupId]/stats/monthly-spending'
 import { ParticipantSpendingStats } from '@/app/groups/[groupId]/stats/participant-spending'
 import { RecurringSpendingStats } from '@/app/groups/[groupId]/stats/recurring-spending'
@@ -76,6 +77,11 @@ export function TotalsPageClient() {
         currency={currency}
         from={range.from}
         to={range.to}
+      />
+      <ExpenseReports
+        groupId={groupId}
+        reports={data?.reports}
+        currency={currency}
       />
       <MonthlySpending
         monthlyCategorySpending={data?.monthlyCategorySpending}

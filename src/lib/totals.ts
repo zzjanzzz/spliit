@@ -271,6 +271,51 @@ export type SpendingSummary = {
   lastDate: string | null
 }
 
+type ReportExpense = Pick<
+  Awaited<ReturnType<typeof getGroupExpenses>>[number],
+  'id' | 'title' | 'amount' | 'expenseDate' | 'paidBy'
+>
+
+export function getSpendingReports(
+  expenses: (ReportExpense & { isReimbursement: boolean })[],
+) {
+  const amounts = {
+    purchases: { total: 0, count: 0 },
+    refunds: { total: 0, count: 0 },
+    reimbursements: { total: 0, count: 0 },
+  }
+  const largest: ReportExpense[] = []
+  const topLimit = 5
+
+  for (const {
+    isReimbursement,
+    amount,
+    id,
+    title,
+    expenseDate,
+    paidBy,
+  } of expenses) {
+    const bucket = isReimbursement
+      ? amounts.reimbursements
+      : amount < 0
+        ? amounts.refunds
+        : amounts.purchases
+    bucket.total += Math.abs(amount)
+    bucket.count++
+
+    if (isReimbursement || amount <= 0) continue
+    if (largest.length === topLimit && amount <= largest[topLimit - 1].amount)
+      continue
+    largest.push({ id, title, amount, expenseDate, paidBy })
+    largest.sort((a, b) => b.amount - a.amount)
+    if (largest.length > topLimit) largest.pop()
+  }
+
+  return { ...amounts, largest }
+}
+
+export type SpendingReports = ReturnType<typeof getSpendingReports>
+
 /**
  * Computes high-level summary metrics over the non-reimbursement expenses: how
  * many there are, the average and largest expense, and the active date span.

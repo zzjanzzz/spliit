@@ -11,6 +11,14 @@
     }
   },
   "Expenses": {
+    "Filters": {
+      "payer": "Bezahlt von",
+      "allPayers": "Alle Zahler",
+      "kind": "Transaktionstyp",
+      "allKinds": "Alle Typen",
+      "expense": "Ausgaben",
+      "reimbursement": "Ausgleiche"
+    },
     "Trash": {
       "title": "Papierkorb",
       "back": "Zu den Ausgaben",
@@ -755,6 +763,18 @@
     }
   },
   "Stats": {
+    "expenseDetails": "Transaktionsdetails",
+    "Reports": {
+      "flowTitle": "Geldflüsse",
+      "flowDescription": "Summen im gewählten Zeitraum. Ausgleichszahlungen sind separat ausgewiesen.",
+      "purchases": "Bruttoausgaben",
+      "refunds": "Erstattungen und Einnahmen",
+      "reimbursements": "Ausgleichszahlungen",
+      "transactions": "{count, plural, one {# Transaktion} other {# Transaktionen}}",
+      "largestTitle": "Größte Ausgaben",
+      "largestDescription": "Bis zu fünf Ausgaben mit den höchsten Beträgen im gewählten Zeitraum.",
+      "largestEmpty": "In diesem Zeitraum gibt es keine positiven Ausgaben."
+    },
     "title": "Statistiken",
     "Totals": {
       "title": "Gesamtausgaben",

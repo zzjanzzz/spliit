@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Currency } from '@/lib/currency'
 import { formatCurrency, formatDateOnly } from '@/lib/utils'
 import { ChevronRight } from 'lucide-react'
-import { useLocale } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { ReactNode } from 'react'
 
@@ -52,15 +52,21 @@ export function ExpensesDialog({
   isLoading,
 }: Props) {
   const locale = useLocale()
+  const t = useTranslations('Stats')
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-h-[80vh] gap-0 overflow-hidden p-0">
-        <DialogHeader className="space-y-1.5 border-b p-6">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 space-y-1.5 border-b p-4 pe-12 sm:p-6 sm:pe-12">
           <DialogTitle className="flex items-center gap-2">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <div className="overflow-y-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={t('expenseDetails')}
+          className="min-h-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
           {isLoading || !expenses ? (
             <div className="flex flex-col gap-3 p-6">
               {[0, 1, 2].map((index) => (

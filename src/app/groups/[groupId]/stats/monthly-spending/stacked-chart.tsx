@@ -43,7 +43,7 @@ export function MonthlyCategoryStackedChart({
   const t = useTranslations('Stats.MonthlySpending')
 
   return (
-    <section className="space-y-3">
+    <section className="min-w-0 space-y-3">
       <h3 className="text-sm font-semibold">{t('stackedTitle')}</h3>
       {chartType === 'columns' ? (
         <MonthlyCategoryStackedColumns
@@ -95,8 +95,14 @@ function MonthlyCategoryStackedBars({
   tCategories: (key: string) => string
   visibleCategories: MonthlySpendingCategory[]
 }) {
+  const t = useTranslations('Stats.MonthlySpending')
   return (
-    <div className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label={t('stackedTitle')}
+      className="max-h-[32rem] space-y-2 overflow-y-auto pe-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
       {monthlyCategorySpending.months.map((month) => {
         const monthCategories = getMonthCategoriesInDisplayOrder(
           month,
@@ -215,6 +221,7 @@ function MonthlyCategoryStackedColumns({
   visibleCategories: MonthlySpendingCategory[]
 }) {
   const columnCount = monthlyCategorySpending.months.length
+  const t = useTranslations('Stats.MonthlySpending')
   const columnWidthRem = 3.25
   const scrollerRef = useRef<HTMLDivElement>(null)
 
@@ -225,7 +232,14 @@ function MonthlyCategoryStackedColumns({
   }, [columnCount])
 
   return (
-    <div className="overflow-x-auto pb-1" dir="ltr" ref={scrollerRef}>
+    <div
+      className="min-w-0 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      dir="ltr"
+      ref={scrollerRef}
+      tabIndex={0}
+      role="region"
+      aria-label={t('stackedTitle')}
+    >
       <div
         className="grid items-end gap-1 sm:gap-2"
         style={{
