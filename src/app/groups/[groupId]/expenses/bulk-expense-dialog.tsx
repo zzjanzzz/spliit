@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import {
   extendSplit,
+  GROUP_EXPENSE_WRITES_PER_HOUR,
   parseSplitValue,
   reviewedSplit,
   suggestSplit,
@@ -124,6 +125,7 @@ export function BulkExpenseDialog({
   const conflict = save.error?.data?.code === 'CONFLICT'
   const canSave =
     changes.length > 0 &&
+    changes.length <= GROUP_EXPENSE_WRITES_PER_HOUR &&
     !pending &&
     !group.deleteAt &&
     !save.isPending &&
@@ -200,6 +202,11 @@ export function BulkExpenseDialog({
           </fieldset>
         </div>
         <div className="shrink-0 space-y-2 border-t bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+          {changes.length > GROUP_EXPENSE_WRITES_PER_HOUR && (
+            <p role="alert" className="text-sm text-destructive">
+              {t('limit', { count: GROUP_EXPENSE_WRITES_PER_HOUR })}
+            </p>
+          )}
           {save.error && (
             <p role="alert" className="text-sm text-destructive">
               {t(

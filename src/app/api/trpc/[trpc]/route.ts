@@ -28,13 +28,14 @@ const handler = async (req: Request) => {
     if (!isSameOriginWrite(req)) return new Response(null, { status: 403 })
     const procedures =
       new URL(req.url).pathname.split('/').at(-1)?.split(',') ?? []
-    // A receipt can contain 100 rows and each row can be split among a full group.
-    const hasReceiptItems = procedures.some(
+    // Receipts and reviewed bulk splits can include shares for the full group.
+    const hasLargeSplits = procedures.some(
       (name) =>
         name === 'groups.receipts.saveDraft' ||
-        name === 'groups.expenses.updateReceipt',
+        name === 'groups.expenses.updateReceipt' ||
+        name === 'groups.expenses.bulkAddParticipants',
     )
-    const maxBytes = hasReceiptItems ? 512 * 1024 : 256 * 1024
+    const maxBytes = hasLargeSplits ? 512 * 1024 : 256 * 1024
     const body = await readLimitedHttpRequest(req, maxBytes)
     if (body instanceof Response) return body
     if (!body) return new Response(null, { status: 413 })

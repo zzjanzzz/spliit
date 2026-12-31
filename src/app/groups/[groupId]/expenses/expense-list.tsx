@@ -4,7 +4,6 @@ import { ExpenseCard } from '@/app/groups/[groupId]/expenses/expense-card'
 import { Button } from '@/components/ui/button'
 import { SearchBar } from '@/components/ui/search-bar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MAX_BULK_EXPENSES } from '@/lib/bulk-split'
 import {
   EXPENSE_GROUPS,
   getGroupedExpensesByDate,
@@ -25,6 +24,12 @@ import { useCurrentGroup } from '../current-group-context'
 import { BulkExpenseDialog, type ListExpense } from './bulk-expense-dialog'
 
 const PAGE_SIZE = 20
+
+// In all-pages mode, remember only explicit exclusions as more pages arrive.
+type Selection = { all: boolean; ids: Set<string> }
+function newSelection(all = false): Selection {
+  return { all, ids: new Set<string>() }
+}
 
 export function ExpenseList() {
   const utils = trpc.useUtils()
@@ -133,7 +138,7 @@ const ExpenseListForSearch = ({
   kind?: 'expense' | 'reimbursement'
 }) => {
   const { group } = useCurrentGroup()
-  const [selection, setSelection] = useState<string[] | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(null)
   const [editing, setEditing] = useState<ListExpense[] | null>(null)
   const bulk = useTranslations('Expenses.Bulk')
   const t = useTranslations('Expenses')
@@ -145,23 +150,45 @@ const ExpenseListForSearch = ({
     data,
     isLoading: expensesAreLoading,
     fetchNextPage,
+    hasNextPage: hasMore,
+    isFetching,
+    isFetchNextPageError,
   } = trpc.groups.expenses.list.useInfiniteQuery(
     { groupId, limit: PAGE_SIZE, filter: searchText, payerId, kind },
-    { getNextPageParam: ({ nextCursor }) => nextCursor },
+    {
+      getNextPageParam: ({ hasMore, nextCursor }) =>
+        hasMore ? nextCursor : undefined,
+    },
   )
-  // Memoised so the bucketing below is only redone when a page arrives, not on
-  // every render (a fresh `flatMap` array would defeat its `useMemo`).
-  const expenses = useMemo(
-    () => data?.pages.flatMap((page) => page.expenses),
-    [data],
-  )
-  const hasMore = data?.pages.at(-1)?.hasMore ?? false
+  // An insertion while paging can shift an expense onto the next page.
+  // Never preview or submit the same ID twice.
+  const expenses = useMemo(() => {
+    if (!data) return undefined
+    const unique = new Map<string, ListExpense>()
+    for (const page of data.pages)
+      for (const expense of page.expenses) unique.set(expense.id, expense)
+    return [...unique.values()]
+  }, [data])
+  const loadingAll = !!selection?.all && hasMore
 
   const isLoading = expensesAreLoading || !expenses || !group
 
   useEffect(() => {
-    if (inView && hasMore && !isLoading) fetchNextPage()
-  }, [fetchNextPage, hasMore, inView, isLoading])
+    if (
+      (inView || loadingAll) &&
+      hasMore &&
+      !isFetching &&
+      !isFetchNextPageError
+    )
+      void fetchNextPage({ cancelRefetch: false })
+  }, [
+    fetchNextPage,
+    hasMore,
+    inView,
+    loadingAll,
+    isFetching,
+    isFetchNextPageError,
+  ])
 
   const groupedExpensesByDate = useMemo(
     () =>
@@ -198,10 +225,51 @@ const ExpenseListForSearch = ({
       </div>
     )
 
-  const available = expenses.filter(canSelect)
-  const selected = available.filter((row) => selection?.includes(row.id))
-  const limitReached = selected.length >= MAX_BULK_EXPENSES
-  const canEdit = !group.deleteAt && available.length > 0
+  const available = expenses.filter((expense) => !selectionBlock(expense))
+  const selected = available.filter(({ id }) => isSelected(id))
+  const canEdit =
+    !group.deleteAt &&
+    (available.length > 0 ||
+      selection !== null ||
+      (hasMore && kind !== 'reimbursement'))
+
+  function isSelected(id: string) {
+    return selection !== null && selection.all !== selection.ids.has(id)
+  }
+
+  function selectionFor(expense: ListExpense) {
+    if (!canEdit || !selection) return undefined
+
+    const reason = selectionBlock(expense)
+    if (reason) return { reason: bulk(reason) }
+    const { id } = expense
+    return {
+      checked: isSelected(id),
+      toggle: () => {
+        const ids = new Set(selection.ids)
+        if (ids.has(id)) ids.delete(id)
+        else ids.add(id)
+        setSelection({ all: selection.all, ids })
+      },
+    }
+  }
+
+  const loadError = isFetchNextPageError && (
+    <div
+      role="alert"
+      className="mx-4 flex flex-wrap items-center gap-x-3 text-sm text-destructive sm:mx-6"
+    >
+      {bulk('loadError')}
+      <Button
+        variant="link"
+        className="h-11 px-0"
+        onClick={() => void fetchNextPage()}
+      >
+        {bulk('retry')}
+      </Button>
+    </div>
+  )
+
   return (
     <>
       {canEdit &&
@@ -209,7 +277,7 @@ const ExpenseListForSearch = ({
           <Button
             className="mx-4 h-11 self-start sm:mx-6"
             variant="outline"
-            onClick={() => setSelection([])}
+            onClick={() => setSelection(newSelection())}
           >
             <ListChecks className="me-2 size-4" aria-hidden />
             {bulk('start')}
@@ -233,41 +301,38 @@ const ExpenseListForSearch = ({
               </div>
               <Button
                 className="h-11"
-                disabled={!selected.length}
+                disabled={!selected.length || loadingAll}
                 onClick={() => setEditing(selected)}
               >
-                {bulk('edit')}
+                {bulk(loadingAll && !isFetchNextPageError ? 'loading' : 'edit')}
               </Button>
             </div>
             <div className="mx-4 flex flex-wrap items-center gap-x-4 text-sm sm:mx-6">
-              <Button
-                variant="link"
-                className="h-11 px-0"
-                onClick={() =>
-                  setSelection(
-                    selected.length
-                      ? []
-                      : available
-                          .slice(0, MAX_BULK_EXPENSES)
-                          .map((row) => row.id),
-                  )
-                }
-              >
-                {bulk(
-                  selected.length
-                    ? 'clear'
-                    : available.length > MAX_BULK_EXPENSES
-                      ? 'first'
-                      : 'all',
-                  { count: MAX_BULK_EXPENSES },
-                )}
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                {bulk(limitReached ? 'limit' : 'hint', {
-                  count: MAX_BULK_EXPENSES,
-                })}
-              </span>
+              {(!selection.all || selection.ids.size > 0) && (
+                <Button
+                  variant="link"
+                  className="h-11 px-0"
+                  onClick={() => setSelection(newSelection(true))}
+                >
+                  {bulk('all')}
+                </Button>
+              )}
+              {(selected.length > 0 || selection.all) && (
+                <Button
+                  variant="link"
+                  className="h-11 px-0"
+                  onClick={() => setSelection(newSelection())}
+                >
+                  {bulk('clear')}
+                </Button>
+              )}
+              {available.length < expenses.length && (
+                <span className="text-xs text-muted-foreground">
+                  {bulk('hint')}
+                </span>
+              )}
             </div>
+            {loadingAll && loadError}
           </>
         ))}
       {editing && (
@@ -293,21 +358,7 @@ const ExpenseListForSearch = ({
                 <ExpenseCard
                   key={expense.id}
                   expense={expense}
-                  selection={
-                    canEdit && selection && canSelect(expense)
-                      ? {
-                          checked: selection.includes(expense.id),
-                          disabled:
-                            limitReached && !selection.includes(expense.id),
-                          toggle: () =>
-                            setSelection(
-                              selection.includes(expense.id)
-                                ? selection.filter((id) => id !== expense.id)
-                                : [...selection, expense.id],
-                            ),
-                        }
-                      : undefined
-                  }
+                  selection={selectionFor(expense)}
                   currency={getCurrencyFromGroup(group)}
                   groupId={groupId}
                   participantCount={group.participants.length}
@@ -317,17 +368,17 @@ const ExpenseListForSearch = ({
           </section>
         )
       })}
-      {hasMore && <ExpensesLoading ref={loadingRef} />}
+      {hasMore && !isFetchNextPageError && <ExpensesLoading ref={loadingRef} />}
+      {!loadingAll && loadError}
     </>
   )
 }
 
-function canSelect(expense: ListExpense) {
-  return (
-    !expense.isReimbursement &&
-    !expense.hasReceipt &&
-    !hasInvalidStoredSplit(expense)
-  )
+function selectionBlock(expense: ListExpense) {
+  if (expense.isReimbursement) return 'blockedReimbursement'
+  if (expense.hasReceipt) return 'blockedReceipt'
+  if (hasInvalidStoredSplit(expense)) return 'blockedInvalidSplit'
+  return null
 }
 
 const ExpensesLoading = forwardRef<HTMLDivElement>((_, ref) => {

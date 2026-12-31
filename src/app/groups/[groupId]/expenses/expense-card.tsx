@@ -9,10 +9,10 @@ import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
 import { hasInvalidStoredSplit } from '@/lib/shares'
 import { cn, formatCurrency, formatDateOnly } from '@/lib/utils'
-import { ChevronRight, MessageCircle } from 'lucide-react'
+import { ChevronRight, LockKeyhole, MessageCircle } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 
 type Expense = Awaited<ReturnType<typeof getGroupExpenses>>[number]
 
@@ -46,15 +46,43 @@ function Participants({
   return <>{participants}</>
 }
 
+function BlockedSelection({
+  title,
+  reason,
+}: {
+  title: string
+  reason: string
+}) {
+  const t = useTranslations('Expenses.Bulk')
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t('whyBlocked', { title })}
+        aria-expanded={expanded}
+        className="mx-2 size-5 shrink-0 self-center after:absolute after:inset-0 after:z-10 after:cursor-pointer focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <LockKeyhole className="size-5" aria-hidden />
+      </button>
+      {expanded && (
+        <p
+          role="alert"
+          className="order-last basis-full text-sm font-medium text-destructive wrap-anywhere"
+        >
+          {reason}
+        </p>
+      )}
+    </>
+  )
+}
+
 type Props = {
   expense: Expense & { commentCount: number; unreadCommentCount: number }
   currency: Currency
   groupId: string
-  selection?: {
-    checked: boolean
-    disabled: boolean
-    toggle: () => void
-  }
+  selection?: { reason: string } | { checked: boolean; toggle: () => void }
   participantCount: number
 }
 
@@ -68,6 +96,7 @@ export function ExpenseCard({
   const locale = useLocale() as Locale
   const t = useTranslations('ExpenseCard')
 
+  const blocked = selection && 'reason' in selection
   const expensePath = `/groups/${groupId}/expenses/${expense.id}/edit`
   const { commentCount, unreadCommentCount } = expense
   const hasUnreadComments = unreadCommentCount > 0
@@ -92,17 +121,21 @@ export function ExpenseCard({
       data-testid="expense-card"
       data-expense-id={expense.id}
       className={cn(
-        selection?.checked && 'bg-primary/10',
-        'group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:gap-4 sm:px-6',
+        'group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors sm:gap-4 sm:px-6',
+        blocked
+          ? 'flex-wrap bg-muted/70 text-muted-foreground [&>div]:grayscale'
+          : 'hover:bg-accent/70 focus-within:bg-accent/70',
+        !blocked && selection?.checked && 'bg-primary/10',
       )}
     >
-      {selection ? (
+      {blocked ? (
+        <BlockedSelection title={expense.title} reason={selection.reason} />
+      ) : selection ? (
         <Checkbox
           aria-label={expense.title}
           checked={selection.checked}
-          disabled={selection.disabled}
           onCheckedChange={selection.toggle}
-          className="mx-2 size-5 self-center after:absolute after:inset-0 after:cursor-pointer disabled:after:cursor-default"
+          className="mx-2 size-5 self-center after:absolute after:inset-0 after:cursor-pointer"
         />
       ) : (
         <span
@@ -137,7 +170,7 @@ export function ExpenseCard({
         <div className="text-xs text-muted-foreground">
           <ActiveUserBalance {...{ groupId, currency, expense }} />
         </div>
-        {hasInvalidStoredSplit(expense) && (
+        {!selection && hasInvalidStoredSplit(expense) && (
           <div className="text-xs font-medium text-destructive">
             {t('reviewSplit')}
           </div>

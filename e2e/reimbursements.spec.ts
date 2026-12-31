@@ -53,8 +53,27 @@ test('settles a debt through "Mark as paid"', async ({ page }) => {
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.waitForURL(EXPENSES_URL, { timeout: 30_000 })
 
+  const reimbursement = page
+    .getByTestId('expense-card')
+    .filter({ hasText: 'Reimbursement' })
+  await expect(reimbursement).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit multiple' }).click()
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  await expect(reimbursement.getByRole('link')).toHaveCount(0)
+  await expect(reimbursement.getByRole('checkbox')).toHaveCount(0)
+  await reimbursement.click()
+  await expect(reimbursement.getByRole('alert')).toContainText(
+    'payment between two people',
+  )
+  await expect(page).toHaveURL(EXPENSES_URL)
+  await expect(page.getByRole('checkbox', { name: 'Hotel' })).toBeChecked()
+  await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
+  await reimbursement.getByRole('button').press('Enter')
+  await expect(reimbursement.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Exit selection' }).click()
   await expect(
-    page.getByTestId('expense-card').filter({ hasText: 'Reimbursement' }),
+    reimbursement.getByRole('link', { name: 'Reimbursement' }),
   ).toBeVisible()
 
   await openTab(page, 'Balances')

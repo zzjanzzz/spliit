@@ -99,7 +99,7 @@ test('rejects the entire selection if another editor changes one expense after p
   )
   await other.goto(page.url())
   await page.getByRole('button', { name: 'Edit multiple' }).click()
-  await page.getByRole('button', { name: 'Select all loaded' }).click()
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('checkbox', { name: 'Carol' }).click()
@@ -120,4 +120,64 @@ test('rejects the entire selection if another editor changes one expense after p
   await expect(cards.filter({ hasText: 'Carol' })).toHaveCount(0)
   await expect(cards.filter({ hasText: 'Drew' })).toHaveCount(1)
   await expect(cards.filter({ hasText: 'Taxi' })).not.toContainText('Drew')
+})
+
+test('selects every matching page, keeps exclusions and saves beyond the first 50 expenses', async ({
+  page,
+}) => {
+  const groupId = await createGroup(page, {
+    name: `Pages ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  // Seed three pages through the same endpoint as the expense form.
+  const group = await page.request.get('/api/trpc/groups.get', {
+    params: { input: JSON.stringify({ json: { groupId } }) },
+  })
+  const { participants } = (await group.json()).result.data.json.group
+  const payer = participants.find(
+    (p: { name: string }) => p.name === 'Alice',
+  ).id
+  for (let i = 0; i < 53; i++) {
+    const response = await page.request.post(
+      '/api/trpc/groups.expenses.create',
+      {
+        data: {
+          json: {
+            groupId,
+            expenseFormValues: {
+              title: i === 52 ? 'Hotel' : `Train ${i}`,
+              expenseDate: '2026-03-02',
+              amount: 200,
+              paidBy: payer,
+              paidFor: [{ participant: payer, shares: 100 }],
+              saveDefaultSplittingOptions: false,
+              isReimbursement: false,
+            },
+          },
+        },
+      },
+    )
+    expect(response.ok()).toBe(true)
+  }
+  await page.reload()
+  const cards = page.getByTestId('expense-card')
+  await expect(cards.filter({ hasText: 'Hotel' })).toHaveCount(1)
+  await page.getByRole('searchbox').fill('Train')
+  await expect(cards.filter({ hasText: 'Hotel' })).toHaveCount(0)
+  await expect(cards).toHaveCount(20)
+  await page.getByRole('button', { name: 'Edit multiple' }).click()
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  await expect(page.getByText('52 selected', { exact: true })).toBeVisible()
+  const last = page.getByRole('checkbox', { name: 'Train 0', exact: true })
+  await expect(last).toBeChecked()
+  await last.click()
+  await expect(page.getByText('51 selected', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: 'Bob' }).click()
+  await expect(dialog.locator('section')).toHaveCount(51)
+  await dialog.getByRole('button', { name: 'Save 51 expenses' }).click()
+  await expect(dialog).not.toBeVisible()
+  await openTab(page, 'Balances')
+  await expectBalance(page, 'Bob', -51)
 })

@@ -1,4 +1,5 @@
 import type { Prisma } from '@/generated/prisma/client'
+import { GROUP_EXPENSE_WRITES_PER_HOUR } from '@/lib/bulk-split'
 import { prisma } from '@/lib/prisma'
 import { TRPCError } from '@trpc/server'
 
@@ -11,7 +12,7 @@ const quotas = {
   translations: { group: 12, instance: 40 },
   exports: { group: 12, instance: 120 },
   categories: { group: 40, instance: 200 },
-  expenseWrites: { group: 300, instance: 3000 },
+  expenseWrites: { group: GROUP_EXPENSE_WRITES_PER_HOUR, instance: 3000 },
   expenseComments: { group: 120, instance: 3000 },
   offlineHistory: { group: 180, instance: 2400 },
 } as const

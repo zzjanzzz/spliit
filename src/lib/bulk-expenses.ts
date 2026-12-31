@@ -3,7 +3,11 @@ import { ActivityType } from '@/generated/prisma/client'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { authorizeGroupActor, lockGroupMemberships } from './account-membership'
-import { extendSplit, MAX_BULK_EXPENSES, reviewedSplit } from './bulk-split'
+import {
+  extendSplit,
+  GROUP_EXPENSE_WRITES_PER_HOUR,
+  reviewedSplit,
+} from './bulk-split'
 import { prisma } from './prisma'
 import { randomId } from './random'
 import { requireExpenseWrite } from './security-usage'
@@ -33,7 +37,7 @@ export const bulkAddSchema = z.object({
       }),
     )
     .min(1)
-    .max(MAX_BULK_EXPENSES)
+    .max(GROUP_EXPENSE_WRITES_PER_HOUR)
     .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length),
 })
 

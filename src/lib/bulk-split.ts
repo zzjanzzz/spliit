@@ -4,7 +4,7 @@ import {
   type ShareInput,
 } from './shares'
 
-export const MAX_BULK_EXPENSES = 50
+export const GROUP_EXPENSE_WRITES_PER_HOUR = 300
 
 type Split = ShareInput & { id: string }
 type Row = Split['paidFor'][number]
