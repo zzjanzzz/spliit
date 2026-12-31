@@ -8,7 +8,7 @@ import {
 import { expect, test } from './fixtures'
 import { money } from './ui'
 
-test('adds a participant once, reviews a custom split and logs only changed expenses', async ({
+test('saves multiple custom splits in one step and logs only changed expenses', async ({
   page,
 }) => {
   const groupId = await createGroup(page, {
@@ -34,9 +34,17 @@ test('adds a participant once, reviews a custom split and logs only changed expe
     splitMode: 'BY_SHARES',
     shares: { Alice: '2', Bob: '1' },
   })
+  await addExpense(page, groupId, {
+    title: 'Lunch',
+    amount: '30',
+    paidBy: 'Alice',
+    paidFor: ['Alice', 'Bob'],
+    splitMode: 'BY_AMOUNT',
+    shares: { Alice: '15', Bob: '15' },
+  })
   await page.setViewportSize({ width: 360, height: 640 })
   await page.getByRole('button', { name: 'Edit multiple' }).click()
-  for (const name of ['Train', 'Taxi', 'Already shared'])
+  for (const name of ['Train', 'Taxi', 'Lunch', 'Already shared'])
     await page.getByRole('checkbox', { name }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -45,17 +53,25 @@ test('adds a participant once, reviews a custom split and logs only changed expe
   const train = dialog.locator('section').filter({ hasText: 'Train' })
   await expect(train).toContainText(money(30))
   await expect(train).toContainText(money(20))
-  const save = dialog.getByRole('button', { name: 'Save 2 expenses' })
-  await expect(save).toBeDisabled()
-  const reviewed = dialog.getByRole('checkbox', { name: 'Split reviewed' })
-  await reviewed.click()
+  const save = dialog.getByRole('button', { name: 'Save 3 expenses' })
   await expect(save).toBeEnabled()
-  const carol = dialog.getByRole('textbox', { name: 'Carol in shares' })
+  await expect(dialog.locator('section').getByRole('checkbox')).toHaveCount(0)
+  const lunch = dialog.locator('section').filter({ hasText: 'Lunch' })
+  await expect(lunch).toContainText(money(10))
+  const taxi = dialog.locator('section').filter({ hasText: 'Taxi' })
+  const carol = taxi.getByRole('textbox', { name: 'Carol in shares' })
   await carol.fill('0')
-  await expect(reviewed).toBeDisabled()
-  await carol.fill('3')
   await expect(save).toBeDisabled()
-  await reviewed.click()
+  await dialog.getByRole('button', { name: /One split is invalid/ }).click()
+  await expect(taxi).toBeFocused()
+  await taxi.getByRole('button', { name: 'Skip' }).click()
+  await expect(
+    dialog.getByRole('button', { name: 'Save 2 expenses' }),
+  ).toBeEnabled()
+  await taxi.getByRole('button', { name: 'Include again' }).click()
+  await expect(save).toBeDisabled()
+  await carol.fill('3')
+  await expect(save).toBeEnabled()
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   )
@@ -66,10 +82,10 @@ test('adds a participant once, reviews a custom split and logs only changed expe
   ).toContainText('Carol')
   await page.setViewportSize({ width: 1280, height: 900 })
   await openTab(page, 'Balances')
-  await expectBalance(page, 'Carol', -60)
-  await expectBalance(page, 'Bob', -40)
+  await expectBalance(page, 'Carol', -70)
+  await expectBalance(page, 'Bob', -50)
   await openTab(page, 'Activity')
-  await expect(page.locator('details')).toHaveCount(2)
+  await expect(page.locator('details')).toHaveCount(3)
   await page
     .locator('details')
     .filter({ hasText: 'Carol (300)' })

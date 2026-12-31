@@ -32,14 +32,14 @@ import { useActiveUser, useCurrentGroup } from '../current-group-context'
 
 export type ListExpense =
   AppRouterOutput['groups']['expenses']['list']['expenses'][number]
-type Review = { values: string[]; confirmed: boolean; skipped: boolean }
+type Draft = { values: string[]; skipped: boolean }
 
 function preview(
   expense: ListExpense,
   ids: string[],
   currency: Currency,
   decimalSeparator: string,
-  review?: Review,
+  draft?: Draft,
 ) {
   const split = {
     id: expense.id,
@@ -55,7 +55,7 @@ function preview(
   const special = split.splitMode !== 'EVENLY'
   const digits = split.splitMode === 'BY_AMOUNT' ? currency.decimal_digits : 2
   const values =
-    review?.values ??
+    draft?.values ??
     suggestSplit(split, rows).map((row) =>
       String(row.shares / 10 ** digits).replace('.', decimalSeparator),
     )
@@ -68,7 +68,7 @@ function preview(
     rows,
     special,
     reviewedShares,
-    review: review ?? { values, confirmed: false, skipped: false },
+    draft: draft ?? { values, skipped: false },
     before: getExpenseShares(split),
     after: paidFor && getExpenseShares({ ...split, paidFor }),
   }
@@ -94,7 +94,7 @@ export function BulkExpenseDialog({
       ? ','
       : '.'
   const [ids, setIds] = useState<string[]>([])
-  const [reviews, setReviews] = useState(new Map<string, Review>())
+  const [drafts, setDrafts] = useState(new Map<string, Draft>())
   const save = trpc.groups.expenses.bulkAddParticipants.useMutation({
     onSuccess: ({ updated }) => {
       void utils.groups.invalidate()
@@ -116,23 +116,21 @@ export function BulkExpenseDialog({
     expenses.some((e) => !e.paidFor.some((row) => row.participant.id === p.id)),
   )
   const previews = expenses.map((e) =>
-    preview(e, ids, currency, decimalSeparator, reviews.get(e.id)),
+    preview(e, ids, currency, decimalSeparator, drafts.get(e.id)),
   )
   const changes = previews
     .filter((p) => p !== null)
-    .filter((p) => !p.review.skipped)
-  const pending = changes.filter((p) => p.special && !p.review.confirmed).length
+    .filter((p) => !p.draft.skipped)
+  const invalid = changes.filter((p) => !p.after)
   const conflict = save.error?.data?.code === 'CONFLICT'
   const canSave =
     changes.length > 0 &&
     changes.length <= GROUP_EXPENSE_WRITES_PER_HOUR &&
-    !pending &&
+    !invalid.length &&
     !group.deleteAt &&
     !save.isPending &&
     !conflict &&
-    changes.every(
-      (p) => p.after && p.rows.every((row) => names.has(row.participantId)),
-    )
+    changes.every((p) => p.rows.every((row) => names.has(row.participantId)))
 
   return (
     <Dialog
@@ -167,7 +165,7 @@ export function BulkExpenseDialog({
                           ? [...ids, p.id]
                           : ids.filter((id) => id !== p.id),
                       )
-                      setReviews(new Map())
+                      setDrafts(new Map())
                     }}
                   />
                   {p.name}
@@ -184,8 +182,8 @@ export function BulkExpenseDialog({
                       item={p}
                       currency={currency}
                       names={names}
-                      onReview={(review) =>
-                        setReviews(new Map(reviews).set(p.expense.id, review))
+                      onChange={(draft) =>
+                        setDrafts(new Map(drafts).set(p.expense.id, draft))
                       }
                     />
                   ) : (
@@ -218,10 +216,18 @@ export function BulkExpenseDialog({
               )}
             </p>
           )}
-          {!!pending && (
-            <p role="status" className="text-sm font-medium">
-              {t('pending', { count: pending })}
-            </p>
+          {invalid.length > 0 && (
+            <button
+              type="button"
+              className="min-h-11 text-start text-sm font-medium text-destructive underline underline-offset-4"
+              onClick={() =>
+                document
+                  .getElementById(`bulk-split-${invalid[0].expense.id}`)
+                  ?.focus()
+              }
+            >
+              {t('invalidSplits', { count: invalid.length })}
+            </button>
           )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -263,17 +269,17 @@ function PreviewCard({
   item,
   currency,
   names,
-  onReview,
+  onChange,
 }: {
   item: NonNullable<ReturnType<typeof preview>>
   currency: Currency
   names: Map<string, string>
-  onReview: (review: Review) => void
+  onChange: (draft: Draft) => void
 }) {
   const t = useTranslations('Expenses.Bulk')
   const locale = useLocale()
   const money = (value: number) => formatCurrency(currency, value, locale)
-  const { expense, rows, before, after, special, review } = item
+  const { expense, rows, before, after, special, draft } = item
   const unit =
     expense.splitMode === 'BY_AMOUNT'
       ? currency.code || currency.symbol
@@ -282,7 +288,11 @@ function PreviewCard({
         : t('shares')
 
   return (
-    <section className="space-y-3 rounded-xl border p-3 text-sm wrap-anywhere sm:p-4">
+    <section
+      id={`bulk-split-${expense.id}`}
+      tabIndex={-1}
+      className="space-y-3 rounded-xl border p-3 text-sm wrap-anywhere sm:p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <h4 className="font-semibold">{expense.title}</h4>
@@ -297,11 +307,11 @@ function PreviewCard({
           {money(expense.amount)}
         </strong>
       </div>
-      {!review.skipped && (
+      {!draft.skipped && (
         <>
           {special && (
             <p className="text-sm text-muted-foreground">
-              {t('reviewHint', { unit })}
+              {t('adjustHint', { unit })}
             </p>
           )}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 gap-y-2 tabular-nums">
@@ -341,11 +351,11 @@ function PreviewCard({
                         name: names.get(id) ?? '',
                         unit,
                       })}
-                      value={review.values[index]}
+                      value={draft.values[index]}
                       onChange={(event) => {
-                        const values = [...review.values]
+                        const values = [...draft.values]
                         values[index] = event.target.value
-                        onReview({ ...review, values, confirmed: false })
+                        onChange({ ...draft, values })
                       }}
                     />
                     {unit}
@@ -364,34 +374,13 @@ function PreviewCard({
         </>
       )}
       {special && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t pt-1">
-          {!review.skipped && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
-              <Checkbox
-                className="size-5"
-                checked={review.confirmed}
-                disabled={!after}
-                onCheckedChange={(checked) =>
-                  onReview({ ...review, confirmed: checked === true })
-                }
-              />
-              {t('reviewed')}
-            </label>
-          )}
-          <Button
-            variant="link"
-            className="h-11 px-0"
-            onClick={() =>
-              onReview({
-                ...review,
-                skipped: !review.skipped,
-                confirmed: false,
-              })
-            }
-          >
-            {t(review.skipped ? 'include' : 'skip')}
-          </Button>
-        </div>
+        <Button
+          variant="link"
+          className="h-11 px-0"
+          onClick={() => onChange({ ...draft, skipped: !draft.skipped })}
+        >
+          {t(draft.skipped ? 'include' : 'skip')}
+        </Button>
       )}
     </section>
   )

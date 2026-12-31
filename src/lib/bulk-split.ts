@@ -9,7 +9,7 @@ export const GROUP_EXPENSE_WRITES_PER_HOUR = 300
 type Split = ShareInput & { id: string }
 type Row = Split['paidFor'][number]
 
-// A stable order lets the client send just the confirmed values. The server
+// A stable order lets the client send just the split values. The server
 // reconstructs the participant set itself from the locked expense and additions.
 export function extendSplit(expense: Split, participantIds: string[]) {
   const existing = new Set(expense.paidFor.map((row) => row.participantId))
@@ -26,7 +26,6 @@ export function suggestSplit(expense: Split, rows: Row[]) {
     return rows
 
   // Give each newcomer the average weight, keeping the old relative weights.
-  // This is only a suggestion. The user must review it for each expense.
   const total = expense.splitMode === 'BY_AMOUNT' ? expense.amount : 10_000
   const old = new Map(
     expense.paidFor.map((row) => [row.participantId, row.shares]),

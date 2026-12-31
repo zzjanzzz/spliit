@@ -28,7 +28,7 @@ const handler = async (req: Request) => {
     if (!isSameOriginWrite(req)) return new Response(null, { status: 403 })
     const procedures =
       new URL(req.url).pathname.split('/').at(-1)?.split(',') ?? []
-    // Receipts and reviewed bulk splits can include shares for the full group.
+    // Receipts and bulk splits can include shares for the full group.
     const hasLargeSplits = procedures.some(
       (name) =>
         name === 'groups.receipts.saveDraft' ||

@@ -35,7 +35,7 @@ it('keeps existing people, ignores duplicates and skips unchanged expenses', () 
 })
 
 it.each(['BY_SHARES', 'BY_AMOUNT', 'BY_PERCENTAGE'] as const)(
-  'requires a valid review for %s',
+  'accepts the automatic proposal and rejects invalid values for %s',
   (splitMode) => {
     const total = splitMode === 'BY_PERCENTAGE' ? 10000 : 1000
     const expense = {
