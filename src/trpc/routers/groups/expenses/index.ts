@@ -1,3 +1,4 @@
+import { bulkAddParticipants, bulkAddSchema } from '@/lib/bulk-expenses'
 import { updateExpenseReceipt } from '@/lib/expense-receipt'
 import { listTrashedExpenses, restoreTrashedExpense } from '@/lib/expense-trash'
 import { receiptItemsSchema } from '@/lib/receipt-items'
@@ -16,6 +17,9 @@ export const groupExpensesRouter = createTRPCRouter({
   get: getGroupExpenseProcedure,
   create: createGroupExpenseProcedure,
   update: updateGroupExpenseProcedure,
+  bulkAddParticipants: baseProcedure
+    .input(bulkAddSchema)
+    .mutation(({ ctx, input }) => bulkAddParticipants(input, ctx.account?.id)),
   updateReceipt: baseProcedure
     .input(
       z.object({

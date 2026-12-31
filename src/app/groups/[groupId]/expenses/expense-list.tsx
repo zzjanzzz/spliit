@@ -4,15 +4,17 @@ import { ExpenseCard } from '@/app/groups/[groupId]/expenses/expense-card'
 import { Button } from '@/components/ui/button'
 import { SearchBar } from '@/components/ui/search-bar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { MAX_BULK_EXPENSES } from '@/lib/bulk-split'
 import {
   EXPENSE_GROUPS,
   getGroupedExpensesByDate,
   getWeekStartsOn,
 } from '@/lib/date-groups'
+import { hasInvalidStoredSplit } from '@/lib/shares'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import dayjs from 'dayjs'
-import { Receipt, Search } from 'lucide-react'
+import { ListChecks, Receipt, Search, X } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -20,10 +22,19 @@ import { forwardRef, useEffect, useMemo, useState } from 'react'
 import { useInView } from 'react-intersection-observer'
 import { useDebounce } from 'use-debounce'
 import { useCurrentGroup } from '../current-group-context'
+import { BulkExpenseDialog, type ListExpense } from './bulk-expense-dialog'
 
 const PAGE_SIZE = 20
 
 export function ExpenseList() {
+  const utils = trpc.useUtils()
+
+  useEffect(() => {
+    // Until we use tRPC more widely and can invalidate the cache on expense
+    // update, it's easier and safer to invalidate the cache on page load.
+    utils.groups.expenses.invalidate()
+  }, [utils])
+
   const t = useTranslations('Expenses')
   const { groupId, group } = useCurrentGroup()
   const searchParams = useSearchParams()
@@ -100,6 +111,7 @@ export function ExpenseList() {
         </select>
       </div>
       <ExpenseListForSearch
+        key={JSON.stringify([groupId, debouncedSearchText, payerId, kind])}
         groupId={groupId}
         searchText={debouncedSearchText}
         payerId={payerId}
@@ -120,15 +132,10 @@ const ExpenseListForSearch = ({
   payerId?: string
   kind?: 'expense' | 'reimbursement'
 }) => {
-  const utils = trpc.useUtils()
   const { group } = useCurrentGroup()
-
-  useEffect(() => {
-    // Until we use tRPC more widely and can invalidate the cache on expense
-    // update, it's easier and safer to invalidate the cache on page load.
-    utils.groups.expenses.invalidate()
-  }, [utils])
-
+  const [selection, setSelection] = useState<string[] | null>(null)
+  const [editing, setEditing] = useState<ListExpense[] | null>(null)
+  const bulk = useTranslations('Expenses.Bulk')
   const t = useTranslations('Expenses')
   const locale = useLocale()
   const weekStartsOn = getWeekStartsOn(locale)
@@ -191,8 +198,87 @@ const ExpenseListForSearch = ({
       </div>
     )
 
+  const available = expenses.filter(canSelect)
+  const selected = available.filter((row) => selection?.includes(row.id))
+  const limitReached = selected.length >= MAX_BULK_EXPENSES
+  const canEdit = !group.deleteAt && available.length > 0
   return (
     <>
+      {canEdit &&
+        (selection === null ? (
+          <Button
+            className="mx-4 h-11 self-start sm:mx-6"
+            variant="outline"
+            onClick={() => setSelection([])}
+          >
+            <ListChecks className="me-2 size-4" aria-hidden />
+            {bulk('start')}
+          </Button>
+        ) : (
+          <>
+            <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 border-y bg-card px-4 py-2 shadow-sm sm:px-6">
+              <div className="flex items-center gap-2">
+                <Button
+                  className="size-11"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={bulk('cancel')}
+                  onClick={() => setSelection(null)}
+                >
+                  <X className="size-5" />
+                </Button>
+                <span className="text-sm font-medium" aria-live="polite">
+                  {bulk('selected', { count: selected.length })}
+                </span>
+              </div>
+              <Button
+                className="h-11"
+                disabled={!selected.length}
+                onClick={() => setEditing(selected)}
+              >
+                {bulk('edit')}
+              </Button>
+            </div>
+            <div className="mx-4 flex flex-wrap items-center gap-x-4 text-sm sm:mx-6">
+              <Button
+                variant="link"
+                className="h-11 px-0"
+                onClick={() =>
+                  setSelection(
+                    selected.length
+                      ? []
+                      : available
+                          .slice(0, MAX_BULK_EXPENSES)
+                          .map((row) => row.id),
+                  )
+                }
+              >
+                {bulk(
+                  selected.length
+                    ? 'clear'
+                    : available.length > MAX_BULK_EXPENSES
+                      ? 'first'
+                      : 'all',
+                  { count: MAX_BULK_EXPENSES },
+                )}
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {bulk(limitReached ? 'limit' : 'hint', {
+                  count: MAX_BULK_EXPENSES,
+                })}
+              </span>
+            </div>
+          </>
+        ))}
+      {editing && (
+        <BulkExpenseDialog
+          expenses={editing}
+          onClose={(saved) => {
+            setEditing(null)
+            if (saved) setSelection(null)
+          }}
+        />
+      )}
       {Object.values(EXPENSE_GROUPS).map((expenseGroup: string) => {
         let groupExpenses = groupedExpensesByDate[expenseGroup]
         if (!groupExpenses || groupExpenses.length === 0) return null
@@ -207,6 +293,21 @@ const ExpenseListForSearch = ({
                 <ExpenseCard
                   key={expense.id}
                   expense={expense}
+                  selection={
+                    canEdit && selection && canSelect(expense)
+                      ? {
+                          checked: selection.includes(expense.id),
+                          disabled:
+                            limitReached && !selection.includes(expense.id),
+                          toggle: () =>
+                            setSelection(
+                              selection.includes(expense.id)
+                                ? selection.filter((id) => id !== expense.id)
+                                : [...selection, expense.id],
+                            ),
+                        }
+                      : undefined
+                  }
                   currency={getCurrencyFromGroup(group)}
                   groupId={groupId}
                   participantCount={group.participants.length}
@@ -218,6 +319,14 @@ const ExpenseListForSearch = ({
       })}
       {hasMore && <ExpensesLoading ref={loadingRef} />}
     </>
+  )
+}
+
+function canSelect(expense: ListExpense) {
+  return (
+    !expense.isReimbursement &&
+    !expense.hasReceipt &&
+    !hasInvalidStoredSplit(expense)
   )
 }
 

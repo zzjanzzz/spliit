@@ -772,7 +772,7 @@ export async function getActivities(
 ) {
   const activities = await prisma.activity.findMany({
     where: { groupId, group: availableGroupWhere() },
-    orderBy: [{ time: 'desc' }],
+    orderBy: [{ time: 'desc' }, { id: 'desc' }],
     skip: options?.offset,
     take: options?.length,
   })

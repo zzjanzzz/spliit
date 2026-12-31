@@ -47,7 +47,7 @@ export default function GroupExpensesPageClient({
 
   return (
     <>
-      <Card className="min-w-0 overflow-hidden">
+      <Card className="min-w-0 overflow-clip">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 pt-4 sm:flex sm:flex-wrap sm:px-6 sm:pt-6">
           <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:me-auto sm:text-2xl">
             {t('title')}

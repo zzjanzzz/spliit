@@ -1,4 +1,5 @@
 import { getGroupExpenses } from '@/lib/api'
+import { splitVersion } from '@/lib/bulk-expenses'
 import { prisma } from '@/lib/prisma'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -29,39 +30,51 @@ export const listGroupExpensesProcedure = baseProcedure
       })
       const page = expenses.slice(0, limit)
       const accountId = ctx.account?.id ?? null
-      const commentCounts = page.length
+      const pageDetails = page.length
         ? await prisma.$queryRaw<
             {
               expenseId: string
+              hasReceipt: boolean
               commentCount: number
               unreadCommentCount: number
             }[]
           >`
-          SELECT c."expenseId",
-                 count(*)::int AS "commentCount",
-                 count(*) FILTER (
+          SELECT page.id AS "expenseId",
+                 EXISTS (SELECT 1 FROM "ExpenseReceipt" AS receipt
+                         WHERE receipt."expenseId" = page.id) AS "hasReceipt",
+                 count(c.id)::int AS "commentCount",
+                 count(c.id) FILTER (
                    WHERE ${accountId}::text IS NOT NULL
                      AND c."authorId" IS DISTINCT FROM ${accountId}::text
                      AND c."sequence" > COALESCE(r."lastReadSequence", 0)
                  )::int AS "unreadCommentCount"
-          FROM "ExpenseComment" AS c
+          FROM unnest(${page.map(({ id }) => id)}::text[]) AS page(id)
+          LEFT JOIN "ExpenseComment" AS c ON c."expenseId" = page.id
           LEFT JOIN "ExpenseCommentRead" AS r
             ON r."expenseId" = c."expenseId" AND r."accountId" = ${accountId}::text
-          WHERE c."expenseId" = ANY(${page.map(({ id }) => id)}::text[])
-          GROUP BY c."expenseId"
+          GROUP BY page.id
         `
         : []
-      const countsByExpense = new Map(
-        commentCounts.map((counts) => [counts.expenseId, counts]),
+      const detailsByExpense = new Map(
+        pageDetails.map((details) => [details.expenseId, details]),
       )
       return {
         expenses: page.map((expense) => ({
           ...expense,
+          hasReceipt: detailsByExpense.get(expense.id)?.hasReceipt ?? false,
+          splitVersion: splitVersion({
+            ...expense,
+            paidById: expense.paidBy.id,
+            paidFor: expense.paidFor.map(({ participant, shares }) => ({
+              participantId: participant.id,
+              shares,
+            })),
+          }),
           createdAt: new Date(expense.createdAt),
           expenseDate: new Date(expense.expenseDate),
-          commentCount: countsByExpense.get(expense.id)?.commentCount ?? 0,
+          commentCount: detailsByExpense.get(expense.id)?.commentCount ?? 0,
           unreadCommentCount:
-            countsByExpense.get(expense.id)?.unreadCommentCount ?? 0,
+            detailsByExpense.get(expense.id)?.unreadCommentCount ?? 0,
         })),
         hasMore: !!expenses[limit],
         nextCursor: cursor + limit,

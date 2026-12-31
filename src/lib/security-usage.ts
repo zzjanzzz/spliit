@@ -20,15 +20,16 @@ async function takeUsage(
   tx: Prisma.TransactionClient,
   bucket: keyof typeof quotas,
   scope?: string,
+  count = 1,
 ) {
   const window = new Date()
   window.setUTCMinutes(0, 0, 0)
   const { group, instance } = quotas[bucket]
   const increment = (key: string, limit: number) => tx.$executeRaw`
     INSERT INTO "SecurityUsage" (bucket, scope, "window", count)
-    VALUES (${bucket}, ${key}, ${window}, 1)
-    ON CONFLICT (bucket, scope, "window") DO UPDATE SET count = "SecurityUsage".count + 1
-    WHERE "SecurityUsage".count < ${limit}
+    VALUES (${bucket}, ${key}, ${window}, ${count})
+    ON CONFLICT (bucket, scope, "window") DO UPDATE SET count = "SecurityUsage".count + EXCLUDED.count
+    WHERE "SecurityUsage".count + EXCLUDED.count <= ${limit}
   `
   if (scope && group && !(await increment(`group:${scope}`, group)))
     return false
@@ -38,8 +39,9 @@ async function takeUsage(
 export async function requireExpenseWrite(
   tx: Prisma.TransactionClient,
   groupId: string,
+  count = 1,
 ) {
-  if (!(await takeUsage(tx, 'expenseWrites', groupId)))
+  if (!(await takeUsage(tx, 'expenseWrites', groupId, count)))
     throw new TRPCError({
       code: 'TOO_MANY_REQUESTS',
       message: 'Expense write limit reached. Try again later.',

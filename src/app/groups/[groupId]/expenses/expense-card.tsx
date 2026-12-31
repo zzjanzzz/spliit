@@ -3,6 +3,7 @@
 import { ActiveUserBalance } from '@/app/groups/[groupId]/expenses/active-user-balance'
 import { CategoryIcon } from '@/app/groups/[groupId]/expenses/category-icon'
 import { DocumentsCount } from '@/app/groups/[groupId]/expenses/documents-count'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Locale } from '@/i18n/request'
 import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
@@ -49,6 +50,11 @@ type Props = {
   expense: Expense & { commentCount: number; unreadCommentCount: number }
   currency: Currency
   groupId: string
+  selection?: {
+    checked: boolean
+    disabled: boolean
+    toggle: () => void
+  }
   participantCount: number
 }
 
@@ -56,6 +62,7 @@ export function ExpenseCard({
   expense,
   currency,
   groupId,
+  selection,
   participantCount,
 }: Props) {
   const locale = useLocale() as Locale
@@ -84,27 +91,46 @@ export function ExpenseCard({
     <div
       data-testid="expense-card"
       data-expense-id={expense.id}
-      className="group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:gap-4 sm:px-6"
+      className={cn(
+        selection?.checked && 'bg-primary/10',
+        'group relative flex items-start gap-2.5 px-4 py-3.5 text-sm transition-colors hover:bg-accent/70 focus-within:bg-accent/70 sm:gap-4 sm:px-6',
+      )}
     >
-      <span
-        className="grid size-9 shrink-0 place-items-center rounded-xl icon-tile sm:size-10"
-        aria-hidden
-      >
-        <CategoryIcon
-          category={expense.category}
-          className="size-4 sm:size-[1.125rem]"
+      {selection ? (
+        <Checkbox
+          aria-label={expense.title}
+          checked={selection.checked}
+          disabled={selection.disabled}
+          onCheckedChange={selection.toggle}
+          className="mx-2 size-5 self-center after:absolute after:inset-0 after:cursor-pointer disabled:after:cursor-default"
         />
-      </span>
-      <div className="min-w-0 flex-1 space-y-0.5 wrap-anywhere">
-        <Link
-          href={expensePath}
-          className={cn(
-            'block w-fit font-semibold leading-snug after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
-            expense.isReimbursement && 'italic',
-          )}
+      ) : (
+        <span
+          className="grid size-9 shrink-0 place-items-center rounded-xl icon-tile sm:size-10"
+          aria-hidden
         >
-          {expense.title}
-        </Link>
+          <CategoryIcon
+            category={expense.category}
+            className="size-4 sm:size-[1.125rem]"
+          />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 space-y-0.5 wrap-anywhere">
+        {selection ? (
+          <span className="block font-semibold leading-snug">
+            {expense.title}
+          </span>
+        ) : (
+          <Link
+            href={expensePath}
+            className={cn(
+              'block w-fit font-semibold leading-snug after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+              expense.isReimbursement && 'italic',
+            )}
+          >
+            {expense.title}
+          </Link>
+        )}
         <div className="text-xs leading-relaxed text-muted-foreground [&_strong]:font-medium">
           <Participants expense={expense} participantCount={participantCount} />
         </div>
@@ -116,7 +142,7 @@ export function ExpenseCard({
             {t('reviewSplit')}
           </div>
         )}
-        {commentCount > 0 && (
+        {!selection && commentCount > 0 && (
           <Link
             href={`${expensePath}?view=comments`}
             aria-label={chatLabel}
@@ -163,10 +189,12 @@ export function ExpenseCard({
           </span>
         </div>
       </div>
-      <ChevronRight
-        className="hidden size-4 shrink-0 self-center text-muted-foreground transition-colors group-hover:text-primary sm:block rtl:rotate-180"
-        aria-hidden
-      />
+      {!selection && (
+        <ChevronRight
+          className="hidden size-4 shrink-0 self-center text-muted-foreground transition-colors group-hover:text-primary sm:block rtl:rotate-180"
+          aria-hidden
+        />
+      )}
     </div>
   )
 }
