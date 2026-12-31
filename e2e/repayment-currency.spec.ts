@@ -13,7 +13,7 @@ import { expect, test } from './fixtures'
 import { fieldByLabel, money, selectRadixOption } from './ui'
 
 // Groups default to USD, so picking EUR forces a conversion. The rate is
-// mocked, so 1 EUR is always exactly 1.25 USD.
+// mocked, so 1 EUR initially equals 1.25 USD.
 test.use({ exchangeRate: 1.25 })
 
 const PARTICIPANTS = ['Alice', 'Bob']
@@ -112,7 +112,15 @@ test('refreshing the exchange rate does not submit the form', async ({
   )
   await expect(originalAmount(page)).toHaveValue('40.00')
 
+  // The refreshed rate must replace the cached one without a form submit.
+  await page.route('https://api.frankfurter.dev/**', (route) => {
+    const date = new URL(route.request().url()).searchParams.get('date')
+    return route.fulfill({
+      json: [{ date, base: 'EUR', quote: 'USD', rate: 2 }],
+    })
+  })
   await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(originalAmount(page)).toHaveValue('25.00')
 
   // Asserting that nothing happens, so it needs a settling period rather than
   // an immediate check: a submit navigates a second or two later, and
@@ -122,5 +130,5 @@ test('refreshing the exchange rate does not submit the form', async ({
   ).rejects.toThrow()
 
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/expenses/create`))
-  await expect(originalAmount(page)).toHaveValue('40.00')
+  await expect(originalAmount(page)).toHaveValue('25.00')
 })

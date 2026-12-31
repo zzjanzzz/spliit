@@ -1,5 +1,5 @@
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import useSWR, { Fetcher } from 'swr'
 
 export function useMediaQuery(query: string): boolean {
   const getMatches = (query: string): boolean => {
@@ -59,12 +59,15 @@ type FrankfurterAPIResponse = {
   rate: number
 }[]
 
-const fetcher: Fetcher<FrankfurterAPIResponse> = (url: string) =>
-  fetch(url).then(async (res) => {
-    if (!res.ok)
-      throw new TypeError('Unsuccessful response from API', { cause: res })
-    return res.json() as Promise<FrankfurterAPIResponse>
-  })
+async function fetchRates(
+  url: string,
+  signal: AbortSignal,
+): Promise<FrankfurterAPIResponse> {
+  const res = await fetch(url, { signal })
+  if (!res.ok)
+    throw new TypeError('Unsuccessful response from API', { cause: res })
+  return res.json() as Promise<FrankfurterAPIResponse>
+}
 
 export function useCurrencyRate(
   date: Date,
@@ -84,33 +87,23 @@ export function useCurrencyRate(
     !!targetCurrency.length &&
     baseCurrency !== targetCurrency &&
     `https://api.frankfurter.dev/v2/rates?date=${dateString}&base=${baseCurrency}&quotes=${targetCurrency}`
-  const { data, error, isLoading, mutate } = useSWR<FrankfurterAPIResponse>(
-    url,
-    fetcher,
-    { shouldRetryOnError: false, revalidateOnFocus: false },
-  )
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['currencyRate', url],
+    queryFn: url ? ({ signal }) => fetchRates(url, signal) : skipToken,
+    staleTime: 2000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 
   // An empty list means there is no rate for that date, e.g. a date before the
   // currency is covered.
   const rate = data?.find(({ quote }) => quote === targetCurrency)
-  if (rate) {
-    let sentError = error
-    if (!error && rate.date !== dateString) {
-      // this happens if for example, the requested date is in the future.
-      sentError = new RangeError(rate.date)
-    }
-    return {
-      data: rate.rate,
-      error: sentError,
-      isLoading,
-      refresh: mutate,
-    }
-  }
-
   return {
-    data: undefined,
-    error,
+    data: rate?.rate,
+    error:
+      error ??
+      (rate && rate.date !== dateString ? new RangeError(rate.date) : null),
     isLoading,
-    refresh: mutate,
+    refresh: () => url && refetch(),
   }
 }

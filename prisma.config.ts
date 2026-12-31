@@ -1,12 +1,11 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig } from 'prisma/config'
 
 // Prisma 7 no longer reads `.env` automatically. Load it when available so the
 // Prisma CLI (generate, migrate) picks up local credentials. Variables already
 // provided by the process take precedence.
-try {
-  require('dotenv').config()
-} catch {}
+if (existsSync('.env')) process.loadEnvFile()
 
 export default defineConfig({
   schema: path.join('prisma', 'schema.prisma'),
