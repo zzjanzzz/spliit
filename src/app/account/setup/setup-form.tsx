@@ -59,10 +59,10 @@ export function AccountSetupForm({
               try {
                 const response = await fetch('/api/account/setup', {
                   method: 'POST',
-                redirect: 'error',
+                  redirect: 'error',
                   body: new URLSearchParams({ token, password }),
                 })
-              const result = (await response.json()) as { username?: unknown }
+                const result = (await response.json()) as { username?: unknown }
                 if (response.ok && typeof result.username === 'string') {
                   window.history.replaceState(
                     window.history.state,
